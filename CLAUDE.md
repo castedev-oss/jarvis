@@ -7,7 +7,7 @@ Assistente vocale open source. L'utente parla, il server ascolta in locale, pass
 - `bun install`: dipendenze di tutto il monorepo (workspaces Bun).
 - `bun run dev`: server con ricarica, serve l'HUD su http://127.0.0.1:7777.
 - `bun run typecheck`: TypeScript di server e web.
-- `bun run sidecar`: `bun build --compile` del server in `app/src-tauri/binaries/jarvis-server-<target>`.
+- `bun run sidecar`: `bun build --compile` del server in `app/src-tauri/binaries/jarvis-server-<target>`, più le risorse native in `app/src-tauri/risorse/` (ignorata da git).
 - `bun run app`: app Tauri in sviluppo (compila anche il sidecar).
 - `bun run app:build`: bundle `.app`.
 - `bun run test`: test del server (`bun test`).
@@ -15,29 +15,35 @@ Assistente vocale open source. L'utente parla, il server ascolta in locale, pass
 
 ## Architettura
 
-- `server/` (Bun, TypeScript): il direttore d'orchestra. HTTP + WebSocket su `127.0.0.1:7777`, cattura del microfono, client ACP verso gli agenti (processi figli). Non pensa: sposta testo e audio.
-- `web/`: l'HUD, pagina web pura. Riceve stati e volumi dal server via WebSocket. Si sviluppa anche in un browser normale.
-- `app/`: guscio Tauri v2 (Rust). Avvia il server come sidecar, gestisce icona nella barra dei menu, scorciatoia globale, finestra overlay e finestra a schermo intero. Le finestre caricano l'HUD dal server.
+- `server/` (Bun, TypeScript): il direttore d'orchestra. HTTP + WebSocket su `127.0.0.1:7777`, orecchie, voce, client ACP verso gli agenti (processi figli), MCP locale. Non pensa: sposta testo e audio.
+- `web/`: HUD (`index.html`, servito su `/`, `/overlay`, `/schermo`) e Impostazioni (`impostazioni.html`). Pagine web pure, si sviluppano anche in un browser normale.
+- `app/`: guscio Tauri v2 (Rust). Avvia il server come sidecar, icona nella barra dei menu, scorciatoia globale, finestre overlay, schermo intero e impostazioni. Le finestre caricano le pagine dal server.
 - `modello-workspace/`: istruzioni e memoria iniziali dell'agente, copiate nella cartella di lavoro dell'utente.
 
-Flusso: microfono (server) -> VAD + Whisper -> nome riconosciuto -> agente via ACP -> risposta in streaming -> voce + HUD.
+Flusso: microfono -> VAD (Silero) -> Whisper -> nome riconosciuto (`orecchie/nome.ts`) -> `direttore.ts` -> capo via ACP -> testo in streaming -> frasi (`voce/frasi.ts`) -> motore della voce -> altoparlante, con stato, sottotitoli e analisi audio verso l'HUD.
 
-Messaggi WebSocket (server -> HUD), JSON:
-- `{ "t": "stato", "stato": "riposo" | "ascolto" | "ragiona" | "cerca" | "terminale" | "file" | "web" | "permesso" | "parla" | "errore", "etichetta"?: string }`
-- `{ "t": "volume", "v": number }` (0..1, circa 30 al secondo)
-- `{ "t": "mic", "acceso": boolean }`
+Messaggi WebSocket: tutti i tipi stanno in `server/protocollo.ts` (`Messaggio` server -> pagine, `Comando` pagine -> server); `web/tipi.ts` li reimporta. I tempi di `frase` sono in millisecondi.
 
-Microfono: `server/orecchie/` usa PvRecorder (binding nativo N-API, Apache-2.0, binari già compilati, 16 kHz mono Int16) dentro un Worker, perché la lettura è bloccante. Acceso/spento con un flag condiviso (`Atomics`). Il `.node` è richiesto con percorsi letterali così `bun build --compile` lo include; il worker è un entrypoint a parte nella compilazione. Su macOS il permesso del microfono va all'app (Info.plist con `NSMicrophoneUsageDescription`), il sidecar lo eredita.
+Orecchie (`server/orecchie/`): PvRecorder (N-API, Apache-2.0) in un Worker, perché la lettura è bloccante; acceso/spento con un flag condiviso (`Atomics`). Il `.node` è richiesto con percorsi letterali così `bun build --compile` lo include; il worker è un entrypoint a parte. VAD e Whisper con sherpa-onnx in modalità asincrona. Su macOS il permesso del microfono va all'app (Info.plist), il sidecar lo eredita.
 
-ACP: `server/acp.ts` avvia l'agente (`server/agenti.ts`: `npx @agentclientprotocol/claude-agent-acp` o `npx @agentclientprotocol/codex-acp`) con l'ambiente ripulito, fa `initialize`, apre una sessione nella cartella di lavoro e legge gli aggiornamenti in streaming. I permessi per ora vengono rifiutati.
+sherpa-onnx (`server/nativo/sherpa.ts`): versione fissata a 1.13.x (la 2.x ha tolto espeak-ng, che serve a Kokoro per l'italiano). L'addon carica due librerie dinamiche accanto a sé, quindi non entra nell'eseguibile: `bun run sidecar` copia il pacchetto della piattaforma in `app/src-tauri/risorse/nativo/` (bundle.resources) e il guscio passa `JARVIS_NATIVO`, `JARVIS_RISORSE`, `JARVIS_MODELLO_WORKSPACE`.
 
-Comandi dal guscio al server: righe JSON sullo stdin del sidecar (`{"t":"mic","acceso":false}`, `{"t":"scorciatoia"}`, `{"t":"vista",...}`). Il server esce quando lo stdin si chiude.
+Modelli (`server/modelli.ts`): catalogo con dimensioni, scaricati in `.jarvis/modelli/` solo quando l'utente clicca nelle Impostazioni. Mai download automatici. I campioni delle voci Kokoro stanno in `web/campioni/` (generati con `server/scripts/campioni.ts`).
+
+Voce (`server/voce/`): tre motori (sistema operativo, Kokoro, ElevenLabs), velocità globale 0.7..1.5, audio suonato nel server con PvSpeaker. Le frasi di cortesia sono preparate in anticipo per coprire l'attesa del primo testo.
+
+ACP: `server/acp.ts` avvia l'agente (`server/agenti.ts`: `npx @agentclientprotocol/claude-agent-acp` o `npx @agentclientprotocol/codex-acp`) con l'ambiente ripulito. Il capo ha una sessione sempre aperta, ripresa da `.jarvis/sessioni.json`, con il server MCP `jarvis` (HTTP su `/mcp`, token casuale, niente Origin) che offre `lancia_task`, `stato_task`, `ricorda`. Gli operai (`server/operai.ts`) sono altre sessioni ACP in `progetti/<nome>`. I permessi chiesti dagli agenti passano da `Direttore.permesso`: uno alla volta, a voce, sì o no (anche scritto).
+
+Canale con il guscio (`server/guscio.ts`): guscio -> server righe JSON sullo stdin (`mic`, `scorciatoia`, `vista`); server -> guscio righe `@@jarvis {json}` sullo stdout (`mostra` overlay/schermo/impostazioni/nessuna/overlay-via, `mic`). Il server esce quando lo stdin si chiude.
+
+Debug: `JARVIS_DEBUG=1` stampa gli aggiornamenti ACP; `JARVIS_MIC=0` parte col microfono spento; `JARVIS_CARTELLA` sceglie la cartella di lavoro; la pagina `/` ha pulsanti degli stati e una casella per scrivere i comandi.
 
 ## Regole del codice
 
 - Il server ascolta solo su `127.0.0.1`. Mai `0.0.0.0`, mai altre interfacce.
 - Il WebSocket accetta solo l'Origin dell'HUD (`http://127.0.0.1:7777`) o client locali senza Origin: un sito aperto nel browser non deve poter comandare Jarvis.
-- Le orecchie stanno nel server, non nella pagina: la pagina non chiede mai il microfono.
+- Le orecchie e la voce stanno nel server, non nella pagina: la pagina non chiede mai il microfono e non suona audio.
+- Nessun modello si scarica da solo: lo sceglie l'utente nelle Impostazioni.
 - Niente chiavi, token o credenziali nel codice o nei file del repo. Niente `.env` nel repo.
 - Jarvis non legge mai le credenziali degli agenti. Lancia solo i CLI ufficiali. Prima di avviare un agente, toglie dall'ambiente del figlio le variabili che forzerebbero le API a pagamento: `ANTHROPIC_*` (Claude), `OPENAI_API_KEY` e `CODEX_API_KEY` (Codex), `XAI_API_KEY` (Grok).
 - Gli agenti lavorano solo nella cartella di lavoro configurata, mai nella home.

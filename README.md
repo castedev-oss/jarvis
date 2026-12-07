@@ -1,33 +1,73 @@
 # Jarvis
 
-Assistente vocale open source con un HUD a particelle. Usa l'agente AI che hai già installato sul tuo computer (Claude Code, Codex, Grok, OpenCode) attraverso ACP, l'Agent Client Protocol. Jarvis non tocca mai token o credenziali: lancia solo i CLI ufficiali con cui hai già fatto login.
+Assistente vocale open source con un HUD a particelle. Usa l'agente AI che hai già installato sul tuo computer (Claude Code o Codex) attraverso ACP, l'Agent Client Protocol. Jarvis non tocca mai token o credenziali degli agenti: lancia solo i CLI ufficiali con cui hai già fatto login.
 
-Stato: fase 0 (scheletro). Non ancora utilizzabile.
+Dici "Jarvis, ..." e lui ascolta, passa il comando all'agente, risponde a voce mentre la risposta arriva e mostra cosa sta facendo. I lavori lunghi li affida a un operaio in background e ti avvisa a voce quando ha finito.
+
+Stato: v1, provata su macOS.
 
 ## Requisiti
 
 - [Bun](https://bun.sh) 1.3 o più recente
 - Rust stabile e i [prerequisiti di Tauri v2](https://v2.tauri.app/start/prerequisites/)
-- macOS per ora (overlay trasparente e microfono testati solo lì)
+- Claude Code (`claude`) o Codex (`codex`) installati, con il login già fatto
+- macOS per ora. Server, orecchie e voce sono multipiattaforma (sherpa-onnx, PvRecorder, PvSpeaker), ma overlay e bundle sono provati solo su Mac.
 
 ## Avvio
 
 ```sh
 bun install
-bun run dev        # solo server + HUD su http://127.0.0.1:7777
-bun run sidecar    # compila il server come eseguibile per Tauri
 bun run app        # app Tauri: barra dei menu, overlay, schermo intero
+bun run app:build  # bundle .app
+bun run dev        # solo server + HUD su http://127.0.0.1:7777 (con una casella per scrivere i comandi)
 ```
+
+Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli. Jarvis non scarica niente da solo.
+
+## Come si usa
+
+- "Jarvis" da solo: risponde "Sì, signore?" e per qualche secondo ascolta senza bisogno del nome.
+- "Jarvis, ..." con il comando nella stessa frase.
+- ⌥Spazio: come dire il nome.
+- "stop", "basta": si ferma. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
+- Permessi: quando l'agente chiede di fare qualcosa, Jarvis lo chiede a voce. Rispondi sì o no.
+
+## Impostazioni
+
+Menu della barra → Impostazioni… (oppure http://127.0.0.1:7777/impostazioni).
+
+- Voce: quella del sistema operativo (nessun download), Kokoro (locale, i campioni si ascoltano prima di scaricare) o ElevenLabs (serve una chiave). Velocità da 0.7 a 1.5.
+- Ascolto: Whisper tiny, base, small (consigliato) o turbo.
+- Modelli: elenco con le dimensioni, si scaricano solo con un clic.
+- Agente: Claude o Codex, numero massimo di operai, aspetto.
+
+Tutto finisce in `.jarvis/config.yaml` nella cartella di lavoro, che si può anche modificare a mano.
+
+### Cartella di lavoro
+
+Gli agenti lavorano solo lì, mai nella home. Di default è `~/jarvis-workspace`; per cambiarla scrivi il percorso nel file `cartella` dei dati dell'app (macOS `~/Library/Application Support/jarvis/`, Windows `%APPDATA%\jarvis\`, Linux `~/.config/jarvis/`) oppure usa la variabile `JARVIS_CARTELLA`.
+
+Dentro: `CLAUDE.md`/`AGENTS.md` (istruzioni dell'agente), `memoria/` (un fatto per file), `progetti/` (il lavoro degli operai), `.jarvis/` (config, sessioni, modelli).
+
+### Chiavi di Jarvis
+
+Solo per servizi di Jarvis, mai per gli agenti. ElevenLabs: `ELEVENLABS_API_KEY` nel file `.env` della cartella dei dati dell'app, o nell'ambiente.
 
 ## Struttura
 
 ```
-server/             Bun + TypeScript, 127.0.0.1:7777: http, WebSocket, microfono, client ACP
-web/                HUD (pagina web, Three.js), caricata dall'app o da un browser
+server/             Bun + TypeScript, 127.0.0.1:7777
+  orecchie/         microfono (PvRecorder), VAD + Whisper (sherpa-onnx), riconoscimento del nome
+  voce/             motori (sistema, Kokoro, ElevenLabs), frasi in streaming, altoparlante (PvSpeaker)
+  direttore.ts      dal sentito all'agente e ritorno: stati, voce, permessi, comandi locali
+  acp.ts            client ACP; agenti.ts: comandi e ambiente ripulito
+  operai.ts         agenti in background in progetti/<nome>
+  mcp-jarvis.ts     MCP locale per il capo: lancia_task, stato_task, ricorda
+web/                HUD (Three.js) e pagina Impostazioni
 app/                guscio Tauri v2: icona, scorciatoia, finestre, avvio del server
 modello-workspace/  copiato nella cartella di lavoro alla prima esecuzione
 ```
 
 ## Licenza
 
-MIT
+MIT. Modelli e librerie hanno le loro licenze: sherpa-onnx e PvRecorder/PvSpeaker Apache-2.0, Whisper MIT, Kokoro Apache-2.0, Silero VAD MIT.
