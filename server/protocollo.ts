@@ -29,7 +29,6 @@ export type Messaggio =
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
   | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: string[]; elevenlabs: boolean; cartella: string; voceAttiva: string }
-  | { t: "browser"; jpeg: string | null } // diretta del browser di Jarvis (null: chiuso)
   | { t: "pong" };
 
 /** HUD -> server */

@@ -59,7 +59,7 @@ export const STRUMENTI = [
   },
   {
     name: "browser_apri",
-    description: "Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede, con il cursore di Jarvis che si muove. Usalo quando l'utente vuole vedere qualcosa sul web o fare qualcosa su un sito (\"cerca su Google\", \"vai su...\", \"fammi vedere\"). Accetta un indirizzo o delle parole da cercare (le parole vanno su DuckDuckGo: Google blocca i browser automatici). Se un sito mostra un controllo anti-robot (captcha), non provare mai ad aggirarlo: apri la finestra con browser_finestra e chiedi all'utente di risolverlo, o usa un'altra fonte. Restituisce testo ed elementi della pagina.",
+    description: "Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede, con il cursore di Jarvis che si muove. Usalo quando l'utente vuole vedere qualcosa sul web o fare qualcosa su un sito (\"cerca su Google\", \"vai su...\", \"fammi vedere\"). Accetta un indirizzo o delle parole da cercare (le parole vanno su DuckDuckGo: Google blocca i browser automatici). Se un sito mostra un controllo anti-robot (captcha), non provare mai ad aggirarlo: chiedi all'utente di risolverlo lui nella finestra, o usa un'altra fonte. Restituisce testo ed elementi della pagina.",
     inputSchema: { type: "object", properties: { indirizzo: { type: "string", description: "es. 'fiscozen.it' oppure 'chi è Elon Musk'" } }, required: ["indirizzo"] },
   },
   {
@@ -82,13 +82,8 @@ export const STRUMENTI = [
     },
   },
   {
-    name: "browser_finestra",
-    description: "Il browser di Jarvis di solito si vede solo dentro Jarvis. visibile=true lo apre come finestra vera, quando serve l'utente: fare un accesso, risolvere un controllo anti-robot, guardare da vicino. visibile=false lo riporta dentro Jarvis.",
-    inputSchema: { type: "object", properties: { visibile: { type: "boolean" } }, required: ["visibile"] },
-  },
-  {
     name: "browser_chiudi",
-    description: "Chiude il browser di Jarvis quando l'utente ha finito con il web: Jarvis torna alla sua sfera.",
+    description: "Chiude il browser di Jarvis quando l'utente ha finito con il web.",
     inputSchema: { type: "object", properties: {} },
   },
   {

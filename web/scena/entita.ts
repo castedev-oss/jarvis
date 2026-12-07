@@ -243,13 +243,6 @@ export class Entita {
     this.u.uPunto!.value = Math.max(1, Math.min(2.2, Math.sqrt((R * R * 0.094) / this.n) * 0.9));
   }
 
-  /** Cambia grandezza e posizione della sfera nel suo riquadro (es. quando un'app occupa lo schermo). */
-  inquadra(raggio: number, centro: [number, number]) {
-    this.opz.raggio = raggio;
-    (this.u.uCentro!.value as THREE.Vector2).set(centro[0], centro[1]);
-    this.ridimensiona();
-  }
-
   imposta(stato: Stato) {
     if (stato === this.stato) return;
     this.stato = stato;

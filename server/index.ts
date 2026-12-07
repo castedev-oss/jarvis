@@ -88,7 +88,6 @@ const server = Bun.serve({
           case "clicca": return browser.clicca(n, testo);
           case "scrivi": return browser.scrivi(n, String(a.testo ?? ""), a.invio === true);
           case "scarica": return browser.scarica(n, testo);
-          case "finestra": return browser.mostraFinestra(a.visibile !== false);
           case "chiudi": await browser.chiudi(); return "Browser chiuso.";
           default: throw new Error(`strumento sconosciuto: browser_${strumento}`);
         }
@@ -137,6 +136,7 @@ const direttore = new Direttore({
   microfono: (acceso) => { microfono(acceso); guscio({ t: "mic", acceso }); },
   svuotaOrecchie: () => orecchie.svuota(),
   chiudiApp: () => void browser.chiudi(),
+  appAperta: (): boolean => browser.aperto(),
 });
 
 const operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
@@ -147,16 +147,14 @@ const operai = new Operai(p.progetti, () => config.cervello, () => config.operai
 });
 // Browser di Jarvis: profilo nei dati dell'app, fuori dalla cartella di lavoro (gli agenti
 // non devono leggerne cookie e accessi); i download vanno in download/ nella cartella di lavoro.
-const browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"), () => config.nome, {
+const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"), () => config.nome, {
   azione: (t) => direttore.azioneBrowser(t),
-  fotogramma: (jpeg) => invia({ t: "browser", jpeg }),
-  chiuso: () => invia({ t: "browser", jpeg: null }),
-  mostra: () => guscio({ t: "mostra", vista: "schermo" }),
+  chiuso: (): void => direttore.appChiusa(),
+  // lo schermo intero coprirebbe la finestra: si chiude e Jarvis resta piccolo in alto a destra
+  mostra: () => { guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
 });
 
-// fuori dall'app (bun run dev) non c'è il guscio a dire se lo schermo intero si vede: diretta sempre
-if (process.env.JARVIS_SIDECAR !== "1") void browser.impostaDiretta(true);
 
 siamoPronti();
 
@@ -193,7 +191,7 @@ ascoltaGuscio(() => void esci());
 if (process.env.JARVIS_DEMO === "1") avviaDemo();
 eventi.on("guscio", (c) => {
   if (c.t === "mic") { microfono(c.acceso); if (!c.acceso) orecchie.svuota(); }
-  if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); void browser.impostaDiretta(c.schermo); }
+  if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); }
   if (c.t === "scorciatoia") { if (demoAttiva()) fermaDemo(); direttore.scorciatoia(); }
 });
 

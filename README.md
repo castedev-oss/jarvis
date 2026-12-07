@@ -33,7 +33,7 @@ Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli
 - "stop", "basta": si ferma. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
 - Su Mac Jarvis non si sente da solo: il microfono usa la cancellazione dell'eco del sistema, come nelle chiamate. Su Windows e Linux per ora meglio le cuffie.
 - Permessi: quando l'agente chiede di fare qualcosa, Jarvis lo chiede a voce. Rispondi sì o no.
-- Web: "Jarvis, vai su ... e trovami ...". Jarvis usa un suo Chrome (serve Google Chrome installato), separato dal tuo, e lo vedi a schermo intero con il suo cursore che si muove. Non scrive mai password: per un accesso apre la finestra e lo fai tu, una volta; il profilo ricorda la sessione. Prima di inviare, pagare, confermare o scaricare chiede a voce.
+- Web: "Jarvis, vai su ... e trovami ...". Jarvis usa un suo Chrome (serve Google Chrome installato), separato dal tuo, in una finestra a sinistra, con il suo cursore che si muove; Jarvis resta piccolo in alto a destra. "Chiudi il browser" per chiuderla. Non scrive mai password: l'accesso lo fai tu nella finestra, una volta; il profilo ricorda la sessione. Prima di inviare, pagare, confermare o scaricare chiede a voce.
 
 ## Impostazioni
 

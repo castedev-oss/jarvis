@@ -44,6 +44,8 @@ interface Dipendenze {
   svuotaOrecchie: () => void;
   /** Chiude le app aperte dentro Jarvis (il browser). */
   chiudiApp?: () => void;
+  /** Un'app di Jarvis (il browser) è aperta: Jarvis resta piccolo in alto a destra. */
+  appAperta?: () => boolean;
 }
 
 /** Etichette per gli strumenti del nostro MCP (il titolo arriva come "jarvis: lancia_task"). */
@@ -57,7 +59,6 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   browser_clicca: "clicca nella pagina",
   browser_scrivi: "scrive nella pagina",
   browser_scarica: "scarica un file",
-  browser_finestra: "sistema il browser",
   browser_chiudi: "chiude il browser",
 };
 
@@ -100,7 +101,16 @@ export class Direttore {
 
   private mostra() {
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
-    guscio({ t: "mostra", vista: this.d.config().aspetto === "schermo_intero" ? "schermo" : "overlay" });
+    const intero = this.d.config().aspetto === "schermo_intero" && !this.d.appAperta?.();
+    guscio({ t: "mostra", vista: intero ? "schermo" : "overlay" });
+  }
+
+  /** Il browser si è chiuso: se Jarvis non sta facendo niente, l'overlay se ne va. */
+  appChiusa() {
+    if (this.timerNascondi) clearTimeout(this.timerNascondi);
+    this.timerNascondi = setTimeout(() => {
+      if (!this.inCorso && !this.attesa && !parlando() && !this.d.appAperta?.()) guscio({ t: "mostra", vista: "overlay-via" });
+    }, 1500);
   }
 
   /** Torna a riposo; l'overlay sparisce dopo qualche secondo se non succede altro. */
@@ -110,7 +120,7 @@ export class Direttore {
     this.finestraFino = Date.now() - this.ultimoErrore < 15000 ? 0 : Date.now() + FINESTRA_MS;
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
     this.timerNascondi = setTimeout(() => {
-      if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
+      if (!this.inCorso && !this.attesa && !parlando() && !this.d.appAperta?.()) guscio({ t: "mostra", vista: "overlay-via" });
     }, NASCONDI_DOPO_MS + FINESTRA_MS);
   }
 

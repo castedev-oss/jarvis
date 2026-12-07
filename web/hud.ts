@@ -138,30 +138,6 @@ function aggiungiAttivita(ora: string, tipo: string, testo: string) {
   while (lista.children.length > 14) lista.lastElementChild?.remove();
 }
 
-// --- App dentro Jarvis (per ora il browser) ---
-// Quando un'app è aperta prende il centro della scena e la sfera si sposta piccola in alto a destra.
-let appAperta = false;
-function app(aperta: boolean) {
-  if (aperta === appAperta) return;
-  appAperta = aperta;
-  document.body.classList.toggle("app-aperta", aperta);
-  $("pannello-browser").hidden = !aperta;
-  if (vista !== "overlay") {
-    // la sfera riempie il suo riquadro piccolo; al ritorno, grande e un po' in alto come prima
-    if (aperta) entita.inquadra(0.4, [0, 0]); else entita.inquadra(0.3, [0, 0.08]);
-  }
-}
-
-let spegniDiretta: ReturnType<typeof setTimeout> | undefined;
-function diretta(jpeg: string | null) {
-  clearTimeout(spegniDiretta);
-  if (!jpeg) return app(false);
-  $<HTMLImageElement>("diretta").src = `data:image/jpeg;base64,${jpeg}`;
-  app(true);
-  // il server dice quando il browser si chiude (jpeg null); questo è solo un paracadute
-  spegniDiretta = setTimeout(() => app(false), 5 * 60_000);
-}
-
 function orologio() {
   $("ora").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 }
@@ -219,7 +195,6 @@ function connetti() {
       case "attivita": aggiungiAttivita(m.ora, m.tipo, m.testo); break;
       case "operai": mostraOperai(m.lista); break;
       case "avviso": avviso(m.testo); break;
-      case "browser": diretta(m.jpeg); break;
       case "vista":
         if (vista !== "sviluppo") { visibile = vista === "overlay" ? m.overlay : m.schermo; aggiornaRendering(); }
         break;

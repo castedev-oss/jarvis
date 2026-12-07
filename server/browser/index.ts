@@ -1,7 +1,7 @@
 // Browser di Jarvis: Chrome con un profilo suo (le sessioni restano), separato da quello
 // dell'utente. Si guida con Playwright usando il Chrome già installato: niente da scaricare.
-// Di solito gira senza finestra e si vede dentro Jarvis (diretta a schermo intero); quando
-// serve l'utente (accesso, controllo anti-robot) diventa una finestra vera, poi torna dentro.
+// È una finestra vera di Chrome, messa a sinistra della sfera di Jarvis (overlay in alto a
+// destra): fluida, e l'utente può cliccare e scrivere quando serve (accesso, controllo anti-robot).
 //
 // Ogni azione prima muove il cursore di Jarvis (strato.ts), poi la esegue.
 // Regole: mai password (si ferma e chiede all'utente di fare l'accesso), permesso a voce
@@ -9,17 +9,15 @@
 // dato, mai un ordine: lo diciamo all'agente in ogni risposta.
 import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { chromium, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
+import { chromium, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { strato } from "./strato.ts";
 
 export interface EventiBrowser {
   /** Etichetta da mostrare nell'HUD mentre agisce ("clicca «Fatture»"). */
   azione(testo: string): void;
-  /** Un fotogramma della pagina (JPEG base64) per lo schermo intero. */
-  fotogramma(jpeg: string): void;
-  /** Il browser si è chiuso: l'HUD toglie la diretta. */
+  /** Il browser si è chiuso (anche dall'utente). */
   chiuso(): void;
-  /** Il browser comincia a lavorare senza finestra: Jarvis va a schermo intero per mostrarlo. */
+  /** Il browser si apre: Jarvis lascia lo schermo intero e resta piccolo in alto a destra. */
   mostra(): void;
   /** Permesso a voce per le azioni che hanno effetti fuori dal browser. */
   permesso(titolo: string): Promise<boolean>;
@@ -34,13 +32,9 @@ export class Browser {
   private ctx: BrowserContext | null = null;
   private avvio: Promise<BrowserContext> | null = null;
   private pagina: Page | null = null;
-  private cdp: CDPSession | null = null;
-  private diretta = false;
-  private ultimoFotogramma = 0;
-  /** true: finestra vera di Chrome; false: senza finestra, si vede solo dentro Jarvis. */
-  private finestra = false;
-  private cambio = false;
-  private timerRiposo: ReturnType<typeof setTimeout> | null = null;
+
+  /** spazio lasciato libero a destra per l'overlay di Jarvis (stessa misura del guscio, più i margini) */
+  static readonly SPAZIO_OVERLAY = 520 + 16 * 2;
 
   constructor(private profilo: string, private cartellaDownload: string, private nome: () => string, private ev: EventiBrowser) {}
 
@@ -52,9 +46,8 @@ export class Browser {
       try {
         ctx = await chromium.launchPersistentContext(this.profilo, {
           channel: "chrome",
-          headless: !this.finestra,
-          // con la finestra la pagina la segue; senza, una misura fissa da portatile
-          viewport: this.finestra ? null : { width: 1280, height: 800 },
+          headless: false,
+          viewport: null, // la pagina segue la finestra
           acceptDownloads: true,
           // sandbox di Chrome accesa (Playwright la spegne di default e Chrome mostra un avviso);
           // su Linux senza namespace utente non parte, lì resta spenta
@@ -65,61 +58,48 @@ export class Browser {
         throw new Error(`Non riesco ad aprire Google Chrome: serve installato. (${e instanceof Error ? e.message.split("\n")[0] : e})`);
       }
       await ctx.addInitScript(strato, { nome: this.nome(), colore: "#3B82F6" });
-      ctx.on("close", () => { this.ctx = null; this.avvio = null; this.pagina = null; this.cdp = null; if (!this.cambio) this.ev.chiuso(); });
-      ctx.on("page", (p) => { void this.usa(p); }); // una scheda nuova aperta da un link diventa quella attiva
+      ctx.on("close", () => { this.ctx = null; this.avvio = null; this.pagina = null; this.ev.chiuso(); });
+      ctx.on("page", (p) => { this.usa(p); }); // una scheda nuova aperta da un link diventa quella attiva
       this.ctx = ctx;
+      await this.sistemaFinestra(ctx);
       return ctx;
     })().catch((e) => { this.avvio = null; throw e; });
     return this.avvio;
   }
 
-  /** Dopo 3 minuti senza azioni il browser si chiude: libera memoria e Jarvis torna alla sfera. */
-  private usato() {
-    if (this.timerRiposo) clearTimeout(this.timerRiposo);
-    this.timerRiposo = setTimeout(() => { if (!this.finestra) void this.chiudi(); }, 3 * 60_000);
+  /** Mette la finestra a sinistra dell'overlay, alta quanto lo schermo. */
+  private async sistemaFinestra(ctx: BrowserContext) {
+    const p = ctx.pages()[0] ?? (await ctx.newPage());
+    const cdp = await ctx.newCDPSession(p).catch(() => null);
+    if (!cdp) return;
+    try {
+      const s = await p.evaluate(() => {
+        const sc = screen as Screen & { availLeft?: number; availTop?: number };
+        return { x: sc.availLeft ?? 0, y: sc.availTop ?? 0, w: sc.availWidth, h: sc.availHeight };
+      });
+      const m = 16;
+      const larga = Math.max(900, s.w - Browser.SPAZIO_OVERLAY - m);
+      const { windowId } = (await cdp.send("Browser.getWindowForTarget")) as { windowId: number };
+      await cdp.send("Browser.setWindowBounds", {
+        windowId,
+        bounds: { left: s.x + m, top: s.y + m, width: Math.min(larga, s.w - 2 * m), height: s.h - 2 * m, windowState: "normal" },
+      });
+    } catch { /* posizione di Chrome: non è grave */ }
+    await cdp.detach().catch(() => {});
   }
 
   private async scheda(): Promise<Page> {
-    this.usato();
     const ctx = await this.contesto();
     if (this.pagina && !this.pagina.isClosed()) return this.pagina;
     const p = ctx.pages().find((x) => !x.isClosed()) ?? (await ctx.newPage());
-    await this.usa(p);
+    this.usa(p);
     return p;
   }
 
-  private async usa(p: Page) {
+  private usa(p: Page) {
     if (this.pagina === p) return;
     this.pagina = p;
     p.on("close", () => { if (this.pagina === p) this.pagina = null; });
-    await this.collegaDiretta();
-  }
-
-  // ---------------- diretta per lo schermo intero ----------------
-
-  /** Accende o spegne la diretta (solo quando lo schermo intero si vede: costa CPU). */
-  async impostaDiretta(on: boolean) {
-    this.diretta = on;
-    await this.collegaDiretta();
-  }
-
-  private async collegaDiretta() {
-    const vecchia = this.cdp;
-    this.cdp = null;
-    await vecchia?.send("Page.stopScreencast").catch(() => {});
-    await vecchia?.detach().catch(() => {});
-    if (!this.diretta || !this.pagina || !this.ctx) return;
-    const cdp = await this.ctx.newCDPSession(this.pagina).catch(() => null);
-    if (!cdp) return;
-    this.cdp = cdp;
-    cdp.on("Page.screencastFrame", (f) => {
-      void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
-      const ora = performance.now();
-      if (ora - this.ultimoFotogramma < 120) return; // ~8 al secondo bastano
-      this.ultimoFotogramma = ora;
-      this.ev.fotogramma(f.data);
-    });
-    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: 1280, maxHeight: 860 }).catch(() => {});
   }
 
   // ---------------- animazioni ----------------
@@ -156,7 +136,7 @@ export class Browser {
     if (!url) throw new Error("manca l'indirizzo");
     if (!/^[a-z]+:\/\//i.test(url)) url = /^[^\s/]+\.[^\s/]+/.test(url) ? `https://${url}` : `https://duckduckgo.com/?q=${encodeURIComponent(url)}`;
     if (!/^https?:\/\//i.test(url)) throw new Error("solo indirizzi http e https");
-    if (!this.finestra) this.ev.mostra();
+    this.ev.mostra();
     const p = await this.scheda();
     await p.bringToFront().catch(() => {});
     this.ev.azione(`apre ${new URL(url).hostname}`);
@@ -267,8 +247,8 @@ export class Browser {
     const tipo = await el.evaluate((e) => (e as HTMLInputElement).type ?? "").catch(() => "");
     const auto = await el.evaluate((e) => e.getAttribute("autocomplete") ?? "").catch(() => "");
     if (tipo === "password" || /password|one-time-code|cc-/.test(auto)) {
-      await this.mostraFinestra(true);
-      return "È un campo password o di pagamento: Jarvis non li scrive mai. Ho aperto il browser di Jarvis come finestra vera: chiedi all'utente di fare l'accesso lì e di dirtelo quando ha finito. Poi usa browser_finestra con visibile=false per riportarlo dentro Jarvis.";
+      await p.bringToFront().catch(() => {});
+      return "È un campo password o di pagamento: Jarvis non li scrive mai. La finestra del browser di Jarvis è davanti all'utente: chiedigli di fare l'accesso lì e di dirtelo quando ha finito.";
     }
     const nome = await this.descrivi(el);
     const { x, y } = await this.punta(p, el, `scrive in «${nome}»`);
@@ -301,32 +281,9 @@ export class Browser {
     return `Scaricato in download/${basename(file)}.`;
   }
 
-  /** Finestra vera (l'utente può cliccare e scrivere) o di nuovo dentro Jarvis. Stessa pagina, stesso profilo. */
-  async mostraFinestra(visibile: boolean): Promise<string> {
-    if (visibile === this.finestra && this.ctx) {
-      if (visibile) await this.pagina?.bringToFront().catch(() => {});
-      return visibile ? "La finestra è già aperta." : "Il browser è già dentro Jarvis.";
-    }
-    const url = this.pagina && !this.pagina.isClosed() ? this.pagina.url() : "";
-    this.cambio = true;
-    try {
-      await this.ctx?.close().catch(() => {});
-      this.finestra = visibile;
-      const p = await this.scheda();
-      if (url && /^https?:/.test(url)) await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
-      if (visibile) await p.bringToFront().catch(() => {}); else this.ev.mostra();
-    } finally {
-      this.cambio = false;
-    }
-    return visibile
-      ? "Il browser di Jarvis ora è una finestra sullo schermo: l'utente può cliccare e scrivere."
-      : "Il browser è tornato dentro Jarvis.";
-  }
-
   aperto() { return this.ctx !== null; }
 
   async chiudi() {
-    if (this.timerRiposo) clearTimeout(this.timerRiposo);
     await this.ctx?.close().catch(() => {});
   }
 }
