@@ -32,6 +32,7 @@ Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli
 - Schermo intero: menu della barra → Schermo intero, oppure "Jarvis, schermo intero". Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando.
 - "stop", "basta": si ferma. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
 - Permessi: quando l'agente chiede di fare qualcosa, Jarvis lo chiede a voce. Rispondi sì o no.
+- Web: "Jarvis, vai su ... e trovami ...". Jarvis usa un suo Chrome (serve Google Chrome installato), separato dal tuo, e lo vedi a schermo intero con il suo cursore che si muove. Non scrive mai password: per un accesso apre la finestra e lo fai tu, una volta; il profilo ricorda la sessione. Prima di inviare, pagare, confermare o scaricare chiede a voce.
 
 ## Impostazioni
 

@@ -138,6 +138,19 @@ function aggiungiAttivita(ora: string, tipo: string, testo: string) {
   while (lista.children.length > 14) lista.lastElementChild?.remove();
 }
 
+// --- Diretta del browser di Jarvis ---
+let spegniDiretta: ReturnType<typeof setTimeout> | undefined;
+function diretta(jpeg: string | null) {
+  const pannello = $("pannello-browser");
+  clearTimeout(spegniDiretta);
+  if (!jpeg) { pannello.hidden = true; document.body.classList.remove("browser-attivo"); return; }
+  $<HTMLImageElement>("diretta").src = `data:image/jpeg;base64,${jpeg}`;
+  pannello.hidden = false;
+  document.body.classList.add("browser-attivo");
+  // pagina ferma per un po' (niente fotogrammi): il pannello resta, la sfera torna dopo 20 s
+  spegniDiretta = setTimeout(() => { pannello.hidden = true; document.body.classList.remove("browser-attivo"); }, 20_000);
+}
+
 function orologio() {
   $("ora").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 }
@@ -180,6 +193,7 @@ function connetti() {
       case "nome":
         NOME = m.nome;
         $("nome").textContent = m.nome;
+        document.querySelectorAll(".nome-jarvis").forEach((e) => { e.textContent = m.nome; });
         document.title = m.nome;
         mostraStato(statoOra);
         break;
@@ -194,6 +208,7 @@ function connetti() {
       case "attivita": aggiungiAttivita(m.ora, m.tipo, m.testo); break;
       case "operai": mostraOperai(m.lista); break;
       case "avviso": avviso(m.testo); break;
+      case "browser": diretta(m.jpeg); break;
       case "vista":
         if (vista !== "sviluppo") { visibile = vista === "overlay" ? m.overlay : m.schermo; aggiornaRendering(); }
         break;

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
 import { collega, invia, istantanea, STATI } from "./bus.ts";
-import { caricaConfig, chiave, limitaPausa, limitaVelocita, type Config } from "./config.ts";
+import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, type Config } from "./config.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
@@ -19,6 +19,7 @@ import type { Comando } from "./protocollo.ts";
 import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
+import { Browser } from "./browser/index.ts";
 
 const HOST = "127.0.0.1";
 // JARVIS_PORTA solo per le prove accanto a un Jarvis già acceso; il guscio usa sempre 7777
@@ -78,6 +79,19 @@ const server = Bun.serve({
         guscio({ t: "mostra", vista });
         return "Fatto.";
       },
+      browser: async (strumento, a) => {
+        const n = typeof a.elemento === "number" ? a.elemento : Number(a.elemento) || undefined;
+        const testo = typeof a.testo === "string" ? a.testo : undefined;
+        switch (strumento) {
+          case "apri": return browser.apri(String(a.indirizzo ?? ""));
+          case "leggi": return browser.leggi();
+          case "clicca": return browser.clicca(n, testo);
+          case "scrivi": return browser.scrivi(n, String(a.testo ?? ""), a.invio === true);
+          case "scarica": return browser.scarica(n, testo);
+          case "finestra": return browser.mostraFinestra(a.visibile !== false);
+          default: throw new Error(`strumento sconosciuto: browser_${strumento}`);
+        }
+      },
     })),
     "/ws": (req, srv) => {
       if (!originOk(req)) return new Response("origine non ammessa", { status: 403 });
@@ -129,6 +143,19 @@ const operai = new Operai(p.progetti, () => config.cervello, () => config.operai
   permesso: (o, req) => direttore.permesso(req, `l'operaio su ${o.nome}`),
   attivita: (tipo, testo) => direttore.attivita(tipo, testo),
 });
+// Browser di Jarvis: profilo nei dati dell'app, fuori dalla cartella di lavoro (gli agenti
+// non devono leggerne cookie e accessi); i download vanno in download/ nella cartella di lavoro.
+const browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"), () => config.nome, {
+  azione: (t) => direttore.azioneBrowser(t),
+  fotogramma: (jpeg) => invia({ t: "browser", jpeg }),
+  chiuso: () => invia({ t: "browser", jpeg: null }),
+  mostra: () => guscio({ t: "mostra", vista: "schermo" }),
+  permesso: (titolo) => direttore.chiediPermesso(titolo),
+});
+
+// fuori dall'app (bun run dev) non c'è il guscio a dire se lo schermo intero si vede: diretta sempre
+if (process.env.JARVIS_SIDECAR !== "1") void browser.impostaDiretta(true);
+
 siamoPronti();
 
 async function avviaOrecchie() {
@@ -161,7 +188,7 @@ ascoltaGuscio(() => void esci());
 if (process.env.JARVIS_DEMO === "1") avviaDemo();
 eventi.on("guscio", (c) => {
   if (c.t === "mic") { microfono(c.acceso); if (!c.acceso) orecchie.svuota(); }
-  if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); }
+  if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); void browser.impostaDiretta(c.schermo); }
   if (c.t === "scorciatoia") { if (demoAttiva()) fermaDemo(); direttore.scorciatoia(); }
 });
 
@@ -251,7 +278,7 @@ async function esci() {
   if (chiudendo) return;
   chiudendo = true;
   server.stop(true);
-  await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti()]), Bun.sleep(2000)]);
+  await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti(), browser.chiudi()]), Bun.sleep(2000)]);
   process.exit(0);
 }
 for (const segnale of ["SIGINT", "SIGTERM"] as const) process.on(segnale, () => void esci());

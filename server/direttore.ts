@@ -50,6 +50,12 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   stato_task: "controlla gli operai",
   ricorda: "prende nota",
   interfaccia: "sistema lo schermo",
+  browser_apri: "apre il browser",
+  browser_leggi: "legge la pagina",
+  browser_clicca: "clicca nella pagina",
+  browser_scrivi: "scrive nella pagina",
+  browser_scarica: "scarica un file",
+  browser_finestra: "sistema il browser",
 };
 
 export class Direttore {
@@ -368,7 +374,8 @@ export class Direttore {
         const dove = u.locations?.[0]?.path;
         const cosa = dove ? basename(dove) : u.title;
         const nostro = Object.entries(NOSTRI_STRUMENTI).find(([k]) => u.title.endsWith(k))?.[1];
-        this.stato(STATO_DA_TIPO[tipo] ?? "ragiona", nostro ? `${this.nome} ${nostro}…` : `${this.nome} ${VERBI[tipo] ?? VERBI.other} ${cosa}…`);
+        const web = u.title.includes("browser_");
+        this.stato(web ? "web" : STATO_DA_TIPO[tipo] ?? "ragiona", nostro ? `${this.nome} ${nostro}…` : `${this.nome} ${VERBI[tipo] ?? VERBI.other} ${cosa}…`);
         this.attivita(tipo, u.title);
         break;
       }
@@ -379,6 +386,24 @@ export class Direttore {
   }
 
   // ---------------- permessi a voce ----------------
+
+  /** Permesso a voce per un'azione di Jarvis stesso (es. il browser): sì o no. */
+  async chiediPermesso(titolo: string): Promise<boolean> {
+    const req = {
+      sessionId: "", toolCall: { toolCallId: "jarvis", title: titolo },
+      options: [{ optionId: "si", name: "Sì", kind: "allow_once" }, { optionId: "no", name: "No", kind: "reject_once" }],
+    } as unknown as RequestPermissionRequest;
+    const r = await this.permesso(req, "");
+    return r.outcome.outcome === "selected" && r.outcome.optionId === "si";
+  }
+
+  /** Il browser di Jarvis sta facendo qualcosa: lo mostriamo con il globo. */
+  azioneBrowser(testo: string) {
+    if (statoAttuale() === "permesso") return;
+    this.mostra();
+    this.stato("web", `${this.nome} ${testo}…`);
+    this.attivita("browser", testo);
+  }
 
   /** L'agente chiede un permesso: lo chiediamo a voce, uno alla volta. */
   permesso(req: RequestPermissionRequest, chi: string): Promise<RequestPermissionResponse> {

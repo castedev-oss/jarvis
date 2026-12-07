@@ -13,7 +13,13 @@ export interface Strumenti {
   statoTask(): string;
   ricorda(fatto: string): string;
   interfaccia(azione: string): string;
+  browser(strumento: string, a: Record<string, unknown>): Promise<string>;
 }
+
+const elemento = {
+  elemento: { type: "number", description: "Numero dell'elemento, dall'elenco di browser_leggi o browser_apri." },
+  testo: { type: "string", description: "In alternativa al numero: il testo visibile del pulsante o del link." },
+};
 
 export const STRUMENTI = [
   {
@@ -50,6 +56,40 @@ export const STRUMENTI = [
       properties: { azione: { type: "string", enum: ["impostazioni", "schermo_intero", "overlay", "nascondi"] } },
       required: ["azione"],
     },
+  },
+  {
+    name: "browser_apri",
+    description: "Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede, con il cursore di Jarvis che si muove. Usalo quando l'utente vuole vedere qualcosa sul web o fare qualcosa su un sito (\"cerca su Google\", \"vai su...\", \"fammi vedere\"). Accetta un indirizzo o delle parole da cercare (le parole vanno su DuckDuckGo: Google blocca i browser automatici). Se un sito mostra un controllo anti-robot (captcha), non provare mai ad aggirarlo: apri la finestra con browser_finestra e chiedi all'utente di risolverlo, o usa un'altra fonte. Restituisce testo ed elementi della pagina.",
+    inputSchema: { type: "object", properties: { indirizzo: { type: "string", description: "es. 'fiscozen.it' oppure 'chi è Elon Musk'" } }, required: ["indirizzo"] },
+  },
+  {
+    name: "browser_leggi",
+    description: "Rilegge la pagina aperta nel browser di Jarvis: testo ed elementi numerati su cui agire.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "browser_clicca",
+    description: "Clicca un elemento della pagina (il cursore di Jarvis ci va sopra, lo si vede). Per inviare, pagare, confermare o cancellare Jarvis chiede prima il permesso a voce.",
+    inputSchema: { type: "object", properties: elemento },
+  },
+  {
+    name: "browser_scrivi",
+    description: "Scrive in un campo della pagina, lettera per lettera. Mai password o dati di pagamento: per l'accesso chiedi all'utente di farlo lui nella finestra di Jarvis.",
+    inputSchema: {
+      type: "object",
+      properties: { elemento: elemento.elemento, testo: { type: "string" }, invio: { type: "boolean", description: "Premi Invio dopo (es. per cercare)." } },
+      required: ["elemento", "testo"],
+    },
+  },
+  {
+    name: "browser_finestra",
+    description: "Il browser di Jarvis di solito si vede solo dentro Jarvis. visibile=true lo apre come finestra vera, quando serve l'utente: fare un accesso, risolvere un controllo anti-robot, guardare da vicino. visibile=false lo riporta dentro Jarvis.",
+    inputSchema: { type: "object", properties: { visibile: { type: "boolean" } }, required: ["visibile"] },
+  },
+  {
+    name: "browser_scarica",
+    description: "Scarica un file cliccando l'elemento, dopo il permesso a voce. Il file finisce in download/ nella cartella di lavoro.",
+    inputSchema: { type: "object", properties: elemento },
   },
 ];
 
@@ -93,13 +133,14 @@ async function esegui(m: Rpc, s: Strumenti) {
       return { tools: STRUMENTI };
     case "tools/call": {
       const nome = m.params?.name as string;
-      const a = (m.params?.arguments ?? {}) as Record<string, string>;
+      const a = (m.params?.arguments ?? {}) as Record<string, unknown>;
       const testo = (t: string, errore = false) => ({ content: [{ type: "text", text: t }], isError: errore });
       try {
         if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));
         if (nome === "stato_task") return testo(s.statoTask());
         if (nome === "ricorda") return testo(s.ricorda(String(a.fatto ?? "")));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
+        if (nome.startsWith("browser_")) return testo(await s.browser(nome.slice(8), a));
         return testo(`strumento sconosciuto: ${nome}`, true);
       } catch (e) {
         return testo(String(e instanceof Error ? e.message : e), true);
