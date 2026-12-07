@@ -218,7 +218,12 @@ export class Direttore {
       return true;
     }
     if (/schermo intero/.test(t)) { guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true; }
-    if (/^(riduciti|rimpicciolisciti|overlay|esci dallo schermo intero)/.test(t)) { guscio({ t: "mostra", vista: "overlay" }); return true; }
+    if (/^(riduciti|rimpicciolisciti|overlay|esci dallo schermo intero)/.test(t)) {
+      guscio({ t: "mostra", vista: "nessuna" }); // chiude lo schermo intero...
+      guscio({ t: "mostra", vista: "overlay" }); // ...e torna l'overlay
+      return true;
+    }
+    if (/^(apri )?(le )?impostazioni/.test(t)) { guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true; }
     if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t)) { guscio({ t: "mostra", vista: "nessuna" }); void this.d.voce().dici("Come desidera."); return true; }
     if (/(spegni|disattiva) (il )?microfono|microfono spento/.test(t)) {
       void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false));

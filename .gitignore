@@ -5,6 +5,7 @@ node_modules/
 dist/
 app/src-tauri/target/
 app/src-tauri/binaries/
+app/src-tauri/risorse/
 app/src-tauri/gen/
 # modelli scaricati
 modelli/

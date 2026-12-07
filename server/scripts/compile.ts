@@ -1,6 +1,10 @@
 // Compila il server in un unico eseguibile per il sidecar di Tauri.
 // Nome richiesto da Tauri: binaries/jarvis-server-<target triple>.
 import { $ } from "bun";
+import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { PACCHETTO_SHERPA } from "../nativo/sherpa.ts";
 
 const triple = (await $`rustc --print host-tuple`.text()).trim();
 const bunTarget: Record<string, string> = {
@@ -20,3 +24,19 @@ const out = `${radice}app/src-tauri/binaries/jarvis-server-${triple}${ext}`;
 // il worker del microfono va passato come entrypoint per finire dentro l'eseguibile
 await $`bun build ${radice}server/index.ts ${radice}server/orecchie/microfono-worker.ts --compile --minify --target=${target} --define process.env.NODE_ENV='"production"' --outfile ${out}`;
 console.log(`sidecar: ${out}`);
+
+// Risorse accanto all'eseguibile (bundle.resources di Tauri), lette dal server con
+// JARVIS_NATIVO / JARVIS_RISORSE / JARVIS_MODELLO_WORKSPACE impostate dal guscio:
+// - sherpa-onnx: l'addon carica le sue librerie dinamiche da una cartella vera;
+// - modello-workspace: istruzioni iniziali copiate nella cartella di lavoro;
+// - campioni: le voci Kokoro da ascoltare prima di scaricare il modello.
+const risorse = join(radice, "app/src-tauri/risorse");
+rmSync(risorse, { recursive: true, force: true });
+mkdirSync(join(risorse, "nativo"), { recursive: true });
+const daServer = createRequire(join(radice, "server/package.json"));
+const daSherpa = createRequire(daServer.resolve("sherpa-onnx-node/package.json"));
+const sherpa = dirname(daSherpa.resolve(`${PACCHETTO_SHERPA}/package.json`));
+cpSync(sherpa, join(risorse, "nativo", PACCHETTO_SHERPA), { recursive: true, dereference: true });
+cpSync(join(radice, "modello-workspace"), join(risorse, "modello-workspace"), { recursive: true });
+cpSync(join(radice, "web/campioni"), join(risorse, "campioni"), { recursive: true });
+console.log(`risorse: ${risorse}`);

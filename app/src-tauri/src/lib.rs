@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -21,6 +21,8 @@ const MARGINE: f64 = 16.0;
 struct Stato {
     server: Mutex<Option<CommandChild>>,
     mic_spento: Mutex<bool>,
+    menu_overlay: Mutex<Option<CheckMenuItem<Wry>>>,
+    menu_mic: Mutex<Option<CheckMenuItem<Wry>>>,
 }
 
 /// Manda una riga JSON al server sullo stdin del sidecar.
@@ -55,18 +57,43 @@ fn avvia_server(app: &AppHandle) -> tauri::Result<()> {
         println!("jarvis: uso il server già avviato (JARVIS_SERVER_ESTERNO)");
         return Ok(());
     }
-    let (mut rx, figlio) = app
+    let mut comando = app
         .shell()
         .sidecar("jarvis-server")
         .map_err(|e| tauri::Error::Anyhow(e.into()))?
-        .env("JARVIS_SIDECAR", "1")
+        .env("JARVIS_SIDECAR", "1");
+    // Risorse dell'app (vedi server/scripts/compile.ts): addon nativi, istruzioni iniziali, campioni.
+    if let Ok(dir) = app.path().resource_dir() {
+        let r = dir.join("risorse");
+        if r.exists() {
+            comando = comando
+                .env("JARVIS_RISORSE", &r)
+                .env("JARVIS_NATIVO", r.join("nativo"))
+                .env("JARVIS_MODELLO_WORKSPACE", r.join("modello-workspace"));
+        }
+    }
+    let (mut rx, figlio) = comando
         .spawn()
         .map_err(|e| tauri::Error::Anyhow(e.into()))?;
     *app.state::<Stato>().server.lock().unwrap() = Some(figlio);
+    let h = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(ev) = rx.recv().await {
             match ev {
-                CommandEvent::Stdout(l) => print!("[server] {}", String::from_utf8_lossy(&l)),
+                CommandEvent::Stdout(l) => {
+                    for riga in String::from_utf8_lossy(&l).lines() {
+                        match riga.strip_prefix("@@jarvis ") {
+                            Some(json) => match serde_json::from_str::<serde_json::Value>(json) {
+                                Ok(v) => {
+                                    let h2 = h.clone();
+                                    let _ = h.run_on_main_thread(move || dal_server(&h2, v));
+                                }
+                                Err(e) => eprintln!("jarvis: riga del server non valida: {e}"),
+                            },
+                            None => println!("[server] {riga}"),
+                        }
+                    }
+                }
                 CommandEvent::Stderr(l) => eprint!("[server] {}", String::from_utf8_lossy(&l)),
                 CommandEvent::Terminated(t) => eprintln!("[server] terminato: {:?}", t.code),
                 _ => {}
@@ -125,6 +152,10 @@ fn mostra_overlay(app: &AppHandle, mostra: bool) {
     if let Some(w) = app.get_webview_window("overlay") {
         let _ = if mostra { posiziona_overlay(&w).and_then(|_| w.show()) } else { w.hide() };
     }
+    let voce = app.state::<Stato>().menu_overlay.lock().unwrap().clone();
+    if let Some(v) = voce {
+        let _ = v.set_checked(mostra);
+    }
     finestre_visibili(app);
 }
 
@@ -145,6 +176,71 @@ fn apri_schermo(app: &AppHandle) {
     finestre_visibili(app);
 }
 
+/// Comandi dal server (righe "@@jarvis {json}" sullo stdout del sidecar).
+fn dal_server(app: &AppHandle, m: serde_json::Value) {
+    match m["t"].as_str() {
+        Some("mostra") => match m["vista"].as_str() {
+            Some("overlay") => mostra_overlay(app, true),
+            Some("schermo") => apri_schermo(app),
+            Some("impostazioni") => apri_impostazioni(app),
+            Some("nessuna") => {
+                chiudi_schermo(app.clone());
+                mostra_overlay(app, false);
+            }
+            // a fine risposta: l'overlay si toglie, lo schermo intero resta se è aperto
+            Some("overlay-via") => mostra_overlay(app, false),
+            _ => {}
+        },
+        Some("mic") => {
+            let acceso = m["acceso"].as_bool().unwrap_or(true);
+            let stato = app.state::<Stato>();
+            *stato.mic_spento.lock().unwrap() = !acceso;
+            let voce = stato.menu_mic.lock().unwrap().clone();
+            if let Some(v) = voce {
+                let _ = v.set_checked(!acceso);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Finestra normale con le Impostazioni, creata quando serve.
+fn apri_impostazioni(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("impostazioni") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    } else {
+        let url = WebviewUrl::External(format!("{SERVER}/impostazioni").parse().unwrap());
+        match WebviewWindowBuilder::new(app, "impostazioni", url)
+            .title("Jarvis: impostazioni")
+            .inner_size(760.0, 860.0)
+            .min_inner_size(520.0, 480.0)
+            .background_color(tauri::window::Color(11, 12, 15, 255))
+            .center()
+            .build()
+        {
+            Ok(w) => {
+                let _ = w.set_focus();
+            }
+            Err(e) => eprintln!("jarvis: finestra impostazioni: {e}"),
+        }
+    }
+    aggiorna_politica(app);
+}
+
+/// Un'app "accessory" (solo icona nella barra dei menu) non prende mai il fuoco:
+/// diventiamo "regular" finché è aperta una finestra con cui si interagisce.
+fn aggiorna_politica(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let vis = |l: &str| app.get_webview_window(l).and_then(|w| w.is_visible().ok()).unwrap_or(false);
+        let regular = vis("schermo") || vis("impostazioni");
+        let _ = app.set_activation_policy(if regular { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
 fn esc() -> Shortcut {
     Shortcut::new(None, Code::Escape)
 }
@@ -158,8 +254,7 @@ fn chiudi_schermo(app: AppHandle) {
         let _ = w.set_simple_fullscreen(false);
         let _ = w.hide();
     }
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    aggiorna_politica(&app);
     finestre_visibili(&app);
 }
 
@@ -208,6 +303,12 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![chiudi_schermo])
+        .on_window_event(|w, ev| {
+            // chiusa la finestra delle Impostazioni: si torna solo icona nella barra dei menu
+            if w.label() == "impostazioni" && matches!(ev, WindowEvent::Destroyed) {
+                aggiorna_politica(w.app_handle());
+            }
+        })
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -222,14 +323,20 @@ pub fn run() {
             let voce_overlay = CheckMenuItem::with_id(app, "overlay", "Overlay", true, false, None::<&str>)?;
             let voce_schermo = MenuItem::with_id(app, "schermo", "Schermo intero", true, None::<&str>)?;
             let voce_mic = CheckMenuItem::with_id(app, "mic", "Microfono spento", true, false, None::<&str>)?;
+            let voce_impostazioni = MenuItem::with_id(app, "impostazioni", "Impostazioni…", true, None::<&str>)?;
             let voce_esci = MenuItem::with_id(app, "esci", "Esci", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[
                 &voce_overlay, &voce_schermo, &voce_mic,
+                &PredefinedMenuItem::separator(app)?, &voce_impostazioni,
                 &PredefinedMenuItem::separator(app)?, &voce_esci,
             ])?;
+            {
+                let stato = app.state::<Stato>();
+                *stato.menu_overlay.lock().unwrap() = Some(voce_overlay.clone());
+                *stato.menu_mic.lock().unwrap() = Some(voce_mic.clone());
+            }
 
             let icona = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
-            let vo = voce_overlay.clone();
             TrayIconBuilder::with_id("jarvis")
                 .icon_templated(icona)
                 .tooltip("Jarvis")
@@ -239,9 +346,9 @@ pub fn run() {
                     "overlay" => {
                         let vis = app.get_webview_window("overlay").and_then(|w| w.is_visible().ok()).unwrap_or(false);
                         mostra_overlay(app, !vis);
-                        let _ = vo.set_checked(!vis);
                     }
                     "schermo" => apri_schermo(app),
+                    "impostazioni" => apri_impostazioni(app),
                     "mic" => {
                         let stato = app.state::<Stato>();
                         let spento = {
@@ -250,6 +357,10 @@ pub fn run() {
                             *m
                         };
                         al_server(app, serde_json::json!({ "t": "mic", "acceso": !spento }));
+                        let voce = stato.menu_mic.lock().unwrap().clone();
+                        if let Some(v) = voce {
+                            let _ = v.set_checked(spento);
+                        }
                     }
                     "esci" => app.exit(0),
                     _ => {}
@@ -272,6 +383,7 @@ pub fn run() {
                     });
                 }
                 Ok("overlay") => mostra_overlay(app.handle(), true),
+                Ok("impostazioni") => apri_impostazioni(app.handle()),
                 Ok(_) => {
                     let h = app.handle().clone();
                     std::thread::spawn(move || prova_menu(h));
