@@ -1,0 +1,5 @@
+{
+  "name": "@jarvis/web",
+  "private": true,
+  "type": "module"
+}
