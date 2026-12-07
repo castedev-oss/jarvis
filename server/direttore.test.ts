@@ -129,3 +129,19 @@ test("impostazioni: le frasi comuni restano a Jarvis, quelle del Mac vanno all'a
   expect(locali.length).toBe(4);
   expect(comandi).toEqual(["Apri le impostazioni del Mac"]);
 });
+
+test("eco: parole in comune con Jarvis contano solo se la frase cade sopra la sua voce", async () => {
+  const { registraSuonato } = await import("./voce/altoparlante.ts");
+  const { d, comandi } = conComandi();
+  const voce = (d as unknown as { d: { voce(): { dette: unknown } } }).d.voce();
+  voce.dette = [{ testo: "Non vedo gli ads nella pagina, vedi tu?", quando: Date.now() }];
+  d.vista(true, false);
+  const ora = performance.now() - 40000; // lontano dagli intervalli degli altri test
+  registraSuonato(ora - 5000, ora - 3000); // Jarvis ha parlato e ha finito
+  // registrata mentre parlava: è eco
+  d.sentito({ testo: "non vedo gli ads nella pagina", durata: 1, ms: 300, inizio: ora - 4500, fine: ora - 3500 });
+  expect(comandi).toEqual([]);
+  // registrata dopo: è l'utente, anche con le stesse parole
+  d.sentito({ testo: "perché tu non vedi gli ads, io li vedo", durata: 1, ms: 300, inizio: ora - 1500, fine: ora - 200 });
+  expect(comandi).toEqual(["perché tu non vedi gli ads, io li vedo"]);
+});

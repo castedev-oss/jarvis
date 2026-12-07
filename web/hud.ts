@@ -43,6 +43,7 @@ let pulisciSottotitoli: ReturnType<typeof setTimeout> | undefined;
 function mostraStato(stato: Stato, etichetta?: string) {
   statoOra = stato;
   entita.imposta(stato);
+  if (stato === "parla") entita.utente(false); // quando parla Jarvis la sfera è sua
   const [r, g, b] = MODI[stato].colore;
   document.documentElement.style.setProperty("--accento", `rgb(${r},${g},${b})`);
   $("testo-etichetta").textContent = etichetta ?? etichette()[stato];
@@ -172,6 +173,7 @@ function connetti() {
     const m = JSON.parse(String(e.data)) as Messaggio;
     switch (m.t) {
       case "stato": mostraStato(m.stato, m.etichetta); break;
+      case "utente": entita.utente(m.parla && statoOra !== "parla"); break;
       case "volume":
         if (statoOra !== "parla") entita.volume(m.v);
         $("vol")?.replaceChildren(`mic ${(m.v * 100).toFixed(0).padStart(3)}%`);
@@ -243,5 +245,17 @@ if (vista === "sviluppo") {
   const vol = document.createElement("span");
   vol.id = "vol";
   vol.className = "vol";
-  nav.append(demo, form, vol);
+  // finta voce dell'utente: forma d'onda per 4 secondi con un volume da parlato
+  const prova = document.createElement("button");
+  prova.textContent = "parlo io";
+  prova.onclick = () => {
+    entita.utente(true);
+    const t0 = performance.now();
+    const giro = setInterval(() => {
+      const t = (performance.now() - t0) / 1000;
+      entita.volume(Math.max(0, 0.15 + 0.45 * Math.abs(Math.sin(t * 7)) * (0.6 + 0.4 * Math.sin(t * 2.3)) + (Math.random() - 0.5) * 0.1));
+      if (t > 4) { clearInterval(giro); entita.utente(false); entita.volume(0); }
+    }, 32);
+  };
+  nav.append(demo, prova, form, vol);
 }

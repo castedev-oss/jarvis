@@ -1,4 +1,5 @@
 // Server Jarvis: HUD, WebSocket, orecchie, voce, capo e operai. Solo su 127.0.0.1.
+import "./registro.ts"; // per primo: registra anche l'avvio
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import hud from "../web/index.html";
@@ -164,7 +165,7 @@ async function avviaOrecchie() {
     if (process.env.JARVIS_DEBUG) console.log(`orecchie: "${x.testo}" (whisper ${x.ms} ms)`);
     direttore.sentito(x);
   });
-  orecchie.on("voce", (v) => direttore.voceUtente(v));
+  orecchie.on("voce", (v) => { direttore.voceUtente(v); invia({ t: "utente", parla: v }); });
   if (await orecchie.avvia()) { console.log(`orecchie: Whisper ${config.whisper} pronto`); return true; }
   const mancano = orecchie.mancanti();
   console.log(`orecchie: mancano i modelli ${mancano.join(", ")}`);

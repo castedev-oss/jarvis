@@ -40,6 +40,8 @@ Browser di Jarvis (`server/browser/`): Chrome installato guidato con `playwright
 
 Canale con il guscio (`server/guscio.ts`): guscio -> server righe JSON sullo stdin (`mic`, `scorciatoia`, `vista`); server -> guscio righe `@@jarvis {json}` sullo stdout (`mostra` overlay/schermo/impostazioni/nessuna/overlay-via, `mic`). Il server esce quando lo stdin si chiude.
 
+Registro: nell'app tutto l'output del server va anche in `jarvis.log` nei dati dell'app (su macOS `~/Library/Application Support/jarvis/`), con le frasi scartate e il perché (eco, sopra la voce, HUD nascosto).
+
 Debug: `JARVIS_DEBUG=1` stampa gli aggiornamenti ACP; `JARVIS_MIC=0` parte col microfono spento; `JARVIS_CARTELLA` sceglie la cartella di lavoro; la pagina `/` ha pulsanti degli stati e una casella per scrivere i comandi.
 
 ## Regole del codice

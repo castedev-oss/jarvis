@@ -47,6 +47,8 @@ export const MODI: Record<Stato, Modo> = {
 
 const DURATA_MORPH = 1.1; // secondi: cambi di forma lenti (feedback del mock)
 const MAX_ONDE = 8;
+/** campioni di volume del microfono nella forma d'onda (~31 al secondo: poco più di un secondo) */
+const STORIA = 40;
 
 const vertex = /* glsl */ `
 attribute vec3 aTo;
@@ -56,6 +58,9 @@ uniform float uDpr, uSmall, uGlow, uPunto;
 uniform vec3 uSpec;
 uniform vec2 uScala, uCentro;
 uniform float uOnde[${MAX_ONDE}];
+// forma d'onda quando parla l'utente: uParlaUtente 0..1, uStoria = volume del microfono (0 = adesso)
+uniform float uParlaUtente;
+uniform float uStoria[${STORIA}];
 varying float vAlpha;
 
 void main() {
@@ -111,6 +116,31 @@ void main() {
   float rx = x * cr + z * sr, rz = -x * sr + z * cr;
   float ry = y * ct - rz * st, rz2 = y * st + rz * ct;
   float f2 = 2.8 / (2.8 - rz2);
+  // l'utente parla: la nuvola si stende in una forma d'onda orizzontale. Il volume più recente
+  // sta al centro e scorre verso i lati; tre fili con fase e ampiezza diverse.
+  if (uParlaUtente > 0.001) {
+    float wx = (fract(s * 7.31) * 2.0 - 1.0) * 1.05;
+    float pos = abs(wx) / 1.05 * float(${STORIA} - 1);
+    int i0 = int(floor(pos));
+    int i1 = min(i0 + 1, ${STORIA} - 1);
+    float a = mix(uStoria[i0], uStoria[i1], fract(pos));
+    float bordo = pow(max(0.0, 1.0 - wx * wx / 1.1025), 1.4);
+    float filo = floor(fract(s * 13.7) * 3.0);
+    float fase = filo * 2.1, alto = 1.0 - filo * 0.28;
+    float onda = sin(wx * (9.0 + filo * 3.0) - uTime * (7.0 + filo * 2.0) + fase)
+               * (0.03 + a * 0.62) * alto * bordo;
+    float spessore = (fract(s * 91.7) - 0.5) * (0.035 + a * 0.05);
+    float wy = onda + spessore;
+    float k2 = uParlaUtente * uParlaUtente * (3.0 - 2.0 * uParlaUtente);
+    // ritardo per punto, come nei cambi di forma
+    float kp = clamp(k2 * 1.5 - s * 0.5, 0.0, 1.0);
+    rx = mix(rx, wx, kp);
+    ry = mix(ry, wy, kp);
+    rz2 = mix(rz2, 0.35 + abs(onda) * 1.2, kp);
+    f2 = mix(f2, 1.0, kp);
+    lit = mix(lit, 0.55 + a * 0.5, kp);
+  }
+
   // y del mock verso il basso: qui la ribaltiamo
   gl_Position = vec4(uCentro.x + rx * f2 * uScala.x, uCentro.y - ry * f2 * uScala.y, 0.0, 1.0);
 
@@ -177,6 +207,10 @@ export class Entita {
   private erroreDa = 0;
   // voce vera (dal server): ultimo frame di volume e bande, e quando è arrivato
   private voceVera: { v: number; b: RGB; quando: number } | null = null;
+  // forma d'onda dell'utente
+  private parlaUtente = 0;
+  private parlaUtenteT = 0;
+  private storia: number[] = new Array(STORIA).fill(0);
 
   private raf = 0;
   private attiva = false;
@@ -214,6 +248,7 @@ export class Entita {
       uScala: { value: new THREE.Vector2(1, 1) },
       uCentro: { value: new THREE.Vector2(...(opz.centro ?? [0, 0])) },
       uOnde: { value: new Array(MAX_ONDE).fill(-1) },
+      uParlaUtente: { value: 0 }, uStoria: { value: this.storia },
       uCol: { value: new THREE.Vector3(...this.col.map((c) => c / 255)) },
     };
     this.mat = new THREE.ShaderMaterial({
@@ -277,7 +312,15 @@ export class Entita {
   }
 
   /** Volume del microfono, 0..1. */
-  volume(v: number) { this.ampT = Math.max(0, Math.min(1, v)); }
+  volume(v: number) {
+    this.ampT = Math.max(0, Math.min(1, v));
+    // il più recente al centro della forma d'onda, i vecchi scorrono verso i lati
+    this.storia.pop();
+    this.storia.unshift(this.ampT);
+  }
+
+  /** L'utente parla (o ha smesso): la sfera diventa una forma d'onda e poi torna. */
+  utente(parla: boolean) { this.parlaUtenteT = parla ? 1 : 0; }
 
   avvia() {
     if (this.attiva) return;
@@ -311,19 +354,23 @@ export class Entita {
 
     // a riposo basta mezzo frame rate
     this.frame++;
-    const leggero = this.stato === "riposo" && this.mix >= 1;
+    const leggero = this.stato === "riposo" && this.mix >= 1 && this.parlaUtente < 0.001 && !this.parlaUtenteT;
     if (leggero && this.frame % 2 === 1) return;
     const passo = leggero ? dt * 2 : dt;
 
     const ease = (da: number, a: number, vel: number) => da + (a - da) * Math.min(1, passo * vel);
-    for (let k = 0; k < 3; k++) this.col[k] = ease(this.col[k]!, m.colore[k]!, 2.2);
+    const colore = this.parlaUtenteT ? COLORI.ascolto : m.colore;
+    for (let k = 0; k < 3; k++) this.col[k] = ease(this.col[k]!, colore[k]!, 2.2);
     if (m.piatta) {
       const base = Math.round(this.rot / (Math.PI * 2)) * Math.PI * 2;
       this.rot = ease(this.rot, base + Math.sin(t * 0.8) * 0.35, 3);
     } else this.rot += (m.giro ?? 0.2) * passo;
     this.tilt = ease(this.tilt, m.piatta ? 0.04 : 0.32, 3);
     this.mix = Math.min(1, this.mix + passo / DURATA_MORPH);
-    this.vis = ease(this.vis, m.vis, 2);
+    // circa un secondo per stendersi e per tornare sfera
+    this.parlaUtente = ease(this.parlaUtente, this.parlaUtenteT, 3.2);
+    if (this.parlaUtente < 0.002 && !this.parlaUtenteT) this.parlaUtente = 0;
+    this.vis = ease(this.vis, Math.max(m.vis, this.parlaUtenteT ? 1 : 0), 2);
     this.swirl = ease(this.swirl, m.vortice ? 1 : 0, 2.5);
     this.listen = ease(this.listen, m.ascolto ? 1 : 0, 2.5);
     this.speak = ease(this.speak, m.parla ? 1 : 0, 2.5);
@@ -367,6 +414,7 @@ export class Entita {
     u.uVis!.value = this.vis;
     u.uSwirl!.value = this.swirl;
     u.uListen!.value = this.listen;
+    u.uParlaUtente!.value = this.parlaUtente;
     u.uAmp!.value = this.amp;
     u.uSpeak!.value = Math.max(this.speak, vera ? 0.85 : 0);
     u.uEnv!.value = this.env;

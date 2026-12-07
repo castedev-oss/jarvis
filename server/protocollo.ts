@@ -16,6 +16,8 @@ export interface InfoOperaio { id: number; nome: string; stato: "lavora" | "fini
 export type Messaggio =
   | { t: "stato"; stato: Stato; etichetta?: string }
   | { t: "volume"; v: number }
+  /** il VAD sente (o non sente più) la voce dell'utente: l'HUD mostra la forma d'onda */
+  | { t: "utente"; parla: boolean }
   | { t: "mic"; acceso: boolean; motore?: string; errore?: string }
   | { t: "vista"; overlay: boolean; schermo: boolean }
   | { t: "demo"; attiva: boolean }

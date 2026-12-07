@@ -203,13 +203,16 @@ export class Direttore {
     const voce = this.d.voce();
     const nome = trovaNome(testo, this.nome);
 
-    // eco: Jarvis che si sente parlare. Mentre parla vale solo il nome o "stop".
-    // eco: Jarvis che si sente parlare (anche la coda dell'audio dopo la fine). Lo stop passa sempre.
-    if (!this.stop(testo) && this.eco(testo, voce.dette)) return;
+    // Quanta parte della frase è stata registrata mentre Jarvis parlava (con la coda dell'audio).
+    const conTempi = x.inizio !== undefined && x.fine !== undefined;
+    const sopra = conTempi ? sovrapposizione(x.inizio!, x.fine!) : 0;
+    // eco: Jarvis che si sente parlare. Può succedere solo se la frase cade sopra la sua voce:
+    // dopo, una frase con parole in comune ("perché non vedi gli ads?") è dell'utente.
+    // Senza tempi si controllano sempre le parole. Lo stop passa sempre.
+    if ((sopra > 0 || !conTempi) && !this.stop(testo) && this.eco(testo, voce.dette)) { console.log(`scartato (eco): "${testo}"`); return; }
     // registrata mentre Jarvis parlava (anche se Whisper ha finito dopo): vale solo il nome o lo stop
-    const sopraLaVoce = x.inizio !== undefined && x.fine !== undefined && sovrapposizione(x.inizio, x.fine) > 0.25;
-    if (sopraLaVoce || parlando() || Date.now() - this.finePausa < 1200) {
-      if (!nome.trovato && !this.stop(testo)) return;
+    if (sopra > 0.25 || parlando() || Date.now() - this.finePausa < 1200) {
+      if (!nome.trovato && !this.stop(testo)) { console.log(`scartato (sopra la voce di Jarvis, senza nome): "${testo}"`); return; }
     }
 
     if (this.attesa) {
@@ -222,7 +225,7 @@ export class Direttore {
     // conversazione: finestra dopo una risposta, oppure HUD visibile (ma non subito dopo un errore)
     const dopoErrore = Date.now() - this.ultimoErrore < 15000;
     const inFinestra = Date.now() < this.finestraFino || (this.visibile && !dopoErrore);
-    if (!nome.trovato && !inFinestra) return; // non era per noi: non lo mostriamo nemmeno
+    if (!nome.trovato && !inFinestra) { console.log(`ignorato (senza nome, HUD nascosto): "${testo}"`); return; } // non era per noi: non lo mostriamo
     invia({ t: "sentito", testo, comando: true });
     this.attivita("sentito", testo);
     console.log(`sentito: "${testo}" (whisper ${x.ms} ms)`);
