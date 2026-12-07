@@ -39,4 +39,8 @@ const sherpa = dirname(daSherpa.resolve(`${PACCHETTO_SHERPA}/package.json`));
 cpSync(sherpa, join(risorse, "nativo", PACCHETTO_SHERPA), { recursive: true, dereference: true });
 cpSync(join(radice, "modello-workspace"), join(risorse, "modello-workspace"), { recursive: true });
 cpSync(join(radice, "web/campioni"), join(risorse, "campioni"), { recursive: true });
+// macOS: jarvis-audio, microfono e voce con la cancellazione dell'eco del sistema
+if (triple.includes("apple-darwin")) {
+  await $`swiftc -O ${join(radice, "server/nativo/mac/jarvis-audio.swift")} -o ${join(risorse, "nativo", "jarvis-audio")}`.quiet();
+}
 console.log(`risorse: ${risorse}`);

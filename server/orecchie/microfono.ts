@@ -1,7 +1,9 @@
-// Microfono nel server (mai nella pagina). Cattura con PvRecorder in un Worker,
-// manda il volume all'HUD e rende disponibili i frame PCM (per VAD e Whisper, più avanti).
+// Microfono nel server (mai nella pagina). Su macOS con jarvis-audio (cancellazione dell'eco
+// del sistema), altrove o se non parte con PvRecorder in un Worker. Manda il volume all'HUD
+// e rende disponibili i frame PCM (16 kHz, 512 campioni) per VAD e Whisper.
 import { EventEmitter } from "node:events";
 import { invia } from "../bus.ts";
+import { voceIO, type VoceIO } from "../nativo/voceio.ts";
 
 const MOTORE = "pvrecorder";
 
@@ -54,7 +56,32 @@ function avviaWorker() {
   worker.postMessage({ flag: sab });
 }
 
+let io: VoceIO | null = null;
+let ultimo = false;
+
+function frameIo(pcm: Int16Array) {
+  let somma = 0;
+  for (let i = 0; i < pcm.length; i++) somma += pcm[i]! * pcm[i]!;
+  audio.emit("pcm", pcm);
+  invia({ t: "volume", v: volumeDaRms(Math.sqrt(somma / pcm.length) / 32768) });
+}
+
 export function microfono(acceso: boolean) {
+  ultimo = acceso;
+  if (!worker && !io) {
+    io = voceIO();
+    if (io) {
+      io.on("pcm", frameIo);
+      io.on("pronto", (info) => console.log(`microfono: voice processing con cancellazione dell'eco ${info}`));
+      io.on("morto", () => { io = null; microfono(ultimo); }); // si torna a PvRecorder
+    }
+  }
+  if (io) {
+    io.mic(acceso);
+    invia({ t: "mic", acceso, motore: "voiceprocessing" });
+    if (!acceso) invia({ t: "volume", v: 0 });
+    return;
+  }
   if (!worker) avviaWorker();
   Atomics.store(flag!, 0, acceso ? 1 : 0);
   Atomics.notify(flag!, 0);

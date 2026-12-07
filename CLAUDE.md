@@ -30,6 +30,8 @@ sherpa-onnx (`server/nativo/sherpa.ts`): versione fissata a 1.13.x (la 2.x ha to
 
 Modelli (`server/modelli.ts`): catalogo con dimensioni, scaricati in `.jarvis/modelli/` solo quando l'utente clicca nelle Impostazioni. Mai download automatici. I campioni delle voci Kokoro stanno in `web/campioni/` (generati con `server/scripts/campioni.ts`).
 
+Eco (`server/nativo/voceio.ts`): su macOS microfono e voce passano da `jarvis-audio` (Swift, `server/nativo/mac/`), che usa il voice processing del sistema: la voce di Jarvis viene tolta dal microfono. Deve fare anche la riproduzione, perché il sistema toglie solo quello che passa dal suo motore. In sviluppo si compila da solo con `swiftc`; nell'app lo compila `bun run sidecar`. Se manca o non parte si torna a PvRecorder e PvSpeaker. `JARVIS_AEC=0` lo spegne; `server/prove/eco.ts` misura quanto toglie. In più, le frasi registrate sopra la voce di Jarvis valgono solo con il nome o lo stop.
+
 Voce (`server/voce/`): tre motori (sistema operativo, Kokoro, ElevenLabs), velocità globale 0.7..1.5, audio suonato nel server con PvSpeaker. Le frasi di cortesia sono preparate in anticipo per coprire l'attesa del primo testo.
 
 ACP: `server/acp.ts` avvia l'agente (`server/agenti.ts`: `npx @agentclientprotocol/claude-agent-acp` o `npx @agentclientprotocol/codex-acp`) con l'ambiente ripulito. Il capo ha una sessione sempre aperta, ripresa da `.jarvis/sessioni.json`, con il server MCP `jarvis` (HTTP su `/mcp`, token casuale, niente Origin) che offre `lancia_task`, `stato_task`, `ricorda`. Gli operai (`server/operai.ts`) sono altre sessioni ACP in `progetti/<nome>`. I permessi chiesti dagli agenti passano da `Direttore.permesso`: uno alla volta, a voce, sì o no (anche scritto).

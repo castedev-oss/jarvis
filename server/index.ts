@@ -160,7 +160,10 @@ siamoPronti();
 
 async function avviaOrecchie() {
   orecchie.removeAllListeners();
-  orecchie.on("sentito", (x) => direttore.sentito(x));
+  orecchie.on("sentito", (x) => {
+    if (process.env.JARVIS_DEBUG) console.log(`orecchie: "${x.testo}" (whisper ${x.ms} ms)`);
+    direttore.sentito(x);
+  });
   orecchie.on("voce", (v) => direttore.voceUtente(v));
   if (await orecchie.avvia()) { console.log(`orecchie: Whisper ${config.whisper} pronto`); return true; }
   const mancano = orecchie.mancanti();

@@ -4,6 +4,7 @@
 // con il ritardo a cui partirà davvero: la pagina la riproduce sul suo orologio.
 import { EventEmitter } from "node:events";
 import { caricaPvSpeaker } from "../nativo/pv.ts";
+import { voceIO } from "../nativo/voceio.ts";
 import { invia } from "../bus.ts";
 import { aInt16, analizza, ricampiona, stimaParole, type Clip } from "./audio.ts";
 
@@ -53,7 +54,9 @@ export function sovrapposizione(da: number, a: number) {
 
 /** Mette in coda una clip; restituisce quando finirà di suonare (ms, orologio locale). */
 export async function suona(clip: Clip, testo: string) {
-  if (!handle) apri();
+  // su macOS la voce passa da jarvis-audio: è lo stesso motore del microfono, così l'eco si toglie
+  const io = voceIO();
+  if (!io && !handle) apri();
   const mia = generazione;
   const s = ricampiona(clip.samples, clip.rate, RATE);
   const durata = s.length / RATE;
@@ -74,8 +77,9 @@ export async function suona(clip: Clip, testo: string) {
   if (timerFine) clearTimeout(timerFine);
   timerFine = setTimeout(() => { attivo = false; altoparlante.emit("fine"); }, fineLinea - ora + 150);
 
-  // scrive a pezzi quando c'è posto nel buffer
   const pcm = aInt16(s);
+  if (io) { io.suona(pcm); return fineLinea; }
+  // scrive a pezzi quando c'è posto nel buffer
   let off = 0;
   while (off < pcm.length && mia === generazione) {
     const pezzo = pcm.slice(off, off + RATE);
@@ -92,6 +96,7 @@ export function interrompi() {
   generazione++;
   const ora = performance.now();
   for (const i of suonato) if (i.a > ora) i.a = Math.max(i.da, ora);
+  voceIO()?.zitto();
   if (handle && pv) { pv.stop(handle); pv.delete(handle); handle = null; }
   fineLinea = 0;
   if (timerFine) clearTimeout(timerFine);
