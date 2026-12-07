@@ -13,7 +13,8 @@ export const STATI: readonly Stato[] = [
 export type Messaggio =
   | { t: "stato"; stato: Stato; etichetta?: string }
   | { t: "volume"; v: number }
-  | { t: "mic"; acceso: boolean; motore?: string; errore?: string };
+  | { t: "mic"; acceso: boolean; motore?: string; errore?: string }
+  | { t: "vista"; overlay: boolean; schermo: boolean };
 
 let server: Server<unknown> | null = null;
 let ultimoStato: Messaggio = { t: "stato", stato: "riposo" };

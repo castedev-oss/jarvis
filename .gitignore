@@ -12,3 +12,4 @@ modelli/
 *.bin
 *.gguf
 .DS_Store
+*.bun-build

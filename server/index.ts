@@ -1,6 +1,7 @@
 // Server Jarvis: serve l'HUD e un WebSocket. Solo su 127.0.0.1, mai su altre interfacce.
 import hud from "../web/index.html";
 import { collega, invia, istantanea, STATI, type Stato } from "./bus.ts";
+import { ascoltaGuscio } from "./guscio.ts";
 
 const HOST = "127.0.0.1";
 const PORTA = 7777;
@@ -48,6 +49,7 @@ const server = Bun.serve({
 });
 
 collega(server);
+ascoltaGuscio();
 console.log(`jarvis: in ascolto su http://${server.hostname}:${server.port}`);
 
 for (const segnale of ["SIGINT", "SIGTERM"] as const) {
