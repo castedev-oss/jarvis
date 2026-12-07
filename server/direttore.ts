@@ -1,0 +1,341 @@
+// Il direttore d'orchestra: sente una frase, decide se è per Jarvis, la passa al capo,
+// fa parlare la risposta, chiede i permessi a voce. Non pensa: sposta testo e audio.
+//
+//   NASCOSTO --nome--> ASCOLTO --~700 ms di silenzio--> PENSA --primo testo--> PARLA --> NASCOSTO
+//                                                         └--> PERMESSO --"sì"--┘
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { Agente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate } from "./acp.ts";
+import { invia, istantanea, statoAttuale } from "./bus.ts";
+import type { Config } from "./config.ts";
+import { guscio } from "./guscio.ts";
+import { normalizza, siNo, trovaNome } from "./orecchie/nome.ts";
+import type { Sentito } from "./orecchie/index.ts";
+import type { Stato } from "./protocollo.ts";
+import { altoparlante, parlando } from "./voce/altoparlante.ts";
+import type { Voce } from "./voce/index.ts";
+
+/** Dopo una risposta, per qualche secondo si può parlare senza ripetere il nome. */
+const FINESTRA_MS = 8000;
+const ATTESA_PERMESSO_MS = 45000;
+const NASCONDI_DOPO_MS = 6000;
+
+const VERBI: Record<string, string> = {
+  read: "sta leggendo", edit: "sta modificando", delete: "sta cancellando", move: "sta spostando",
+  search: "sta cercando", execute: "sta eseguendo", think: "sta ragionando", fetch: "sta navigando su", other: "sta lavorando su",
+};
+const STATO_DA_TIPO: Record<string, Stato> = {
+  read: "file", edit: "file", delete: "file", move: "file", search: "cerca", execute: "terminale", think: "ragiona", fetch: "web",
+};
+
+function ora() { return new Date().toTimeString().slice(0, 8); }
+
+interface Dipendenze {
+  config: () => Config;
+  voce: () => Voce;
+  cartella: string;
+  fileSessioni: string;
+  mcp: () => McpServer[];
+  microfono: (acceso: boolean) => void;
+  svuotaOrecchie: () => void;
+}
+
+export class Direttore {
+  private capo: Agente | null = null;
+  private sessione: string | null = null;
+  private avvioCapo: Promise<void> | null = null;
+  private turno = 0;
+  private inCorso = false;
+  private finestraFino = 0;
+  private attesa: { risolvi: (si: boolean | null) => void; domanda: string } | null = null;
+  private codaPermessi: Promise<unknown> = Promise.resolve();
+  private timerNascondi: ReturnType<typeof setTimeout> | null = null;
+  private finePausa = 0;
+
+  constructor(private d: Dipendenze) {
+    altoparlante.on("inizio", () => this.d.svuotaOrecchie());
+    altoparlante.on("fine", () => {
+      this.finePausa = Date.now();
+      if (!this.inCorso && !this.attesa) this.riposo();
+    });
+  }
+
+  private get nome() { return this.d.config().nome; }
+
+  private stato(s: Stato, etichetta?: string) {
+    const ora = istantanea()[0] as { stato: Stato; etichetta?: string };
+    if (ora.stato === s && ora.etichetta === etichetta) return; // niente doppioni a ogni pezzo di testo
+    invia({ t: "stato", stato: s, etichetta });
+  }
+
+  attivita(tipo: string, testo: string) { invia({ t: "attivita", ora: ora(), tipo, testo }); }
+
+  private mostra() {
+    if (this.timerNascondi) clearTimeout(this.timerNascondi);
+    guscio({ t: "mostra", vista: this.d.config().aspetto === "schermo_intero" ? "schermo" : "overlay" });
+  }
+
+  /** Torna a riposo; l'overlay sparisce dopo qualche secondo se non succede altro. */
+  private riposo() {
+    this.stato("riposo");
+    this.finestraFino = Date.now() + FINESTRA_MS;
+    if (this.timerNascondi) clearTimeout(this.timerNascondi);
+    this.timerNascondi = setTimeout(() => {
+      if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
+    }, NASCONDI_DOPO_MS + FINESTRA_MS);
+  }
+
+  // ---------------- il capo ----------------
+
+  avviaCapo(): Promise<void> {
+    this.avvioCapo ??= (async () => {
+      const c = this.d.config();
+      const capo = new Agente({
+        cervello: c.cervello,
+        cartella: this.d.cartella,
+        permesso: (req) => this.permesso(req, ""),
+        log: (r) => { if (/error|errore|fail/i.test(r)) console.error(`[capo] ${r}`); },
+        morto: (codice) => {
+          console.error(`capo: processo terminato (${codice})`);
+          if (this.capo === capo) { this.capo = null; this.sessione = null; this.avvioCapo = null; }
+        },
+      });
+      const t0 = performance.now();
+      await capo.avvia();
+      const mcp = capo.mcpHttp ? this.d.mcp() : [];
+      const salvate = this.leggiSessioni();
+      const salvata = salvate[c.cervello];
+      let sid: string | null = null;
+      if (salvata && (await capo.riprendiSessione(salvata, this.d.cartella, mcp))) sid = salvata;
+      sid ??= await capo.nuovaSessione(this.d.cartella, mcp);
+      this.scriviSessioni({ ...salvate, [c.cervello]: sid });
+      this.capo = capo;
+      this.sessione = sid;
+      console.log(`capo: ${c.cervello} pronto in ${((performance.now() - t0) / 1000).toFixed(1)} s (sessione ${sid === salvata ? "ripresa" : "nuova"}${mcp.length ? ", MCP jarvis" : ""})`);
+    })().catch((e) => {
+      this.avvioCapo = null;
+      throw e;
+    });
+    return this.avvioCapo;
+  }
+
+  async cambiaCervello() {
+    await this.capo?.chiudi();
+    this.capo = null; this.sessione = null; this.avvioCapo = null;
+    await this.avviaCapo();
+  }
+
+  async chiudi() { await this.capo?.chiudi(); }
+
+  private leggiSessioni(): Record<string, string> {
+    try { return existsSync(this.d.fileSessioni) ? JSON.parse(readFileSync(this.d.fileSessioni, "utf8")) : {}; } catch { return {}; }
+  }
+  private scriviSessioni(s: Record<string, string>) { writeFileSync(this.d.fileSessioni, JSON.stringify(s, null, 2)); }
+
+  /** Nuova conversazione (dimentica la breve memoria della sessione). */
+  async nuovaConversazione() {
+    const c = this.d.config();
+    const s = this.leggiSessioni();
+    delete s[c.cervello];
+    this.scriviSessioni(s);
+    await this.cambiaCervello();
+  }
+
+  // ---------------- orecchie ----------------
+
+  /** Una frase sentita dal microfono. */
+  sentito(x: Sentito) {
+    const testo = x.testo;
+    const voce = this.d.voce();
+    const nome = trovaNome(testo, this.nome);
+
+    // eco: Jarvis che si sente parlare. Mentre parla vale solo il nome o "stop".
+    if (parlando() || Date.now() - this.finePausa < 1200) {
+      if (this.eco(testo, voce.dette)) return;
+      if (!nome.trovato && !this.stop(testo)) return;
+    }
+
+    if (this.attesa) {
+      const r = siNo(nome.trovato ? nome.comando : testo);
+      invia({ t: "sentito", testo, comando: r !== null });
+      if (r !== null) this.attesa.risolvi(r);
+      return;
+    }
+
+    const inFinestra = Date.now() < this.finestraFino;
+    if (!nome.trovato && !inFinestra) return; // non era per noi: non lo mostriamo nemmeno
+    invia({ t: "sentito", testo, comando: true });
+    this.attivita("sentito", testo);
+    console.log(`sentito: "${testo}" (whisper ${x.ms} ms)`);
+
+    const comando = nome.trovato ? nome.comando : testo;
+    if (!comando) {
+      this.mostra();
+      this.stato("ascolto");
+      void voce.dici("Sì, signore?");
+      this.finestraFino = Date.now() + FINESTRA_MS;
+      return;
+    }
+    void this.esegui(comando);
+  }
+
+  /** ⌥Spazio: la prossima frase vale come comando, senza nome. */
+  scorciatoia() {
+    if (parlando()) { this.d.voce().interrompi(); }
+    this.mostra();
+    this.finestraFino = Date.now() + FINESTRA_MS;
+    this.stato("ascolto");
+  }
+
+  private eco(testo: string, dette: { testo: string; quando: number }[]) {
+    const p = new Set(normalizza(testo).split(" ").filter((w) => w.length > 2));
+    if (!p.size) return true;
+    const recenti = dette.filter((d) => Date.now() - d.quando < 30000).map((d) => normalizza(d.testo)).join(" ");
+    const r = new Set(recenti.split(" "));
+    let comuni = 0;
+    for (const w of p) if (r.has(w)) comuni++;
+    return comuni / p.size >= 0.6;
+  }
+
+  private stop(testo: string) {
+    return /\b(stop|basta|zitto|fermati|silenzio)\b/.test(normalizza(testo));
+  }
+
+  // ---------------- comandi ----------------
+
+  /** Comandi che Jarvis esegue da solo, senza disturbare l'agente. */
+  private locale(comando: string): boolean {
+    const t = normalizza(comando);
+    if (/^(stop|basta|zitto|fermati|silenzio|annulla|lascia stare)\b/.test(t)) {
+      this.interrompi();
+      return true;
+    }
+    if (/schermo intero/.test(t)) { guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true; }
+    if (/^(riduciti|rimpicciolisciti|overlay|esci dallo schermo intero)/.test(t)) { guscio({ t: "mostra", vista: "overlay" }); return true; }
+    if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t)) { guscio({ t: "mostra", vista: "nessuna" }); void this.d.voce().dici("Come desidera."); return true; }
+    if (/(spegni|disattiva) (il )?microfono|microfono spento/.test(t)) {
+      void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false));
+      return true;
+    }
+    if (/^nuova conversazione/.test(t)) { void this.d.voce().dici("Ricominciamo da capo, signore."); void this.nuovaConversazione(); return true; }
+    return false;
+  }
+
+  interrompi() {
+    this.turno++;
+    this.d.voce().interrompi();
+    if (this.capo && this.sessione && this.inCorso) void this.capo.annulla(this.sessione);
+    this.inCorso = false;
+    this.riposo();
+  }
+
+  /** Passa un comando al capo e fa parlare la risposta mentre arriva. */
+  async esegui(comando: string) {
+    if (this.locale(comando)) return;
+    const voce = this.d.voce();
+    // un comando nuovo mentre il capo lavora: l'ultimo vince
+    if (this.inCorso) this.interrompi();
+    const mio = ++this.turno;
+    this.inCorso = true;
+    this.mostra();
+    this.stato("ragiona");
+    const cortesia = this.d.config().cortesia;
+    void voce.dici(cortesia[Math.floor(Math.random() * cortesia.length)]!);
+
+    const t0 = performance.now();
+    let primoTesto = 0;
+    const parla = voce.streaming();
+    try {
+      await this.avviaCapo();
+      if (!this.capo || !this.sessione) throw new Error("capo non disponibile");
+      const motivo = await this.capo.prompt(this.sessione, comando, (u) => {
+        if (mio !== this.turno) return;
+        this.aggiornamento(u, (testo) => {
+          if (!primoTesto) { primoTesto = performance.now(); console.log(`capo: primo testo dopo ${((primoTesto - t0) / 1000).toFixed(1)} s`); }
+          parla.aggiungi(testo);
+          if (statoAttuale() !== "permesso") this.stato("parla");
+        });
+      });
+      if (mio !== this.turno) return;
+      await parla.fine();
+      if (motivo === "refusal") void voce.dici("Mi dispiace, signore, questo non posso farlo.");
+    } catch (e) {
+      if (mio !== this.turno) return;
+      console.error("capo:", e);
+      this.stato("errore", "L'agente non risponde");
+      this.attivita("errore", String(e instanceof Error ? e.message : e));
+      void voce.dici(`Signore, ${this.d.config().cervello === "codex" ? "Codex" : "Claude"} non risponde. Controlli di aver fatto il login.`);
+    } finally {
+      if (mio === this.turno) {
+        this.inCorso = false;
+        if (!parlando()) this.riposo();
+      }
+    }
+  }
+
+  private aggiornamento(u: SessionUpdate, testo: (t: string) => void) {
+    switch (u.sessionUpdate) {
+      case "agent_message_chunk":
+        if (u.content.type === "text") testo(u.content.text);
+        break;
+      case "agent_thought_chunk":
+        if (!parlando()) this.stato("ragiona");
+        break;
+      case "tool_call": {
+        const tipo = u.kind ?? "other";
+        const dove = u.locations?.[0]?.path;
+        const cosa = dove ? basename(dove) : u.title;
+        this.stato(STATO_DA_TIPO[tipo] ?? "ragiona", `${this.nome} ${VERBI[tipo] ?? VERBI.other} ${cosa}…`);
+        this.attivita(tipo, u.title);
+        break;
+      }
+      case "tool_call_update":
+        if (u.status === "failed") this.attivita("errore", u.title ?? "azione fallita");
+        break;
+    }
+  }
+
+  // ---------------- permessi a voce ----------------
+
+  /** L'agente chiede un permesso: lo chiediamo a voce, uno alla volta. */
+  permesso(req: RequestPermissionRequest, chi: string): Promise<RequestPermissionResponse> {
+    const p = this.codaPermessi.then(() => this.chiedi(req, chi));
+    this.codaPermessi = p.catch(() => {});
+    return p;
+  }
+
+  private async chiedi(req: RequestPermissionRequest, chi: string): Promise<RequestPermissionResponse> {
+    const titolo = (req.toolCall.title ?? "procedere").replace(/`/g, "");
+    const domanda = `${chi ? `${chi} chiede: ` : ""}posso ${titolo.charAt(0).toLowerCase()}${titolo.slice(1)}?`;
+    this.mostra();
+    this.stato("permesso", domanda.charAt(0).toUpperCase() + domanda.slice(1));
+    this.attivita("permesso", titolo);
+    const voce = this.d.voce();
+    await voce.dici(`Signore, ${domanda} Sì o no?`);
+
+    const risposta = await new Promise<boolean | null>((risolvi) => {
+      const timer = setTimeout(() => risolvi(null), ATTESA_PERMESSO_MS);
+      this.attesa = { domanda, risolvi: (si) => { clearTimeout(timer); risolvi(si); } };
+    });
+    this.attesa = null;
+
+    const scegli = (tipi: string[]) => req.options.find((o) => tipi.includes(o.kind));
+    let opzione = risposta === true ? scegli(["allow_once", "allow_always"]) : risposta === false ? scegli(["reject_once", "reject_always"]) : undefined;
+    this.attivita("permesso", `${titolo}: ${risposta === true ? "sì" : risposta === false ? "no" : "nessuna risposta"}`);
+    if (risposta === null) void voce.dici("Nessuna risposta, lascio stare.");
+    else void voce.dici(risposta ? "Procedo." : "Va bene, non lo faccio.");
+    this.stato(risposta ? "ragiona" : "riposo");
+    if (!opzione) return { outcome: { outcome: "cancelled" } };
+    return { outcome: { outcome: "selected", optionId: opzione.optionId } };
+  }
+
+  // ---------------- operai ----------------
+
+  annunciaFine(nome: string, riassunto: string, ok: boolean) {
+    const prima = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/)[0]?.slice(0, 220) ?? "";
+    this.mostra();
+    void this.d.voce().dici(ok
+      ? `Signore, il lavoro su ${nome} è finito. ${prima}`
+      : `Signore, l'operaio su ${nome} si è fermato. ${prima}`);
+  }
+}

@@ -20,6 +20,7 @@ export type Messaggio =
   | { t: "vista"; overlay: boolean; schermo: boolean }
   | { t: "demo"; attiva: boolean }
   | { t: "nome"; nome: string }
+  /** Tempi in millisecondi: `ritardo` da adesso all'inizio dell'audio, `t` di ogni parola dall'inizio della frase. */
   | { t: "frase"; testo: string; ritardo: number; durata: number; parole: { w: string; t: number }[]; analisi: { fps: number; v: number[]; b: [number, number, number][] } }
   | { t: "zitto" }
   | { t: "sentito"; testo: string; comando: boolean }

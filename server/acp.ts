@@ -1,19 +1,16 @@
-// Client ACP minimo: avvia un agente come processo figlio e parla con lui su stdin/stdout.
-import { client, ndJsonStream, type ClientContext, type SessionUpdate } from "@agentclientprotocol/sdk";
+// Client ACP: avvia un agente (il CLI ufficiale) come processo figlio e parla con lui su stdin/stdout.
+// Il capo resta sempre acceso; gli operai sono altri Agente con la loro sessione.
+import {
+  client, ndJsonStream,
+  type ClientConnection, type InitializeResponse, type McpServer,
+  type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate, type StopReason,
+} from "@agentclientprotocol/sdk";
 import { homedir } from "node:os";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { ambientePulito, COMANDI, type Cervello } from "./agenti.ts";
 
-export interface OpzioniAgente {
-  cervello: Cervello;
-  /** Cartella di lavoro dell'agente: assoluta, esistente, mai la home. */
-  cartella: string;
-  /** Ogni aggiornamento della sessione (testo, pensieri, strumenti, piano). */
-  aggiornamento?: (u: SessionUpdate) => void;
-  /** Righe di stderr dell'agente. */
-  log?: (riga: string) => void;
-}
+export type { SessionUpdate, McpServer, RequestPermissionRequest, RequestPermissionResponse };
 
 export function controllaCartella(cartella: string, cervello: Cervello) {
   const abs = resolve(cartella);
@@ -25,61 +22,137 @@ export function controllaCartella(cartella: string, cervello: Cervello) {
   return abs;
 }
 
-/** Avvia l'agente, apre una sessione nella cartella, esegue `op`, poi chiude tutto. */
-export async function conAgente<T>(opz: OpzioniAgente, op: (ctx: { ctx: ClientContext; prompt: (testo: string) => Promise<string> }) => Promise<T>) {
-  const cartella = controllaCartella(opz.cartella, opz.cervello);
-  const { env } = ambientePulito();
-  const proc = Bun.spawn(COMANDI[opz.cervello], { cwd: cartella, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+export interface OpzioniAgente {
+  cervello: Cervello;
+  /** Cartella in cui gira il processo. */
+  cartella: string;
+  permesso: (req: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
+  log?: (riga: string) => void;
+  /** Il processo è morto (crash o chiusura). */
+  morto?: (codice: number | null) => void;
+}
 
-  // stderr dell'agente, riga per riga
-  (async () => {
-    const dec = new TextDecoder();
-    let resto = "";
-    for await (const pezzo of proc.stderr) {
-      resto += dec.decode(pezzo, { stream: true });
-      const righe = resto.split("\n");
-      resto = righe.pop()!;
-      for (const r of righe) if (r.trim()) opz.log?.(r);
-    }
-  })();
+export class Agente {
+  private proc: ReturnType<typeof Bun.spawn> | null = null;
+  private conn: ClientConnection | null = null;
+  private ascoltatori = new Map<string, (u: SessionUpdate) => void>();
+  info: InitializeResponse | null = null;
 
-  const verso = new WritableStream<Uint8Array>({
-    write(pezzo) { proc.stdin.write(pezzo); proc.stdin.flush(); },
-    close() { proc.stdin.end(); },
-  });
-  const stream = ndJsonStream(verso, proc.stdout);
+  constructor(private opz: OpzioniAgente) {}
 
-  const app = client({ name: "jarvis" })
-    // Fase 0: nessun permesso viene concesso. Arriveranno a voce.
-    .onRequest("session/request_permission", async ({ params }) => {
-      opz.log?.(`permesso chiesto: ${params.toolCall.title ?? "?"} -> rifiutato (fase 0)`);
-      return { outcome: { outcome: "cancelled" } };
+  get cervello() { return this.opz.cervello; }
+  get vivo() { return this.proc !== null && this.proc.exitCode === null; }
+
+  async avvia() {
+    const cartella = controllaCartella(this.opz.cartella, this.opz.cervello);
+    const { env } = ambientePulito();
+    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    this.proc = proc;
+    void proc.exited.then((c) => { this.proc = null; this.conn = null; this.opz.morto?.(c); });
+
+    // stderr dell'agente, riga per riga
+    void (async () => {
+      const dec = new TextDecoder();
+      let resto = "";
+      for await (const pezzo of proc.stderr as ReadableStream<Uint8Array>) {
+        resto += dec.decode(pezzo, { stream: true });
+        const righe = resto.split("\n");
+        resto = righe.pop()!;
+        for (const r of righe) if (r.trim()) this.opz.log?.(r);
+      }
+    })();
+
+    const stdin = proc.stdin as import("bun").FileSink;
+    const verso = new WritableStream<Uint8Array>({
+      write(pezzo) { stdin.write(pezzo); stdin.flush(); },
+      close() { stdin.end(); },
     });
+    const app = client({ name: "jarvis" })
+      .onRequest("session/request_permission", ({ params }) => this.opz.permesso(params))
+      .onNotification("session/update", ({ params }) => { this.ascoltatori.get(params.sessionId)?.(params.update); });
+    this.conn = app.connect(ndJsonStream(verso, proc.stdout as ReadableStream<Uint8Array>));
+    this.info = await this.conn.agent.request("initialize", {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientInfo: { name: "jarvis", version: "0.1.0" },
+    });
+    return this.info;
+  }
 
+  private get agente() {
+    if (!this.conn) throw new Error("agente non avviato");
+    return this.conn.agent;
+  }
+
+  /** L'agente accetta server MCP via HTTP? */
+  get mcpHttp() { return this.info?.agentCapabilities?.mcpCapabilities?.http === true; }
+
+  async nuovaSessione(cwd: string, mcpServers: McpServer[] = []) {
+    const r = await this.agente.request("session/new", { cwd: controllaCartella(cwd, this.opz.cervello), mcpServers });
+    return r.sessionId;
+  }
+
+  /** Riprende una sessione salvata, se l'agente lo sa fare. La storia rigiocata viene ignorata. */
+  async riprendiSessione(sessionId: string, cwd: string, mcpServers: McpServer[] = []) {
+    if (!this.info?.agentCapabilities?.loadSession) return false;
+    try {
+      await this.agente.request("session/load", { sessionId, cwd: controllaCartella(cwd, this.opz.cervello), mcpServers });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Manda un messaggio e passa ogni aggiornamento a `aggiornamento` finché il turno non finisce. */
+  async prompt(sessionId: string, testo: string, aggiornamento: (u: SessionUpdate) => void): Promise<StopReason> {
+    this.ascoltatori.set(sessionId, aggiornamento);
+    try {
+      const r = await this.agente.request("session/prompt", { sessionId, prompt: [{ type: "text", text: testo }] });
+      return r.stopReason;
+    } finally {
+      this.ascoltatori.delete(sessionId);
+    }
+  }
+
+  async annulla(sessionId: string) {
+    if (this.conn) await this.conn.agent.notify("session/cancel", { sessionId }).catch(() => {});
+  }
+
+  async chiudi() {
+    this.conn?.close();
+    this.proc?.kill();
+    await this.proc?.exited;
+  }
+}
+
+/** Per le prove: avvia, apre una sessione, esegue `op`, chiude. */
+export async function conAgente<T>(
+  opz: { cervello: Cervello; cartella: string; aggiornamento?: (u: SessionUpdate) => void; log?: (r: string) => void },
+  op: (x: { prompt: (testo: string) => Promise<string> }) => Promise<T>,
+) {
+  const a = new Agente({
+    cervello: opz.cervello,
+    cartella: opz.cartella,
+    log: opz.log,
+    permesso: async (req) => {
+      opz.log?.(`permesso chiesto: ${req.toolCall.title ?? "?"} -> rifiutato (prova)`);
+      return { outcome: { outcome: "cancelled" } };
+    },
+  });
   try {
-    return await app.connectWith(stream, async (ctx) => {
-      await ctx.request("initialize", {
-        protocolVersion: 1,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: "jarvis", version: "0.0.1" },
-      });
-      const sessione = await ctx.buildSession(cartella).start();
-      const prompt = async (testo: string) => {
-        const risposta = sessione.prompt(testo);
+    await a.avvia();
+    const sid = await a.nuovaSessione(opz.cartella);
+    return await op({
+      prompt: async (testo) => {
         let completo = "";
-        while (true) {
-          const m = await sessione.nextUpdate();
-          if (m.kind === "stop") break;
-          opz.aggiornamento?.(m.update);
-          if (m.update.sessionUpdate === "agent_message_chunk" && m.update.content.type === "text") completo += m.update.content.text;
-        }
-        await risposta;
+        await a.prompt(sid, testo, (u) => {
+          opz.aggiornamento?.(u);
+          if (u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") completo += u.content.text;
+        });
         return completo;
-      };
-      try { return await op({ ctx, prompt }); } finally { sessione.dispose(); }
+      },
     });
   } finally {
-    proc.kill();
-    await proc.exited;
+    await a.chiudi();
   }
 }

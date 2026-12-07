@@ -16,15 +16,32 @@ export interface Motore {
 
 const MASCHILI_MAC = ["Luca", "Eddy", "Reed", "Rocko", "Grandpa"];
 
-async function voceMac(lingua: string, scelta: string) {
-  if (scelta) return scelta;
+async function vociMac(lingua: string) {
   const righe = (await $`say -v ?`.text()).split("\n");
   const loc = lingua.length === 2 ? `${lingua}_` : lingua;
   // righe tipo: "Eddy (Italian (Italy)) it_IT    # Ciao! Mi chiamo Eddy."
-  const adatte = righe
+  return [...new Set(righe
     .map((r) => r.match(/^(.+?)\s+([a-z]{2,3}_[A-Z0-9]{2,3})\s+#/))
     .filter((m): m is RegExpMatchArray => !!m && m[2]!.startsWith(loc))
-    .map((m) => m[1]!.trim());
+    .map((m) => m[1]!.trim()))];
+}
+
+/** Voci del sistema per la lingua di Jarvis (per le Impostazioni). */
+export async function vociSistema(c: Config): Promise<string[]> {
+  try {
+    if (process.platform === "darwin") return await vociMac(c.lingua);
+    if (process.platform === "win32") {
+      const ps = `Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | % { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name }`;
+      const out = await $`powershell -NoProfile -Command ${ps}`.text();
+      return out.split(/\r?\n/).map((r) => r.split("|")).filter((x) => x[1]?.startsWith(c.lingua)).map((x) => x[0]!);
+    }
+  } catch {}
+  return [];
+}
+
+async function voceMac(lingua: string, scelta: string) {
+  if (scelta) return scelta;
+  const adatte = await vociMac(lingua);
   return MASCHILI_MAC.map((m) => adatte.find((a) => a === m || a.startsWith(`${m} (`))).find(Boolean) ?? adatte[0] ?? "";
 }
 

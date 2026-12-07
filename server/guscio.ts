@@ -1,6 +1,6 @@
-// Comandi dal guscio Tauri. Arrivano come righe JSON sullo stdin del sidecar:
-// è un canale locale tra i due processi, non passa dalla rete.
-import { invia } from "./bus.ts";
+// Canale con il guscio Tauri, solo locale tra i due processi:
+//   guscio -> server: righe JSON sullo stdin del sidecar
+//   server -> guscio: righe "@@jarvis {json}" sullo stdout
 import { eventi } from "./eventi.ts";
 
 export type ComandoGuscio =
@@ -8,16 +8,24 @@ export type ComandoGuscio =
   | { t: "scorciatoia" }
   | { t: "vista"; overlay: boolean; schermo: boolean };
 
-export function ascoltaGuscio() {
+export type VersoGuscio =
+  /** overlay-via: nasconde l'overlay solo se lo schermo intero non è aperto */
+  | { t: "mostra"; vista: "overlay" | "schermo" | "nessuna" | "overlay-via" | "impostazioni" }
+  | { t: "mic"; acceso: boolean };
+
+export function guscio(m: VersoGuscio) {
+  process.stdout.write(`@@jarvis ${JSON.stringify(m)}\n`);
+}
+
+export function ascoltaGuscio(chiuso: () => void) {
   if (process.env.JARVIS_SIDECAR !== "1") return;
   (async () => {
     for await (const riga of console) {
       let c: ComandoGuscio;
       try { c = JSON.parse(riga); } catch { continue; }
       eventi.emit("guscio", c);
-      if (c.t === "vista") invia({ t: "vista", overlay: c.overlay, schermo: c.schermo });
     }
-    // stdin chiuso: il guscio è morto, usciamo anche noi.
-    process.exit(0);
+    // stdin chiuso: il guscio è morto, usciamo anche noi (chiudendo gli agenti).
+    chiuso();
   })();
 }

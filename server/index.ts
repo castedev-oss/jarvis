@@ -1,28 +1,54 @@
-// Server Jarvis: serve l'HUD e un WebSocket. Solo su 127.0.0.1, mai su altre interfacce.
+// Server Jarvis: HUD, WebSocket, orecchie, voce, capo e operai. Solo su 127.0.0.1.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import hud from "../web/index.html";
-import { collega, invia, istantanea, statoAttuale, STATI, type Stato } from "./bus.ts";
-import { eventi } from "./eventi.ts";
-import { microfono } from "./orecchie/microfono.ts";
-import { ascoltaGuscio } from "./guscio.ts";
+import impostazioniHtml from "../web/impostazioni.html";
+import { collega, invia, istantanea, STATI } from "./bus.ts";
+import { caricaConfig, chiave, limitaVelocita, type Config } from "./config.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
+import { Direttore } from "./direttore.ts";
+import { eventi } from "./eventi.ts";
+import { ascoltaGuscio, guscio } from "./guscio.ts";
+import { gestisciMcp, salvaRicordo, serverMcp } from "./mcp-jarvis.ts";
+import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
+import { vociKokoroPer } from "./nativo/sherpa.ts";
+import { Operai } from "./operai.ts";
+import { Orecchie } from "./orecchie/index.ts";
+import { microfono } from "./orecchie/microfono.ts";
+import type { Comando } from "./protocollo.ts";
+import { Voce } from "./voce/index.ts";
+import { vociSistema } from "./voce/motori.ts";
 
 const HOST = "127.0.0.1";
 const PORTA = 7777;
 const sviluppo = process.env.NODE_ENV !== "production";
 
+// ---------------- config e cartella di lavoro ----------------
+
+const avvio = performance.now();
+const { config: iniziale, p } = await caricaConfig();
+let config: Config = iniziale;
+impostaCartellaModelli(p.modelli);
+console.log(`jarvis: cartella di lavoro ${p.cartella}`);
+
+// ---------------- HTTP + WebSocket ----------------
+
 // Un sito qualsiasi aperto nel browser può aprire un WebSocket verso 127.0.0.1:
 // accettiamo solo l'HUD servito da qui (o client locali senza Origin, come i test).
 const ORIGINI_OK = new Set([`http://${HOST}:${PORTA}`, `http://localhost:${PORTA}`]);
-function originOk(req: Request) {
-  const o = req.headers.get("origin");
-  return o === null || ORIGINI_OK.has(o);
+const originOk = (req: Request) => { const o = req.headers.get("origin"); return o === null || ORIGINI_OK.has(o); };
+
+/** Campioni delle voci: dalle risorse dell'app o da web/campioni in sviluppo. */
+function campione(nome: string) {
+  if (!/^[a-z0-9_-]+\.mp3$/.test(nome)) return null;
+  const dirs = [process.env.JARVIS_RISORSE && join(process.env.JARVIS_RISORSE, "campioni"), join(import.meta.dir, "..", "web", "campioni")];
+  for (const d of dirs) if (d && existsSync(join(d, nome))) return Bun.file(join(d, nome));
+  return null;
 }
 
-type Comando =
-  | { t: "imposta-stato"; stato: Stato; etichetta?: string }
-  | { t: "demo" }
-  | { t: "log"; testo: string }
-  | { t: "ping" };
+// Il server ascolta subito, ma WebSocket e MCP aspettano che voce, direttore e operai esistano:
+// un HUD che si riconnette durante l'avvio non deve trovarli a metà.
+const { promise: pronto, resolve: siamoPronti } = Promise.withResolvers<void>();
 
 const server = Bun.serve({
   hostname: HOST,
@@ -32,7 +58,17 @@ const server = Bun.serve({
     "/": hud,
     "/overlay": hud,
     "/schermo": hud,
+    "/impostazioni": impostazioniHtml,
     "/salute": () => Response.json({ ok: true, pid: process.pid }),
+    "/campioni/:nome": (req) => {
+      const f = campione(req.params.nome);
+      return f ? new Response(f, { headers: { "content-type": "audio/mpeg" } }) : new Response("non trovato", { status: 404 });
+    },
+    "/mcp": async (req) => (await pronto, gestisciMcp(req, {
+      lanciaTask: (c, i) => operai.lancia(c, i),
+      statoTask: () => operai.stato(),
+      ricorda: (f) => { const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r; },
+    })),
     "/ws": (req, srv) => {
       if (!originOk(req)) return new Response("origine non ammessa", { status: 403 });
       return srv.upgrade(req) ? undefined : new Response("serve un WebSocket", { status: 400 });
@@ -40,40 +76,166 @@ const server = Bun.serve({
   },
   fetch: () => new Response("non trovato", { status: 404 }),
   websocket: {
-    open(ws) {
+    async open(ws) {
+      await pronto;
       ws.subscribe("hud");
       for (const m of istantanea()) ws.send(JSON.stringify(m));
+      ws.send(JSON.stringify({ t: "nome", nome: config.nome }));
+      ws.send(JSON.stringify({ t: "operai", lista: operai.info() }));
     },
-    message(ws, dati) {
+    async message(ws, dati) {
       let c: Comando;
       try { c = JSON.parse(String(dati)); } catch { return; }
-      if (c.t === "ping") ws.send(JSON.stringify({ t: "pong" }));
-      if (c.t === "imposta-stato" && STATI.includes(c.stato)) {
-        if (demoAttiva()) fermaDemo();
-        invia({ t: "stato", stato: c.stato, etichetta: c.etichetta });
-      }
-      if (c.t === "log") console.log(`[hud] ${String(c.testo).slice(0, 500)}`);
-      if (c.t === "demo") demoAttiva() ? fermaDemo() : avviaDemo();
+      await pronto;
+      void comando(c, (m) => ws.send(JSON.stringify(m)));
     },
   },
 });
-
 collega(server);
-ascoltaGuscio();
-if (process.env.JARVIS_DEMO === "1") avviaDemo();
+console.log(`jarvis: in ascolto su http://${server.hostname}:${server.port}`);
+
+// ---------------- voce, orecchie, capo, operai ----------------
+
+let voce = await Voce.crea(config, p.modelli);
+console.log(`voce: ${voce.nome}${voce.avviso ? ` (${voce.avviso})` : ""}`);
+if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
+void voce.prepara([...config.cortesia, "Sì, signore?", "Procedo.", "Va bene, non lo faccio."]).catch(() => {});
+
+let orecchie = new Orecchie(config.whisper, config.lingua);
+
+const direttore = new Direttore({
+  config: () => config,
+  voce: () => voce,
+  cartella: p.cartella,
+  fileSessioni: p.sessioni,
+  mcp: () => [serverMcp(`http://${HOST}:${PORTA}/mcp`)],
+  microfono: (acceso) => { microfono(acceso); guscio({ t: "mic", acceso }); },
+  svuotaOrecchie: () => orecchie.svuota(),
+});
+
+const operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
+  aggiorna: (lista) => invia({ t: "operai", lista }),
+  finito: (o, riassunto, ok) => direttore.annunciaFine(o.nome, riassunto, ok),
+  permesso: (o, req) => direttore.permesso(req, `l'operaio su ${o.nome}`),
+  attivita: (tipo, testo) => direttore.attivita(tipo, testo),
+});
+siamoPronti();
+
+async function avviaOrecchie() {
+  orecchie.removeAllListeners();
+  orecchie.on("sentito", (x) => direttore.sentito(x));
+  if (await orecchie.avvia()) { console.log(`orecchie: Whisper ${config.whisper} pronto`); return true; }
+  const mancano = orecchie.mancanti();
+  console.log(`orecchie: mancano i modelli ${mancano.join(", ")}`);
+  invia({ t: "avviso", testo: "Per sentirti servono i modelli di ascolto: scaricali dalle Impostazioni." });
+  return false;
+}
 
 // Microfono acceso all'avvio (JARVIS_MIC=0 per lasciarlo spento); il menu lo spegne.
 microfono(process.env.JARVIS_MIC !== "0");
-eventi.on("guscio", (c) => { if (c.t === "mic") microfono(c.acceso); });
+const orecchiePronte = await avviaOrecchie();
+// Prima volta (mancano i modelli): apriamo le Impostazioni, non scarichiamo niente da soli.
+if (!orecchiePronte) guscio({ t: "mostra", vista: "impostazioni" });
 
-// ⌥Spazio: parlare senza dire il nome. Per ora alterna ascolto e riposo.
-eventi.on("guscio", (c) => {
-  if (c.t !== "scorciatoia") return;
-  if (demoAttiva()) fermaDemo();
-  invia({ t: "stato", stato: statoAttuale() === "ascolto" ? "riposo" : "ascolto" });
+// il capo parte subito: il primo comando non aspetta l'avvio a freddo
+direttore.avviaCapo().catch((e) => {
+  console.error("capo:", e instanceof Error ? e.message : e);
+  invia({ t: "avviso", testo: `${config.cervello}: non riesco ad avviarlo. Hai fatto il login?` });
 });
-console.log(`jarvis: in ascolto su http://${server.hostname}:${server.port}`);
+console.log(`jarvis: pronto in ${((performance.now() - avvio) / 1000).toFixed(1)} s`);
 
-for (const segnale of ["SIGINT", "SIGTERM"] as const) {
-  process.on(segnale, () => { server.stop(true); process.exit(0); });
+// ---------------- guscio ----------------
+
+ascoltaGuscio(() => void esci());
+if (process.env.JARVIS_DEMO === "1") avviaDemo();
+eventi.on("guscio", (c) => {
+  if (c.t === "mic") { microfono(c.acceso); if (!c.acceso) orecchie.svuota(); }
+  if (c.t === "vista") invia({ t: "vista", overlay: c.overlay, schermo: c.schermo });
+  if (c.t === "scorciatoia") { if (demoAttiva()) fermaDemo(); direttore.scorciatoia(); }
+});
+
+// ---------------- comandi dall'HUD e dalle Impostazioni ----------------
+
+function infoImpostazioni() {
+  return {
+    t: "impostazioni" as const,
+    config,
+    modelli: elenco(),
+    vociKokoro: vociKokoroPer(config.lingua),
+    vociSistema: [] as string[],
+    cervelli: ["claude", "codex"],
+    elevenlabs: !!chiave("ELEVENLABS_API_KEY"),
+    cartella: p.cartella,
+    voceAttiva: voce.nome,
+  };
 }
+
+/** Salva solo le chiavi note, con i tipi giusti. */
+function applica(mod: Record<string, unknown>): Config {
+  const c: Config = structuredClone(config);
+  const testo = (v: unknown, ok?: string[]) => typeof v === "string" && (!ok || ok.includes(v)) ? v : undefined;
+  c.voce = (testo(mod.voce, ["sistema", "kokoro", "elevenlabs"]) as Config["voce"]) ?? c.voce;
+  if (mod.velocita !== undefined) c.velocita = limitaVelocita(mod.velocita);
+  c.kokoro.voce = testo(mod.voceKokoro, vociKokoroPer(c.lingua)) ?? c.kokoro.voce;
+  c.sistema.voce = typeof mod.voceSistema === "string" ? mod.voceSistema : c.sistema.voce;
+  c.elevenlabs.voce = testo(mod.voceElevenlabs) ?? c.elevenlabs.voce;
+  c.whisper = (testo(mod.whisper, ["tiny", "base", "small", "turbo"]) as Config["whisper"]) ?? c.whisper;
+  c.cervello = (testo(mod.cervello, ["claude", "codex"]) as Config["cervello"]) ?? c.cervello;
+  c.aspetto = (testo(mod.aspetto, ["overlay", "schermo_intero"]) as Config["aspetto"]) ?? c.aspetto;
+  if (typeof mod.operai_max === "number") c.operai_max = Math.max(0, Math.min(4, Math.round(mod.operai_max)));
+  return c;
+}
+
+function scriviConfig(c: Config) {
+  const testa = existsSync(p.config) ? readFileSync(p.config, "utf8").split("\n").filter((r) => r.startsWith("#")).join("\n") : "";
+  writeFileSync(p.config, `${testa ? testa + "\n" : ""}${Bun.YAML.stringify(c, null, 2)}\n`);
+}
+
+async function comando(c: Comando, rispondi: (m: object) => void) {
+  switch (c.t) {
+    case "ping": rispondi({ t: "pong" }); break;
+    case "log": console.log(`[hud] ${String(c.testo).slice(0, 500)}`); break;
+    case "imposta-stato":
+      if (STATI.includes(c.stato)) { if (demoAttiva()) fermaDemo(); invia({ t: "stato", stato: c.stato, etichetta: c.etichetta }); }
+      break;
+    case "demo": demoAttiva() ? fermaDemo() : avviaDemo(); break;
+    case "scrivi": if (c.testo?.trim()) void direttore.esegui(c.testo.trim()); break;
+    case "impostazioni": rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) }); break;
+    case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || "Buonasera, signore. Questa è la mia voce."); break;
+    case "scarica":
+      try {
+        await scarica(c.id as IdModello);
+        if (!orecchie.pronte && !orecchie.mancanti().length) await avviaOrecchie();
+        if (c.id === "kokoro" && config.voce === "kokoro") voce = await Voce.crea(config, p.modelli);
+      } catch (e) { console.error("download:", e); }
+      rispondi(infoImpostazioni());
+      break;
+    case "salva": {
+      const prima = config;
+      config = applica(c.modifiche ?? {});
+      scriviConfig(config);
+      if (prima.voce !== config.voce || prima.velocita !== config.velocita || prima.kokoro.voce !== config.kokoro.voce || prima.sistema.voce !== config.sistema.voce || prima.elevenlabs.voce !== config.elevenlabs.voce) {
+        voce.interrompi();
+        voce = await Voce.crea(config, p.modelli);
+        if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
+        void voce.prepara(config.cortesia).catch(() => {});
+      }
+      if (prima.whisper !== config.whisper) { orecchie.removeAllListeners(); orecchie = new Orecchie(config.whisper, config.lingua); await avviaOrecchie(); }
+      if (prima.cervello !== config.cervello) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
+      rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });
+      break;
+    }
+  }
+}
+
+// ---------------- uscita ----------------
+
+let chiudendo = false;
+async function esci() {
+  if (chiudendo) return;
+  chiudendo = true;
+  server.stop(true);
+  await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti()]), Bun.sleep(2000)]);
+  process.exit(0);
+}
+for (const segnale of ["SIGINT", "SIGTERM"] as const) process.on(segnale, () => void esci());

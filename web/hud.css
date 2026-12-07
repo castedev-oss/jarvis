@@ -37,3 +37,38 @@ body.schermo #etichetta, body.sviluppo #etichetta { font-size: 15px; }
   border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 #comandi button.attivo { border-color: var(--accento); color: var(--accento); }
 #comandi .vol { font: 11px var(--mono); color: var(--tenue); align-self: center; margin-left: 8px; }
+
+/* Sottotitoli: le parole si accendono mentre Jarvis le dice */
+#sottotitoli { font-size: 15px; line-height: 1.4; margin-top: 6px; color: #5A606B; max-height: 4.2em; overflow: hidden; }
+#sottotitoli:empty { display: none; }
+#sottotitoli span { transition: color 0.15s; }
+#sottotitoli span.detta { color: var(--testo); }
+#avviso { margin-top: 6px; font-size: 12px; color: #FBBF24; max-width: 320px; }
+
+#titolo, .pannello, #sentito { display: none; }
+
+/* Schermo intero: nome e ora in alto, operai e attività ai lati, frase sentita in basso */
+body.schermo #titolo, body.sviluppo #titolo { display: flex; position: absolute; top: 5vh; left: 0; right: 0; justify-content: center; gap: 18px;
+  font: 500 13px var(--mono); letter-spacing: 0.3em; text-transform: uppercase; color: var(--tenue); }
+body.schermo .pannello, body.sviluppo .pannello { display: block; position: absolute; top: 18vh; width: 300px; font: 12px var(--mono); color: #C9CDD4; }
+body.schermo #pannello-operai, body.sviluppo #pannello-operai { left: 4vw; }
+body.schermo #pannello-attivita, body.sviluppo #pannello-attivita { right: 4vw; }
+.pannello h2 { font: 500 11px var(--mono); letter-spacing: 0.25em; text-transform: uppercase; color: var(--tenue); margin: 0 0 12px; }
+#attivita { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#attivita li { display: grid; grid-template-columns: 64px 70px 1fr; gap: 6px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#attivita li span:last-child { overflow: hidden; text-overflow: ellipsis; }
+#attivita .tipo { color: var(--accento); }
+.operaio { margin-bottom: 14px; }
+.operaio .riga { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.operaio .led { display: grid; grid-template-columns: repeat(24, 8px); gap: 3px; }
+.operaio .led i { width: 8px; height: 8px; border-radius: 2px; background: #1C1F25; }
+.operaio .led i.fatto { background: var(--colore-op); }
+.operaio .led i.in_corso { background: var(--colore-op); animation: pulsa 1.2s ease-in-out infinite; }
+.operaio.finito .led i { animation: lampo 0.4s ease-in-out 3; }
+@keyframes pulsa { 50% { opacity: 0.3; } }
+@keyframes lampo { 50% { background: #fff; } }
+body.schermo #sentito, body.sviluppo #sentito { display: block; position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%);
+  font-size: 14px; color: var(--tenue); max-width: 60vw; text-align: center; }
+#sentito.comando { color: var(--testo); }
+#comandi input { font: 12px var(--mono); color: var(--testo); background: var(--vetro); border: 1px solid var(--bordo);
+  border-radius: 6px; padding: 4px 8px; width: 260px; }

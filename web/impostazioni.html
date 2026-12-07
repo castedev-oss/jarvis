@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impostazioni</title>
+<link rel="stylesheet" href="./impostazioni.css">
+</head>
+<body>
+  <main>
+    <h1>Impostazioni</h1>
+    <p class="nota" id="cartella"></p>
+
+    <section>
+      <h2>Voce</h2>
+      <div class="riga">
+        <label><input type="radio" name="voce" value="sistema"> Sistema <small>la voce del sistema operativo, nessun download</small></label>
+        <label><input type="radio" name="voce" value="kokoro"> Kokoro <small>locale, più naturale, serve il modello</small></label>
+        <label><input type="radio" name="voce" value="elevenlabs"> ElevenLabs <small id="stato-elevenlabs"></small></label>
+      </div>
+      <div id="blocco-sistema" class="blocco">
+        <label>Voce del sistema <select id="voce-sistema"></select></label>
+      </div>
+      <div id="blocco-kokoro" class="blocco">
+        <p class="nota">Ascolta i campioni prima di scaricare il modello.</p>
+        <div id="voci-kokoro" class="voci"></div>
+      </div>
+      <div id="blocco-elevenlabs" class="blocco">
+        <label>ID della voce <input id="voce-elevenlabs" size="28"></label>
+      </div>
+      <div class="riga">
+        <label>Velocità <input id="velocita" type="range" min="0.7" max="1.5" step="0.05"> <span id="velocita-val"></span></label>
+        <button id="prova">Prova la voce</button>
+      </div>
+      <p class="nota">In uso adesso: <span id="voce-attiva"></span></p>
+    </section>
+
+    <section>
+      <h2>Ascolto</h2>
+      <label>Modello Whisper
+        <select id="whisper">
+          <option value="tiny">tiny (il più veloce)</option>
+          <option value="base">base</option>
+          <option value="small">small (consigliato)</option>
+          <option value="turbo">turbo (il più preciso, più lento)</option>
+        </select>
+      </label>
+    </section>
+
+    <section>
+      <h2>Modelli</h2>
+      <p class="nota">Niente viene scaricato da solo: scegli tu cosa installare.</p>
+      <table id="modelli"></table>
+    </section>
+
+    <section>
+      <h2>Agente</h2>
+      <div class="riga">
+        <label>Cervello <select id="cervello"></select></label>
+        <label>Operai al massimo <input id="operai" type="number" min="0" max="4" step="1"></label>
+        <label>Aspetto
+          <select id="aspetto"><option value="overlay">overlay</option><option value="schermo_intero">schermo intero</option></select>
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Scrivi un comando</h2>
+      <form id="form-comando" class="riga"><input id="comando" placeholder="come se lo dicessi a voce" size="50"><button>Invia</button></form>
+    </section>
+
+    <p id="salvato" class="nota"></p>
+  </main>
+  <script type="module" src="./impostazioni.ts"></script>
+</body>
+</html>

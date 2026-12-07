@@ -175,6 +175,8 @@ export class Entita {
   private onde: number[] = [];
   private prossimaParola = 0;
   private erroreDa = 0;
+  // voce vera (dal server): ultimo frame di volume e bande, e quando è arrivato
+  private voceVera: { v: number; b: RGB; quando: number } | null = null;
 
   private raf = 0;
   private attiva = false;
@@ -264,6 +266,16 @@ export class Entita {
     }
   }
 
+  /** Un frame della voce vera di Jarvis: volume 0..1 e tre bande (bassi, medi, acuti). */
+  voce(v: number, b: [number, number, number]) {
+    this.voceVera = { v, b, quando: performance.now() };
+  }
+
+  /** Inizio di una parola: un'onda leggera parte dal centro. */
+  onda() {
+    if (this.ultimo) this.onde.push(this.ultimo);
+  }
+
   /** Volume del microfono, 0..1. */
   volume(v: number) { this.ampT = Math.max(0, Math.min(1, v)); }
 
@@ -317,13 +329,18 @@ export class Entita {
     this.speak = ease(this.speak, m.parla ? 1 : 0, 2.5);
     this.amp = ease(this.amp, 0.12 + this.ampT * 0.88, 12);
 
-    // voce simulata finché non c'è il TTS vero
-    if (m.parla && t > this.prossimaParola) {
+    // voce vera se arriva dal server; altrimenti simulata a sillabe (demo)
+    const vera = this.voceVera && performance.now() - this.voceVera.quando < 300 ? this.voceVera : null;
+    if (vera) {
+      this.envT = Math.max(this.envT * 0.6, vera.v);
+      this.specT = [vera.b[0] * 1.2, vera.b[1] * 1.2, vera.b[2] * 1.6];
+      this.prossimaParola = t + 0.5;
+    } else if (m.parla && t > this.prossimaParola) {
       const s = 1 + ((Math.random() * 4) | 0);
       this.parola(t, s);
       this.prossimaParola = t + s * 0.14 + 0.08 + (Math.random() < 0.15 ? 0.35 : 0);
     }
-    if (!m.parla) { this.envT = 0; this.sillabe = []; }
+    if (!m.parla && !vera) { this.envT = 0; this.sillabe = []; }
     this.onde = this.onde.filter((w) => t - w < 1.4).slice(-MAX_ONDE);
     while (this.sillabe.length && this.sillabe[0]!.at <= t) {
       const s = this.sillabe.shift()!;
@@ -351,7 +368,7 @@ export class Entita {
     u.uSwirl!.value = this.swirl;
     u.uListen!.value = this.listen;
     u.uAmp!.value = this.amp;
-    u.uSpeak!.value = this.speak;
+    u.uSpeak!.value = Math.max(this.speak, vera ? 0.85 : 0);
     u.uEnv!.value = this.env;
     u.uScatter!.value = scatter;
     u.uGlow!.value = 1 + this.env * 0.7 * this.speak;

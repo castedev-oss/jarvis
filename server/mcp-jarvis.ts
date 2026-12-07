@@ -1,0 +1,116 @@
+// Server MCP "jarvis", dentro il server: gli strumenti che il capo può usare.
+// Trasporto HTTP minimo (risposte JSON, niente SSE) su 127.0.0.1:7777/mcp,
+// protetto da un token casuale che conosce solo il capo.
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { McpServer } from "./acp.ts";
+
+export const TOKEN_MCP = randomBytes(24).toString("hex");
+
+export interface Strumenti {
+  lanciaTask(cartella: string, istruzioni: string): Promise<string>;
+  statoTask(): string;
+  ricorda(fatto: string): string;
+}
+
+const STRUMENTI = [
+  {
+    name: "lancia_task",
+    description: "Affida un lavoro lungo a un operaio (un altro agente in background) in una cartella di progetto. Usalo per costruire, modificare o analizzare progetti: tu rispondi subito all'utente, l'operaio lavora e alla fine il risultato viene annunciato a voce.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cartella: { type: "string", description: "Nome del progetto, es. 'pizzeria'. Diventa progetti/<nome> nella cartella di lavoro." },
+        istruzioni: { type: "string", description: "Cosa deve fare l'operaio, in modo completo: lui non vede questa conversazione." },
+      },
+      required: ["cartella", "istruzioni"],
+    },
+  },
+  {
+    name: "stato_task",
+    description: "Elenca gli operai e a che punto sono.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "ricorda",
+    description: "Salva un fatto importante sull'utente nella memoria a lungo termine (preferenze, progetti, persone).",
+    inputSchema: {
+      type: "object",
+      properties: { fatto: { type: "string", description: "Il fatto, in una frase." } },
+      required: ["fatto"],
+    },
+  },
+];
+
+export function serverMcp(url: string): McpServer {
+  return { type: "http", name: "jarvis", url, headers: [{ name: "Authorization", value: `Bearer ${TOKEN_MCP}` }] };
+}
+
+type Rpc = { jsonrpc: "2.0"; id?: string | number; method: string; params?: Record<string, unknown> };
+
+export async function gestisciMcp(req: Request, s: Strumenti): Promise<Response> {
+  if (req.headers.get("authorization") !== `Bearer ${TOKEN_MCP}`) return new Response("non autorizzato", { status: 401 });
+  if (req.headers.get("origin")) return new Response("origine non ammessa", { status: 403 });
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+
+  const corpo = (await req.json()) as Rpc | Rpc[];
+  const lista = Array.isArray(corpo) ? corpo : [corpo];
+  const risposte = [];
+  for (const m of lista) {
+    if (m.id === undefined) continue; // notifiche (es. notifications/initialized)
+    try {
+      risposte.push({ jsonrpc: "2.0", id: m.id, result: await esegui(m, s) });
+    } catch (e) {
+      risposte.push({ jsonrpc: "2.0", id: m.id, error: { code: -32603, message: String(e instanceof Error ? e.message : e) } });
+    }
+  }
+  if (!risposte.length) return new Response(null, { status: 202 });
+  return Response.json(Array.isArray(corpo) ? risposte : risposte[0]);
+}
+
+async function esegui(m: Rpc, s: Strumenti) {
+  switch (m.method) {
+    case "initialize":
+      return {
+        protocolVersion: (m.params?.protocolVersion as string) ?? "2025-06-18",
+        capabilities: { tools: {} },
+        serverInfo: { name: "jarvis", version: "0.1.0" },
+      };
+    case "ping":
+      return {};
+    case "tools/list":
+      return { tools: STRUMENTI };
+    case "tools/call": {
+      const nome = m.params?.name as string;
+      const a = (m.params?.arguments ?? {}) as Record<string, string>;
+      const testo = (t: string, errore = false) => ({ content: [{ type: "text", text: t }], isError: errore });
+      try {
+        if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));
+        if (nome === "stato_task") return testo(s.statoTask());
+        if (nome === "ricorda") return testo(s.ricorda(String(a.fatto ?? "")));
+        return testo(`strumento sconosciuto: ${nome}`, true);
+      } catch (e) {
+        return testo(String(e instanceof Error ? e.message : e), true);
+      }
+    }
+    default:
+      throw new Error(`metodo non supportato: ${m.method}`);
+  }
+}
+
+/** Memoria a lungo termine: un fatto per file, più l'indice. */
+export function salvaRicordo(cartellaMemoria: string, fatto: string) {
+  const f = fatto.trim();
+  if (!f) throw new Error("fatto vuoto");
+  mkdirSync(cartellaMemoria, { recursive: true });
+  const data = new Date().toISOString().slice(0, 10);
+  const slug = f.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "fatto";
+  let nome = `${data}-${slug}.md`;
+  for (let i = 2; existsSync(join(cartellaMemoria, nome)); i++) nome = `${data}-${slug}-${i}.md`;
+  writeFileSync(join(cartellaMemoria, nome), `${f}\n`);
+  const indice = join(cartellaMemoria, "INDICE.md");
+  if (!existsSync(indice)) writeFileSync(indice, "# Memoria\n\nUn fatto per file. Questo indice elenca i file.\n");
+  appendFileSync(indice, `- [${f.slice(0, 80)}](${nome})\n`);
+  return `Ricordato in memoria/${nome}`;
+}
