@@ -10,7 +10,8 @@ Assistente vocale open source. L'utente parla, il server ascolta in locale, pass
 - `bun run sidecar`: `bun build --compile` del server in `app/src-tauri/binaries/jarvis-server-<target>`.
 - `bun run app`: app Tauri in sviluppo (compila anche il sidecar).
 - `bun run app:build`: bundle `.app`.
-- `bun run test:acp`: prova ACP minima (vedi `server/prove/`).
+- `bun run test`: test del server (`bun test`).
+- `bun run test:acp <claude|codex> <cartella>`: prova ACP minima, manda "ciao" all'agente e stampa lo streaming. La cartella deve essere dedicata (per Codex, una cartella git).
 
 ## Architettura
 
@@ -27,6 +28,8 @@ Messaggi WebSocket (server -> HUD), JSON:
 - `{ "t": "mic", "acceso": boolean }`
 
 Microfono: `server/orecchie/` usa PvRecorder (binding nativo N-API, Apache-2.0, binari già compilati, 16 kHz mono Int16) dentro un Worker, perché la lettura è bloccante. Acceso/spento con un flag condiviso (`Atomics`). Il `.node` è richiesto con percorsi letterali così `bun build --compile` lo include; il worker è un entrypoint a parte nella compilazione. Su macOS il permesso del microfono va all'app (Info.plist con `NSMicrophoneUsageDescription`), il sidecar lo eredita.
+
+ACP: `server/acp.ts` avvia l'agente (`server/agenti.ts`: `npx @agentclientprotocol/claude-agent-acp` o `npx @agentclientprotocol/codex-acp`) con l'ambiente ripulito, fa `initialize`, apre una sessione nella cartella di lavoro e legge gli aggiornamenti in streaming. I permessi per ora vengono rifiutati.
 
 Comandi dal guscio al server: righe JSON sullo stdin del sidecar (`{"t":"mic","acceso":false}`, `{"t":"scorciatoia"}`, `{"t":"vista",...}`). Il server esce quando lo stdin si chiude.
 

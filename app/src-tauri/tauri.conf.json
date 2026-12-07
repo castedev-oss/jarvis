@@ -2,11 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Jarvis",
   "version": "0.0.1",
-  "identifier": "dev.jarvis.app",
+  "identifier": "dev.jarvis.desktop",
   "build": {
     "frontendDist": "pagina-avvio",
-    "beforeDevCommand": "bun run --cwd ../.. sidecar",
-    "beforeBuildCommand": "bun run --cwd ../.. sidecar"
+    "beforeDevCommand": "bun run --cwd .. sidecar",
+    "beforeBuildCommand": "bun run --cwd .. sidecar"
   },
   "app": {
     "macOSPrivateApi": true,
