@@ -37,3 +37,9 @@ test("sì e no", () => {
   expect(siNo("non farlo")).toBe(false);
   expect(siNo("che tempo fa")).toBe(null);
 });
+
+test("saluti spezzati da Whisper prima del nome", () => {
+  expect(trovaNome("e i jarvis", "Jarvis")).toEqual({ trovato: true, comando: "" });
+  expect(trovaNome("Oh, ok Jarvis, che ore sono?", "Jarvis")).toEqual({ trovato: true, comando: "che ore sono?" });
+  expect(trovaNome("domani Jarvis mi ricordi il latte", "Jarvis")).toEqual({ trovato: true, comando: "domani mi ricordi il latte" });
+});

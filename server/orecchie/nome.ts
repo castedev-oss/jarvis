@@ -30,6 +30,8 @@ function distanza(a: string, b: string) {
 export interface Trovato { trovato: boolean; comando: string }
 
 /** Cerca il nome in qualsiasi punto. Il comando è il resto della frase. */
+const SALUTI = new Set(["ehi", "ei", "e", "i", "hey", "hei", "ehy", "oh", "o", "ok", "okay", "ciao", "allora", "senti", "scusa"]);
+
 export function trovaNome(testo: string, nome: string): Trovato {
   const parole = normalizza(testo).split(" ").filter(Boolean);
   const nomeParole = normalizza(nome).split(" ").filter(Boolean);
@@ -39,11 +41,10 @@ export function trovaNome(testo: string, nome: string): Trovato {
   for (let i = 0; i + n <= parole.length; i++) {
     const pezzo = parole.slice(i, i + n).join(" ");
     if (distanza(suono(pezzo), chiave) <= tolleranza) {
-      const resto = [...parole.slice(0, i), ...parole.slice(i + n)];
-      // via i saluti attaccati al nome ("ehi Jarvis", "ok Jarvis")
-      while (resto.length && ["ehi", "ei", "hey", "ok", "okay", "ciao", "allora", "senti"].includes(resto[0]!)) resto.shift();
-      // il testo originale (con maiuscole e punteggiatura) dopo il nome, se il nome è all'inizio
-      return { trovato: true, comando: i <= 1 ? dopoNome(testo, i + n) : resto.join(" ") };
+      // prima del nome solo saluti ("ehi Jarvis", che Whisper scrive anche "e i Jarvis"):
+      // il comando è il testo originale (maiuscole e punteggiatura) dopo il nome
+      if (parole.slice(0, i).every((p) => SALUTI.has(p))) return { trovato: true, comando: dopoNome(testo, i + n) };
+      return { trovato: true, comando: [...parole.slice(0, i), ...parole.slice(i + n)].join(" ") };
     }
   }
   return { trovato: false, comando: testo.trim() };
