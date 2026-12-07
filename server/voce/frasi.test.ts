@@ -28,3 +28,10 @@ test("la prima frase lunga si ferma a una virgola", () => {
   const f = new Frasi();
   expect(f.aggiungi("Ho controllato tutti i file della cartella progetti, e ")).toEqual(["Ho controllato tutti i file della cartella progetti,"]);
 });
+
+test("un a capo tra due messaggi chiude la frase anche senza spazio dopo il punto", () => {
+  const f = new Frasi();
+  expect(f.aggiungi("Verifico il codice di stato, signore.")).toEqual([]);
+  expect(f.aggiungi("\n")).toEqual(["Verifico il codice di stato, signore."]);
+  expect([...f.aggiungi("200"), ...f.fine()]).toEqual(["200"]);
+});

@@ -199,7 +199,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (STATI.includes(c.stato)) { if (demoAttiva()) fermaDemo(); invia({ t: "stato", stato: c.stato, etichetta: c.etichetta }); }
       break;
     case "demo": demoAttiva() ? fermaDemo() : avviaDemo(); break;
-    case "scrivi": if (c.testo?.trim()) void direttore.esegui(c.testo.trim()); break;
+    case "scrivi": if (c.testo?.trim()) direttore.scritto(c.testo.trim()); break;
     case "impostazioni": rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) }); break;
     case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || "Buonasera, signore. Questa è la mia voce."); break;
     case "scarica":

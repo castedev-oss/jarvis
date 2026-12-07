@@ -40,6 +40,13 @@ interface Dipendenze {
   svuotaOrecchie: () => void;
 }
 
+/** Etichette per gli strumenti del nostro MCP (il titolo arriva come "jarvis: lancia_task"). */
+const NOSTRI_STRUMENTI: Record<string, string> = {
+  lancia_task: "affida il lavoro a un operaio",
+  stato_task: "controlla gli operai",
+  ricorda: "prende nota",
+};
+
 export class Direttore {
   private capo: Agente | null = null;
   private sessione: string | null = null;
@@ -229,6 +236,17 @@ export class Direttore {
     this.riposo();
   }
 
+  /** Un comando scritto (Impostazioni, pagina di sviluppo): se c'è un permesso in attesa vale come risposta. */
+  scritto(testo: string) {
+    if (this.attesa) {
+      const r = siNo(testo);
+      invia({ t: "sentito", testo, comando: r !== null });
+      if (r !== null) this.attesa.risolvi(r);
+      return;
+    }
+    void this.esegui(testo);
+  }
+
   /** Passa un comando al capo e fa parlare la risposta mentre arriva. */
   async esegui(comando: string) {
     if (this.locale(comando)) return;
@@ -250,6 +268,8 @@ export class Direttore {
       if (!this.capo || !this.sessione) throw new Error("capo non disponibile");
       const motivo = await this.capo.prompt(this.sessione, comando, (u) => {
         if (mio !== this.turno) return;
+        // tra un messaggio e l'altro c'è uno strumento: il testo prima e quello dopo sono frasi diverse
+        if (u.sessionUpdate === "tool_call") parla.aggiungi("\n");
         this.aggiornamento(u, (testo) => {
           if (!primoTesto) { primoTesto = performance.now(); console.log(`capo: primo testo dopo ${((primoTesto - t0) / 1000).toFixed(1)} s`); }
           parla.aggiungi(testo);
@@ -274,6 +294,7 @@ export class Direttore {
   }
 
   private aggiornamento(u: SessionUpdate, testo: (t: string) => void) {
+    if (process.env.JARVIS_DEBUG) console.log("acp:", u.sessionUpdate, JSON.stringify(u).slice(0, 160));
     switch (u.sessionUpdate) {
       case "agent_message_chunk":
         if (u.content.type === "text") testo(u.content.text);
@@ -285,7 +306,8 @@ export class Direttore {
         const tipo = u.kind ?? "other";
         const dove = u.locations?.[0]?.path;
         const cosa = dove ? basename(dove) : u.title;
-        this.stato(STATO_DA_TIPO[tipo] ?? "ragiona", `${this.nome} ${VERBI[tipo] ?? VERBI.other} ${cosa}…`);
+        const nostro = Object.entries(NOSTRI_STRUMENTI).find(([k]) => u.title.endsWith(k))?.[1];
+        this.stato(STATO_DA_TIPO[tipo] ?? "ragiona", nostro ? `${this.nome} ${nostro}…` : `${this.nome} ${VERBI[tipo] ?? VERBI.other} ${cosa}…`);
         this.attivita(tipo, u.title);
         break;
       }
