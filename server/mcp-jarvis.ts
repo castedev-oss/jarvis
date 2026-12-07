@@ -87,6 +87,11 @@ export const STRUMENTI = [
     inputSchema: { type: "object", properties: { visibile: { type: "boolean" } }, required: ["visibile"] },
   },
   {
+    name: "browser_chiudi",
+    description: "Chiude il browser di Jarvis quando l'utente ha finito con il web: Jarvis torna alla sua sfera.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "browser_scarica",
     description: "Scarica un file cliccando l'elemento, dopo il permesso a voce. Il file finisce in download/ nella cartella di lavoro.",
     inputSchema: { type: "object", properties: elemento },

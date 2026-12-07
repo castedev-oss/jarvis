@@ -89,6 +89,7 @@ const server = Bun.serve({
           case "scrivi": return browser.scrivi(n, String(a.testo ?? ""), a.invio === true);
           case "scarica": return browser.scarica(n, testo);
           case "finestra": return browser.mostraFinestra(a.visibile !== false);
+          case "chiudi": await browser.chiudi(); return "Browser chiuso.";
           default: throw new Error(`strumento sconosciuto: browser_${strumento}`);
         }
       },
@@ -135,6 +136,7 @@ const direttore = new Direttore({
   mcp: () => [serverMcp(`http://${HOST}:${PORTA}/mcp`)],
   microfono: (acceso) => { microfono(acceso); guscio({ t: "mic", acceso }); },
   svuotaOrecchie: () => orecchie.svuota(),
+  chiudiApp: () => void browser.chiudi(),
 });
 
 const operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {

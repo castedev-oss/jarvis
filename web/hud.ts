@@ -138,17 +138,28 @@ function aggiungiAttivita(ora: string, tipo: string, testo: string) {
   while (lista.children.length > 14) lista.lastElementChild?.remove();
 }
 
-// --- Diretta del browser di Jarvis ---
+// --- App dentro Jarvis (per ora il browser) ---
+// Quando un'app è aperta prende il centro della scena e la sfera si sposta piccola in alto a destra.
+let appAperta = false;
+function app(aperta: boolean) {
+  if (aperta === appAperta) return;
+  appAperta = aperta;
+  document.body.classList.toggle("app-aperta", aperta);
+  $("pannello-browser").hidden = !aperta;
+  if (vista !== "overlay") {
+    // la sfera riempie il suo riquadro piccolo; al ritorno, grande e un po' in alto come prima
+    if (aperta) entita.inquadra(0.4, [0, 0]); else entita.inquadra(0.3, [0, 0.08]);
+  }
+}
+
 let spegniDiretta: ReturnType<typeof setTimeout> | undefined;
 function diretta(jpeg: string | null) {
-  const pannello = $("pannello-browser");
   clearTimeout(spegniDiretta);
-  if (!jpeg) { pannello.hidden = true; document.body.classList.remove("browser-attivo"); return; }
+  if (!jpeg) return app(false);
   $<HTMLImageElement>("diretta").src = `data:image/jpeg;base64,${jpeg}`;
-  pannello.hidden = false;
-  document.body.classList.add("browser-attivo");
-  // pagina ferma per un po' (niente fotogrammi): il pannello resta, la sfera torna dopo 20 s
-  spegniDiretta = setTimeout(() => { pannello.hidden = true; document.body.classList.remove("browser-attivo"); }, 20_000);
+  app(true);
+  // il server dice quando il browser si chiude (jpeg null); questo è solo un paracadute
+  spegniDiretta = setTimeout(() => app(false), 5 * 60_000);
 }
 
 function orologio() {

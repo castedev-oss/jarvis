@@ -42,6 +42,8 @@ interface Dipendenze {
   mcp: () => McpServer[];
   microfono: (acceso: boolean) => void;
   svuotaOrecchie: () => void;
+  /** Chiude le app aperte dentro Jarvis (il browser). */
+  chiudiApp?: () => void;
 }
 
 /** Etichette per gli strumenti del nostro MCP (il titolo arriva come "jarvis: lancia_task"). */
@@ -56,6 +58,7 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   browser_scrivi: "scrive nella pagina",
   browser_scarica: "scarica un file",
   browser_finestra: "sistema il browser",
+  browser_chiudi: "chiude il browser",
 };
 
 export class Direttore {
@@ -72,6 +75,7 @@ export class Direttore {
   private timerRisposta: ReturnType<typeof setTimeout> | null = null;
   /** Overlay o schermo intero visibili: si conversa, ogni frase vale senza dire il nome. */
   private visibile = false;
+  private schermo = false;
   /** Ultimo errore del capo: niente finestra d'ascolto dopo, e l'errore si dice al massimo una volta al minuto. */
   private ultimoErrore = 0;
   private erroreDetto = 0;
@@ -229,7 +233,13 @@ export class Direttore {
   }
 
   /** Il guscio dice quali finestre si vedono. */
-  vista(overlay: boolean, schermo: boolean) { this.visibile = overlay || schermo; }
+  vista(overlay: boolean, schermo: boolean) {
+    const eraSchermo = this.schermo;
+    this.schermo = schermo;
+    this.visibile = overlay || schermo;
+    // chiuso lo schermo intero mentre sta ancora parlando o lavorando: torna l'overlay
+    if (eraSchermo && !schermo && !overlay && (this.inCorso || parlando() || this.attesa)) guscio({ t: "mostra", vista: "overlay" });
+  }
 
   /** Il VAD sente (o non sente più) la voce dell'utente. */
   voceUtente(parla: boolean) {
@@ -286,6 +296,7 @@ export class Direttore {
       void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false));
       return true;
     }
+    if (/^(chiudi|chiudere|basta con) (il )?(browser|pagina|sito|web)/.test(t)) { this.d.chiudiApp?.(); void this.d.voce().dici("Chiuso, signore."); return true; }
     if (/^nuova conversazione/.test(t)) { void this.d.voce().dici("Ricominciamo da capo, signore."); void this.nuovaConversazione(); return true; }
     return false;
   }

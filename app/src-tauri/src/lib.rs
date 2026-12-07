@@ -148,7 +148,13 @@ fn finestre_visibili(app: &AppHandle) {
     al_server(app, serde_json::json!({ "t": "vista", "overlay": vis("overlay"), "schermo": vis("schermo") }));
 }
 
+fn schermo_aperto(app: &AppHandle) -> bool {
+    app.get_webview_window("schermo").and_then(|w| w.is_visible().ok()).unwrap_or(false)
+}
+
 fn mostra_overlay(app: &AppHandle, mostra: bool) {
+    // overlay e schermo intero non stanno mai insieme: con lo schermo intero aperto l'overlay resta via
+    let mostra = mostra && !schermo_aperto(app);
     if let Some(w) = app.get_webview_window("overlay") {
         let _ = if mostra { posiziona_overlay(&w).and_then(|_| w.show()) } else { w.hide() };
     }
@@ -160,6 +166,13 @@ fn mostra_overlay(app: &AppHandle, mostra: bool) {
 }
 
 fn apri_schermo(app: &AppHandle) {
+    if let Some(o) = app.get_webview_window("overlay") {
+        let _ = o.hide();
+    }
+    let voce = app.state::<Stato>().menu_overlay.lock().unwrap().clone();
+    if let Some(v) = voce {
+        let _ = v.set_checked(false);
+    }
     if let Some(w) = app.get_webview_window("schermo") {
         // Fullscreen "semplice": niente nuovo Space né animazione, funziona anche senza bordi.
         // Un'app "accessory" non diventa mai l'app attiva, e allora macOS lascia

@@ -40,6 +40,7 @@ export class Browser {
   /** true: finestra vera di Chrome; false: senza finestra, si vede solo dentro Jarvis. */
   private finestra = false;
   private cambio = false;
+  private timerRiposo: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private profilo: string, private cartellaDownload: string, private nome: () => string, private ev: EventiBrowser) {}
 
@@ -72,7 +73,14 @@ export class Browser {
     return this.avvio;
   }
 
+  /** Dopo 3 minuti senza azioni il browser si chiude: libera memoria e Jarvis torna alla sfera. */
+  private usato() {
+    if (this.timerRiposo) clearTimeout(this.timerRiposo);
+    this.timerRiposo = setTimeout(() => { if (!this.finestra) void this.chiudi(); }, 3 * 60_000);
+  }
+
   private async scheda(): Promise<Page> {
+    this.usato();
     const ctx = await this.contesto();
     if (this.pagina && !this.pagina.isClosed()) return this.pagina;
     const p = ctx.pages().find((x) => !x.isClosed()) ?? (await ctx.newPage());
@@ -315,7 +323,10 @@ export class Browser {
       : "Il browser è tornato dentro Jarvis.";
   }
 
+  aperto() { return this.ctx !== null; }
+
   async chiudi() {
+    if (this.timerRiposo) clearTimeout(this.timerRiposo);
     await this.ctx?.close().catch(() => {});
   }
 }
