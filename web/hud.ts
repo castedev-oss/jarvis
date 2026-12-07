@@ -57,10 +57,20 @@ mostraStato("riposo");
 
 // --- Voce: sottotitoli parola per parola e forma guidata dall'audio vero ---
 type Frase = Extract<Messaggio, { t: "frase" }>;
-let frase: { m: Frase; inizio: number; parole: HTMLSpanElement[]; accese: number } | null = null;
+// Le frasi arrivano prima di essere dette (il server le prepara in anticipo): aspettano in coda
+// e ognuna prende i sottotitoli solo quando parte il suo audio.
+let coda: { m: Frase; inizio: number }[] = [];
+let frase: { m: Frase; inizio: number; parole: HTMLSpanElement[]; accese: number; pagina: number } | null = null;
 let rafVoce = 0;
+/** righe visibili dei sottotitoli: una frase più lunga va a pagine */
+const RIGHE = 3;
 
 function nuovaFrase(m: Frase) {
+  coda.push({ m, inizio: performance.now() + m.ritardo });
+  if (!rafVoce) rafVoce = requestAnimationFrame(tickVoce);
+}
+
+function mostraFrase(m: Frase, inizio: number) {
   const box = $("sottotitoli");
   const parole = m.parole.map((p) => {
     const s = document.createElement("span");
@@ -68,30 +78,49 @@ function nuovaFrase(m: Frase) {
     return s;
   });
   box.replaceChildren(...parole);
-  frase = { m, inizio: performance.now() + m.ritardo, parole, accese: 0 };
-  if (!rafVoce) rafVoce = requestAnimationFrame(tickVoce);
+  box.scrollTop = 0;
+  frase = { m, inizio, parole, accese: 0, pagina: 0 };
+}
+
+/** Porta in vista la pagina di righe che contiene la parola appena detta. */
+function sfoglia(span: HTMLSpanElement) {
+  if (!frase) return;
+  const box = $("sottotitoli");
+  const primo = frase.parole[0]!;
+  const riga = span.offsetHeight || 21;
+  const pagina = Math.floor((span.offsetTop - primo.offsetTop + 2) / (riga * RIGHE));
+  if (pagina !== frase.pagina) {
+    frase.pagina = pagina;
+    box.scrollTop = pagina * riga * RIGHE;
+  }
 }
 
 function tickVoce(ora: number) {
   rafVoce = 0;
-  if (!frase) return;
-  const t = ora - frase.inizio; // ms
-  const { analisi, parole, durata } = frase.m;
-  if (t >= 0) {
+  while (coda.length && coda[0]!.inizio <= ora) {
+    const x = coda.shift()!;
+    mostraFrase(x.m, x.inizio);
+  }
+  if (frase) {
+    const t = ora - frase.inizio; // ms
+    const { analisi, parole, durata } = frase.m;
     const i = Math.floor((t / 1000) * analisi.fps);
     if (i < analisi.v.length) entita.voce(analisi.v[i]!, analisi.b[i]!);
     while (frase.accese < parole.length && parole[frase.accese]!.t <= t) {
-      frase.parole[frase.accese]!.classList.add("detta");
+      const span = frase.parole[frase.accese]!;
+      span.classList.add("detta");
+      sfoglia(span);
       frase.accese++;
       entita.onda();
     }
+    if (t > durata + 200) { frase = null; entita.voce(0, [0, 0, 0]); }
   }
-  if (t > durata + 200) { frase = null; entita.voce(0, [0, 0, 0]); return; }
-  rafVoce = requestAnimationFrame(tickVoce);
+  if (frase || coda.length) rafVoce = requestAnimationFrame(tickVoce);
 }
 
 function zitto() {
   frase = null;
+  coda = [];
   entita.voce(0, [0, 0, 0]);
 }
 
@@ -245,7 +274,7 @@ if (vista === "sviluppo") {
   const vol = document.createElement("span");
   vol.id = "vol";
   vol.className = "vol";
-  // finta voce dell'utente: forma d'onda per 4 secondi con un volume da parlato
+  // finta voce dell'utente: forma d'onda per 8 secondi con un volume da parlato
   const prova = document.createElement("button");
   prova.textContent = "parlo io";
   prova.onclick = () => {
@@ -254,7 +283,7 @@ if (vista === "sviluppo") {
     const giro = setInterval(() => {
       const t = (performance.now() - t0) / 1000;
       entita.volume(Math.max(0, 0.15 + 0.45 * Math.abs(Math.sin(t * 7)) * (0.6 + 0.4 * Math.sin(t * 2.3)) + (Math.random() - 0.5) * 0.1));
-      if (t > 4) { clearInterval(giro); entita.utente(false); entita.volume(0); }
+      if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
   nav.append(demo, prova, form, vol);

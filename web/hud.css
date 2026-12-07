@@ -39,7 +39,8 @@ body.schermo #etichetta, body.sviluppo #etichetta { font-size: 15px; }
 #comandi .vol { font: 11px var(--mono); color: var(--tenue); align-self: center; margin-left: 8px; }
 
 /* Sottotitoli: le parole si accendono mentre Jarvis le dice */
-#sottotitoli { font-size: 15px; line-height: 1.4; margin-top: 6px; color: #5A606B; max-height: 4.2em; overflow: hidden; }
+/* tre righe: una frase più lunga scorre a pagine mentre Jarvis la dice (hud.ts, sfoglia) */
+#sottotitoli { position: relative; font-size: 15px; line-height: 1.4; margin-top: 6px; color: #5A606B; max-height: 4.2em; overflow: hidden; scroll-behavior: smooth; }
 #sottotitoli:empty { display: none; }
 #sottotitoli span { transition: color 0.15s; }
 #sottotitoli span.detta { color: var(--testo); }

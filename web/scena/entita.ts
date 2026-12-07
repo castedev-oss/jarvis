@@ -116,29 +116,37 @@ void main() {
   float rx = x * cr + z * sr, rz = -x * sr + z * cr;
   float ry = y * ct - rz * st, rz2 = y * st + rz * ct;
   float f2 = 2.8 / (2.8 - rz2);
-  // l'utente parla: la nuvola si stende in una forma d'onda orizzontale. Il volume più recente
-  // sta al centro e scorre verso i lati; tre fili con fase e ampiezza diverse.
+  // l'utente parla: la nuvola diventa una forma d'onda a puntini, colonne su una griglia.
+  // Il volume più recente sta al centro e scorre verso i lati; l'altezza di ogni colonna
+  // segue il volume, con un'ondulazione leggera perché resti viva anche a voce bassa.
+  float dotOnda = 0.0;
   if (uParlaUtente > 0.001) {
-    float wx = (fract(s * 7.31) * 2.0 - 1.0) * 1.05;
-    float pos = abs(wx) / 1.05 * float(${STORIA} - 1);
+    const float COLONNE = 41.0;
+    const float PASSO = 2.1 / COLONNE;
+    float col = floor(fract(s * 7.31) * COLONNE);
+    float cx = (col - (COLONNE - 1.0) * 0.5) * PASSO;
+    float pos = abs(cx) / 1.05 * float(${STORIA} - 1);
     int i0 = int(floor(pos));
     int i1 = min(i0 + 1, ${STORIA} - 1);
     float a = mix(uStoria[i0], uStoria[i1], fract(pos));
-    float bordo = pow(max(0.0, 1.0 - wx * wx / 1.1025), 1.4);
-    float filo = floor(fract(s * 13.7) * 3.0);
-    float fase = filo * 2.1, alto = 1.0 - filo * 0.28;
-    float onda = sin(wx * (9.0 + filo * 3.0) - uTime * (7.0 + filo * 2.0) + fase)
-               * (0.03 + a * 0.62) * alto * bordo;
-    float spessore = (fract(s * 91.7) - 0.5) * (0.035 + a * 0.05);
-    float wy = onda + spessore;
+    float bordo = pow(max(0.0, 1.0 - cx * cx / 1.1025), 1.2);
+    float vivo = 0.75 + 0.25 * sin(uTime * 6.0 + col * 0.9);
+    float alto = (0.02 + a * 0.95 * vivo) * bordo;
+    // riga sulla griglia: i punti della stessa colonna si posano sugli stessi puntini
+    float righe = max(0.0, floor(alto / PASSO));
+    float r = floor(fract(s * 13.7) * (2.0 * righe + 1.0)) - righe;
+    float wx = cx, wy = r * PASSO;
     float k2 = uParlaUtente * uParlaUtente * (3.0 - 2.0 * uParlaUtente);
     // ritardo per punto, come nei cambi di forma
     float kp = clamp(k2 * 1.5 - s * 0.5, 0.0, 1.0);
     rx = mix(rx, wx, kp);
     ry = mix(ry, wy, kp);
-    rz2 = mix(rz2, 0.35 + abs(onda) * 1.2, kp);
+    rz2 = mix(rz2, 0.4, kp);
     f2 = mix(f2, 1.0, kp);
-    lit = mix(lit, 0.55 + a * 0.5, kp);
+    // al centro della colonna più luce, ai bordi meno
+    float luce = 1.0 - abs(r) / (righe + 1.0) * 0.6;
+    lit = mix(lit, (0.5 + a * 0.4) * luce, kp);
+    dotOnda = kp;
   }
 
   // y del mock verso il basso: qui la ribaltiamo
@@ -147,7 +155,7 @@ void main() {
   float depth = clamp((rz2 + 1.0) / 2.0, 0.0, 1.0);
   float visibile = clamp((uVis - s) * 25.0, 0.0, 1.0);
   vAlpha = min(1.0, (0.16 + depth * 0.6) * visibile * uSmall * uGlow * lit);
-  gl_PointSize = (0.9 + depth * 1.5) * uDpr * uSmall * uPunto;
+  gl_PointSize = mix((0.9 + depth * 1.5) * uPunto, 3.2 * uPunto, dotOnda) * uDpr * uSmall;
 }
 `;
 
