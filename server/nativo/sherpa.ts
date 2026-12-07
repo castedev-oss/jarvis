@@ -73,13 +73,13 @@ export class Vad {
   }
   accetta(f: Float32Array) { sherpa().voiceActivityDetectorAcceptWaveform(this.h, f); }
   parla() { return sherpa().voiceActivityDetectorIsDetected(this.h); }
-  /** Segmenti di parlato completi (finiti da un silenzio). */
+  /** Segmenti di parlato completi (finiti da un silenzio): campioni e indice d'inizio nel flusso. */
   *segmenti() {
     const a = sherpa();
     while (!a.voiceActivityDetectorIsEmpty(this.h)) {
       const s = a.voiceActivityDetectorFront(this.h, false);
       a.voiceActivityDetectorPop(this.h);
-      yield new Float32Array(s.samples);
+      yield { samples: new Float32Array(s.samples), inizio: s.start };
     }
   }
   azzera() { sherpa().voiceActivityDetectorReset(this.h); }

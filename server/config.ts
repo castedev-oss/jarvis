@@ -24,7 +24,9 @@ export interface Config {
   modello: string;
   operai_max: number;
   voce: Voce;
-  kokoro: { voce: string; velocita: number };
+  /** velocità della voce per tutti i motori: 1 = normale, da 0.7 a 1.5 */
+  velocita: number;
+  kokoro: { voce: string };
   sistema: { voce: string };
   elevenlabs: { voce: string; modello: string };
   cortesia: string[];
@@ -44,13 +46,19 @@ export const DEFAULT: Config = {
   // Kokoro ed ElevenLabs si scelgono dalle Impostazioni (Kokoro va scaricato con un clic).
   voce: "sistema",
   // La voce deve essere della lingua di Jarvis (una britannica sul testo italiano suona male).
-  kokoro: { voce: "im_nicola", velocita: 1.0 },
+  velocita: 1.0,
+  kokoro: { voce: "im_nicola" },
   sistema: { voce: "" },
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
   elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
   cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
   hud: { densita: "media" },
 };
+
+export function limitaVelocita(v: unknown) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(1.5, Math.max(0.7, n)) : 1;
+}
 
 export function datiApp() {
   const casa = homedir();
@@ -113,10 +121,10 @@ aspetto: ${c.aspetto}            # overlay | schermo_intero
 cervello: ${c.cervello}            # claude | codex
 modello: ""
 operai_max: ${c.operai_max}
-voce: ${c.voce}               # kokoro | elevenlabs | sistema
+voce: ${c.voce}               # sistema | kokoro | elevenlabs
+velocita: ${c.velocita}               # velocità della voce, da 0.7 a 1.5 (1 = normale)
 kokoro:
   voce: ${c.kokoro.voce}         # della stessa lingua: italiano im_nicola, if_sara
-  velocita: ${c.kokoro.velocita}
 sistema:
   voce: ""                  # vuoto = voce di sistema per la lingua
 elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'app
@@ -175,5 +183,6 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   const attuale = existsSync(gi) ? readFileSync(gi, "utf8") : "";
   if (!attuale.split("\n").includes(".jarvis/")) writeFileSync(gi, attuale + (attuale && !attuale.endsWith("\n") ? "\n" : "") + ".jarvis/\n");
 
+  config.velocita = limitaVelocita(config.velocita);
   return { config, p };
 }

@@ -39,7 +39,8 @@ export async function motoreSistema(c: Config): Promise<Motore> {
       async genera(testo) {
         const f = join(dir, `${n++}.wav`);
         const v = voce ? ["-v", voce] : [];
-        await $`say ${v} -o ${f} --data-format=LEI16@22050 ${testo}`.quiet();
+        const r = ["-r", String(Math.round(175 * c.velocita))];
+        await $`say ${v} ${r} -o ${f} --data-format=LEI16@22050 ${testo}`.quiet();
         const clip = leggiWav(readFileSync(f).buffer as ArrayBuffer);
         rmSync(f, { force: true });
         return clip;
@@ -53,6 +54,7 @@ export async function motoreSistema(c: Config): Promise<Motore> {
         const f = join(dir, `${n++}.wav`);
         const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; ` +
           (c.sistema.voce ? `$s.SelectVoice('${c.sistema.voce.replace(/'/g, "''")}'); ` : "") +
+          `$s.Rate = ${Math.round(Math.max(-10, Math.min(10, (c.velocita - 1) * 10)))}; ` +
           `$s.SetOutputToWaveFile($env:JARVIS_WAV); $s.Speak($env:JARVIS_TESTO); $s.Dispose()`;
         await $`powershell -NoProfile -Command ${ps}`.env({ ...process.env, JARVIS_WAV: f, JARVIS_TESTO: testo }).quiet();
         const clip = leggiWav(readFileSync(f).buffer as ArrayBuffer);
@@ -67,7 +69,7 @@ export async function motoreSistema(c: Config): Promise<Motore> {
     nome: `sistema (${bin})`,
     async genera(testo) {
       const f = join(dir, `${n++}.wav`);
-      await $`${bin} -v ${c.sistema.voce || c.lingua} -w ${f} ${testo}`.quiet();
+      await $`${bin} -v ${c.sistema.voce || c.lingua} -s ${Math.round(170 * c.velocita)} -w ${f} ${testo}`.quiet();
       const clip = leggiWav(readFileSync(f).buffer as ArrayBuffer);
       rmSync(f, { force: true });
       return clip;
@@ -81,7 +83,7 @@ export async function motoreKokoro(c: Config, cartellaModelli: string): Promise<
   const k = await Kokoro.crea(cartellaModelli, c.lingua);
   return {
     nome: `kokoro (${c.kokoro.voce})`,
-    genera: (testo) => k.genera(testo, c.kokoro.voce, c.kokoro.velocita),
+    genera: (testo) => k.genera(testo, c.kokoro.voce, c.velocita),
   };
 }
 
@@ -97,7 +99,8 @@ export async function motoreElevenLabs(c: Config): Promise<Motore> {
       const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${c.elevenlabs.voce}/with-timestamps?output_format=pcm_${RATE}`, {
         method: "POST",
         headers: { "xi-api-key": k, "content-type": "application/json" },
-        body: JSON.stringify({ text: testo, model_id: c.elevenlabs.modello, language_code: c.lingua }),
+        // ElevenLabs accetta speed tra 0.7 e 1.2
+        body: JSON.stringify({ text: testo, model_id: c.elevenlabs.modello, language_code: c.lingua, voice_settings: { speed: Math.min(1.2, c.velocita) } }),
       });
       if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${(await r.text()).slice(0, 200)}`);
       const j = (await r.json()) as { audio_base64: string; alignment?: { characters: string[]; character_start_times_seconds: number[] } };

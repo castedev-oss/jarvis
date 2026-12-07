@@ -1,0 +1,82 @@
+// Il nome nel testo trascritto: confronto approssimativo, così "Giarvis" o "Jervis" valgono "Jarvis".
+
+export function normalizza(t: string) {
+  return t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Chiave fonetica grossolana: come suona, non come Whisper lo scrive. */
+export function suono(p: string) {
+  return normalizza(p)
+    .replace(/'/g, "")
+    .replace(/gi(?=[aou])/g, "g")
+    .replace(/j/g, "g")
+    .replace(/y/g, "i")
+    .replace(/w/g, "v")
+    .replace(/ph/g, "f")
+    .replace(/(ck|k|q)/g, "c")
+    .replace(/h/g, "")
+    .replace(/(.)\1+/g, "$1");
+}
+
+function distanza(a: string, b: string) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length]![b.length]!;
+}
+
+export interface Trovato { trovato: boolean; comando: string }
+
+/** Cerca il nome in qualsiasi punto. Il comando è il resto della frase. */
+export function trovaNome(testo: string, nome: string): Trovato {
+  const parole = normalizza(testo).split(" ").filter(Boolean);
+  const nomeParole = normalizza(nome).split(" ").filter(Boolean);
+  const chiave = suono(nome);
+  const tolleranza = chiave.length >= 5 ? 1 : 0;
+  const n = nomeParole.length;
+  for (let i = 0; i + n <= parole.length; i++) {
+    const pezzo = parole.slice(i, i + n).join(" ");
+    if (distanza(suono(pezzo), chiave) <= tolleranza) {
+      const resto = [...parole.slice(0, i), ...parole.slice(i + n)];
+      // via i saluti attaccati al nome ("ehi Jarvis", "ok Jarvis")
+      while (resto.length && ["ehi", "ei", "hey", "ok", "okay", "ciao", "allora", "senti"].includes(resto[0]!)) resto.shift();
+      // il testo originale (con maiuscole e punteggiatura) dopo il nome, se il nome è all'inizio
+      return { trovato: true, comando: i <= 1 ? dopoNome(testo, i + n) : resto.join(" ") };
+    }
+  }
+  return { trovato: false, comando: testo.trim() };
+}
+
+/** Testo originale dopo le prime k parole. */
+function dopoNome(testo: string, k: number) {
+  const m = testo.trim().split(/\s+/);
+  return m.slice(k).join(" ").replace(/^[\s,.:;!?-]+/, "").trim();
+}
+
+/** Frasi che Whisper inventa sul silenzio o sul rumore (soprattutto in italiano). */
+const INVENTATE = [
+  "sottotitoli", "amara org", "qtss", "grazie per la visione", "grazie per l'ascolto", "iscriviti", "alla prossima",
+  "grazie a tutti", "buona visione", "musica", "applausi", "trascrizione", "sottotitolo",
+];
+
+export function inventata(testo: string) {
+  const t = normalizza(testo);
+  if (!/\p{L}/u.test(t)) return true;
+  if (t.split(" ").length <= 4 && INVENTATE.some((f) => t.includes(f))) return true;
+  return INVENTATE.slice(0, 5).some((f) => t.includes(f));
+}
+
+const SI = ["si", "certo", "vai", "procedi", "ok", "okay", "va bene", "confermo", "fallo", "sicuro", "yes"];
+const NO = ["no", "non", "annulla", "lascia stare", "fermo", "negativo", "nope"];
+
+/** Risposta a una richiesta di permesso: true, false o null se non si capisce. */
+export function siNo(testo: string): boolean | null {
+  const t = ` ${normalizza(testo)} `;
+  const no = NO.some((p) => t.includes(` ${p} `));
+  const si = SI.some((p) => t.includes(` ${p} `));
+  if (no && !t.includes(" non so ")) return false;
+  if (si) return true;
+  return null;
+}

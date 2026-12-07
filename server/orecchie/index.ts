@@ -1,0 +1,94 @@
+// Orecchie: frame del microfono -> VAD (Silero) -> Whisper solo quando c'è voce -> testo.
+// Tutto in locale: l'audio non esce mai dal computer.
+import { EventEmitter } from "node:events";
+import { Vad, Whisper } from "../nativo/sherpa.ts";
+import { installato, percorsoModello, type IdModello } from "../modelli.ts";
+import { audio } from "./microfono.ts";
+import { inventata } from "./nome.ts";
+
+const RATE = 16000;
+/** ~700 ms di silenzio chiudono la frase (come OpenClaw). */
+const SILENZIO = 0.7;
+/** Il VAD si accorge della voce un attimo dopo che è iniziata: recuperiamo 300 ms prima. */
+const PRIMA = Math.round(RATE * 0.3);
+const STORIA = RATE * 40;
+
+export interface Sentito { testo: string; durata: number; ms: number }
+type Eventi = { sentito: [Sentito]; voce: [boolean]; pronte: [] };
+
+export class Orecchie extends EventEmitter<Eventi> {
+  private vad: Vad | null = null;
+  private whisper: Whisper | null = null;
+  private coda: Float32Array[] = [];
+  private lavoro = false;
+  private inVoce = false;
+  private attive = false;
+  // ultimi 40 s di audio, per recuperare l'attacco delle frasi
+  private storia = new Float32Array(STORIA);
+  private totale = 0;
+
+  constructor(private modello: string, private lingua: string) { super(); }
+
+  /** Mancano modelli? Restituisce gli id da scaricare. */
+  mancanti(): IdModello[] {
+    return (["vad", `whisper-${this.modello}`] as IdModello[]).filter((id) => !installato(id));
+  }
+
+  async avvia() {
+    if (this.mancanti().length) return false;
+    this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: SILENZIO, minParlato: 0.25, maxParlato: 20 });
+    this.whisper = await Whisper.crea(percorsoModello(""), this.modello, this.lingua);
+    if (!this.attive) audio.on("pcm", this.frame);
+    this.attive = true;
+    this.emit("pronte");
+    return true;
+  }
+
+  get pronte() { return this.whisper !== null; }
+
+  private frame = (pcm: Int16Array) => {
+    const f = new Float32Array(pcm.length);
+    for (let i = 0; i < pcm.length; i++) f[i] = pcm[i]! / 32768;
+    this.ascolta(f);
+  };
+
+  /** Audio a 16 kHz (anche da file, per le prove). */
+  ascolta(f: Float32Array) {
+    if (!this.vad) return;
+    for (let i = 0; i < f.length; i++) this.storia[(this.totale + i) % STORIA] = f[i]!;
+    this.totale += f.length;
+    this.vad.accetta(f);
+    const voce = this.vad.parla();
+    if (voce !== this.inVoce) { this.inVoce = voce; this.emit("voce", voce); }
+    for (const { samples, inizio } of this.vad.segmenti()) {
+      if (samples.length < RATE * 0.3) continue;
+      const da = Math.max(0, inizio - PRIMA, this.totale - STORIA);
+      const prima = inizio - da;
+      const s = new Float32Array(prima + samples.length);
+      for (let i = 0; i < prima; i++) s[i] = this.storia[(da + i) % STORIA]!;
+      s.set(samples, prima);
+      this.coda.push(s);
+    }
+    void this.trascriviCoda();
+  }
+
+  /** Dimentica l'audio in attesa (es. mentre Jarvis parla e sentiamo la sua eco). */
+  svuota() { this.coda = []; }
+
+  private async trascriviCoda() {
+    if (this.lavoro || !this.whisper) return;
+    this.lavoro = true;
+    try {
+      while (this.coda.length) {
+        const s = this.coda.shift()!;
+        const t0 = performance.now();
+        const testo = await this.whisper.trascrivi(s, RATE);
+        const ms = Math.round(performance.now() - t0);
+        if (!testo || inventata(testo)) continue;
+        this.emit("sentito", { testo, durata: s.length / RATE, ms });
+      }
+    } finally {
+      this.lavoro = false;
+    }
+  }
+}

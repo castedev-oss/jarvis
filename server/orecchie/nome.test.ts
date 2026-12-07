@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+import { inventata, siNo, trovaNome } from "./nome.ts";
+
+test("trova il nome e il comando tutto di fila", () => {
+  expect(trovaNome("Jarvis, apri Spotify.", "Jarvis")).toEqual({ trovato: true, comando: "apri Spotify." });
+  expect(trovaNome("Ehi Giarvis apri la posta", "Jarvis")).toEqual({ trovato: true, comando: "apri la posta" });
+  expect(trovaNome("Jervis che ore sono?", "Jarvis").trovato).toBe(true);
+  expect(trovaNome("apri Spotify, Jarvis", "Jarvis")).toEqual({ trovato: true, comando: "apri spotify" });
+});
+
+test("non scambia parole simili", () => {
+  expect(trovaNome("Travis Scott ha fatto un concerto", "Jarvis").trovato).toBe(false);
+  expect(trovaNome("ho visto Davis ieri", "Jarvis").trovato).toBe(false);
+  expect(trovaNome("domani piove", "Jarvis").trovato).toBe(false);
+});
+
+test("nomi corti e composti", () => {
+  expect(trovaNome("Max accendi la luce", "Max").trovato).toBe(true);
+  expect(trovaNome("Mix accendi la luce", "Max").trovato).toBe(false);
+  expect(trovaNome("ok Friday, schermo intero", "Friday")).toEqual({ trovato: true, comando: "schermo intero" });
+});
+
+test("solo il nome", () => {
+  expect(trovaNome("Jarvis?", "Jarvis")).toEqual({ trovato: true, comando: "" });
+});
+
+test("frasi inventate da Whisper", () => {
+  expect(inventata("Sottotitoli creati dalla comunità Amara.org")).toBe(true);
+  expect(inventata("Grazie per la visione!")).toBe(true);
+  expect(inventata("...")).toBe(true);
+  expect(inventata("Jarvis, grazie a tutti per il lavoro di oggi")).toBe(false);
+});
+
+test("sì e no", () => {
+  expect(siNo("Sì, vai pure")).toBe(true);
+  expect(siNo("No, lascia stare")).toBe(false);
+  expect(siNo("non farlo")).toBe(false);
+  expect(siNo("che tempo fa")).toBe(null);
+});
