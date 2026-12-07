@@ -29,6 +29,7 @@ Messaggi WebSocket (server -> HUD), JSON:
 ## Regole del codice
 
 - Il server ascolta solo su `127.0.0.1`. Mai `0.0.0.0`, mai altre interfacce.
+- Il WebSocket accetta solo l'Origin dell'HUD (`http://127.0.0.1:7777`) o client locali senza Origin: un sito aperto nel browser non deve poter comandare Jarvis.
 - Le orecchie stanno nel server, non nella pagina: la pagina non chiede mai il microfono.
 - Niente chiavi, token o credenziali nel codice o nei file del repo. Niente `.env` nel repo.
 - Jarvis non legge mai le credenziali degli agenti. Lancia solo i CLI ufficiali. Prima di avviare un agente, toglie dall'ambiente del figlio le variabili che forzerebbero le API a pagamento: `ANTHROPIC_*` (Claude), `OPENAI_API_KEY` e `CODEX_API_KEY` (Codex), `XAI_API_KEY` (Grok).
