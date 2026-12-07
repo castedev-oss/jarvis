@@ -17,10 +17,14 @@ import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
 import type { Voce } from "./voce/index.ts";
 
-/** Dopo una risposta, per qualche secondo si può parlare senza ripetere il nome. */
-const FINESTRA_MS = 8000;
+/**
+ * Dopo una risposta, per qualche secondo si può parlare senza ripetere il nome; poi l'overlay
+ * se ne va. Conta quando la frase comincia, non quando Whisper ha finito di trascriverla.
+ */
+const FINESTRA_MS = 3000;
+/** Dopo il nome da solo o ⌥Spazio: il comando può arrivare con calma. */
+const FINESTRA_NOME_MS = 8000;
 const ATTESA_PERMESSO_MS = 45000;
-const NASCONDI_DOPO_MS = 6000;
 /** Dopo il nome da solo, quanto aspettare in silenzio prima di dire "Sì, signore?". */
 const ATTESA_SI_SIGNORE_MS = 700;
 /** voce dell'utente sopra quella di Jarvis per tanto così: è un'interruzione, non un rumore */
@@ -93,6 +97,7 @@ export class Direttore {
   private codaPermessi: Promise<unknown> = Promise.resolve();
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
+  private utenteParla = false;
   /** L'utente ha interrotto Jarvis parlandogli sopra: la sua prossima frase vale, senza nome. */
   private interrottoFino = 0;
   private timerInterruzione: ReturnType<typeof setTimeout> | null = null;
@@ -142,9 +147,12 @@ export class Direttore {
     // dopo un errore niente finestra: Jarvis sentirebbe il proprio messaggio e ripartirebbe in loop
     this.finestraFino = Date.now() - this.ultimoErrore < 15000 ? 0 : Date.now() + FINESTRA_MS;
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
-    this.timerNascondi = setTimeout(() => {
+    const nascondi = () => {
+      // sta parlando l'utente (la frase arriverà tra poco): si aspetta che finisca
+      if (this.utenteParla) { this.timerNascondi = setTimeout(nascondi, 1000); return; }
       if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
-    }, NASCONDI_DOPO_MS + FINESTRA_MS);
+    };
+    this.timerNascondi = setTimeout(nascondi, FINESTRA_MS);
   }
 
   // ---------------- il capo ----------------
@@ -255,7 +263,9 @@ export class Direttore {
 
     // conversazione: finestra dopo una risposta, oppure HUD visibile (ma non subito dopo un errore)
     const dopoErrore = Date.now() - this.ultimoErrore < 15000;
-    const inFinestra = interruzione || Date.now() < this.finestraFino || (this.visibile && !dopoErrore);
+    // la frase conta dal momento in cui è cominciata (x.inizio è sull'orologio performance.now)
+    const iniziata = x.inizio !== undefined ? Date.now() - (performance.now() - x.inizio) : Date.now();
+    const inFinestra = interruzione || iniziata < this.finestraFino || (this.visibile && !dopoErrore);
     if (!nome.trovato && !inFinestra) { console.log(`ignorato (senza nome, HUD nascosto): "${testo}"`); return; } // non era per noi: non lo mostriamo
     invia({ t: "sentito", testo, comando: true });
     this.attivita("sentito", testo);
@@ -267,7 +277,7 @@ export class Direttore {
       // Si ascolta subito senza nome e "Sì, signore?" arriva solo se resti in silenzio.
       this.mostra();
       this.stato("ascolto");
-      this.finestraFino = Date.now() + FINESTRA_MS;
+      this.finestraFino = Date.now() + FINESTRA_NOME_MS;
       if (this.timerRisposta) clearTimeout(this.timerRisposta);
       this.timerRisposta = setTimeout(() => { this.timerRisposta = null; void voce.dici("Sì, signore?"); }, ATTESA_SI_SIGNORE_MS);
       return;
@@ -297,6 +307,7 @@ export class Direttore {
   /** Il VAD sente (o non sente più) la voce dell'utente. */
   voceUtente(parla: boolean) {
     // ha ripreso a parlare dopo il nome: niente "Sì, signore?" sopra la sua voce
+    this.utenteParla = parla;
     if (parla && !parlando()) this.annullaSiSignore();
     // L'utente parla sopra Jarvis: dopo un attimo (non un colpo di tosse) Jarvis tace e ascolta.
     // Solo con la cancellazione dell'eco: senza, il VAD sentirebbe la voce di Jarvis stesso.
@@ -329,7 +340,7 @@ export class Direttore {
     // mentre parla o lavora, ⌥Spazio ferma tutto: deve esserci sempre un modo per zittirlo
     if (parlando() || this.inCorso) { this.interrompi(); return; }
     this.mostra();
-    this.finestraFino = Date.now() + FINESTRA_MS;
+    this.finestraFino = Date.now() + FINESTRA_NOME_MS;
     this.stato("ascolto");
   }
 

@@ -192,3 +192,16 @@ test("congedo e stop chiudono la conversazione: poi serve il nome", () => {
   d.sentito({ testo: "Così questo", durata: 1, ms: 1 });
   expect(comandi).toEqual([]);
 });
+
+test("finestra di 3 s: conta quando la frase comincia, non quando arriva la trascrizione", () => {
+  const { d, comandi } = conComandi();
+  const x = d as unknown as { finestraFino: number };
+  x.finestraFino = Date.now() - 1000; // finestra chiusa da un secondo
+  const ora = performance.now();
+  // cominciata 2 s fa, quando la finestra era aperta: vale
+  d.sentito({ testo: "e domani che tempo fa", durata: 1.5, ms: 500, inizio: ora - 2000, fine: ora - 500 });
+  expect(comandi).toEqual(["e domani che tempo fa"]);
+  // cominciata dopo: non vale
+  d.sentito({ testo: "parlavo con mia sorella", durata: 1, ms: 500, inizio: ora - 500, fine: ora - 100 });
+  expect(comandi).toEqual(["e domani che tempo fa"]);
+});
