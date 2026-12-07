@@ -12,9 +12,10 @@ export interface Strumenti {
   lanciaTask(cartella: string, istruzioni: string): Promise<string>;
   statoTask(): string;
   ricorda(fatto: string): string;
+  interfaccia(azione: string): string;
 }
 
-const STRUMENTI = [
+export const STRUMENTI = [
   {
     name: "lancia_task",
     description: "Affida un lavoro lungo a un operaio (un altro agente in background) in una cartella di progetto. Usalo per costruire, modificare o analizzare progetti: tu rispondi subito all'utente, l'operaio lavora e alla fine il risultato viene annunciato a voce.",
@@ -39,6 +40,15 @@ const STRUMENTI = [
       type: "object",
       properties: { fatto: { type: "string", description: "Il fatto, in una frase." } },
       required: ["fatto"],
+    },
+  },
+  {
+    name: "interfaccia",
+    description: "Mostra o nasconde l'interfaccia di Jarvis (cioè la tua). 'impostazioni' apre le impostazioni di Jarvis: voce, velocità, pausa, modelli, agente. Quando l'utente dice \"le impostazioni\" senza specificare intende queste, non quelle del computer: non aprire mai le impostazioni del sistema.",
+    inputSchema: {
+      type: "object",
+      properties: { azione: { type: "string", enum: ["impostazioni", "schermo_intero", "overlay", "nascondi"] } },
+      required: ["azione"],
     },
   },
 ];
@@ -89,6 +99,7 @@ async function esegui(m: Rpc, s: Strumenti) {
         if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));
         if (nome === "stato_task") return testo(s.statoTask());
         if (nome === "ricorda") return testo(s.ricorda(String(a.fatto ?? "")));
+        if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
         return testo(`strumento sconosciuto: ${nome}`, true);
       } catch (e) {
         return testo(String(e instanceof Error ? e.message : e), true);

@@ -3,8 +3,10 @@
 //
 //   NASCOSTO --nome--> ASCOLTO --~700 ms di silenzio--> PENSA --primo testo--> PARLA --> NASCOSTO
 //                                                         └--> PERMESSO --"sì"--┘
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { STRUMENTI } from "./mcp-jarvis.ts";
 import { Agente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate } from "./acp.ts";
 import { invia, istantanea, statoAttuale } from "./bus.ts";
 import type { Config } from "./config.ts";
@@ -47,6 +49,7 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   lancia_task: "affida il lavoro a un operaio",
   stato_task: "controlla gli operai",
   ricorda: "prende nota",
+  interfaccia: "sistema lo schermo",
 };
 
 export class Direttore {
@@ -61,6 +64,8 @@ export class Direttore {
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
   private timerRisposta: ReturnType<typeof setTimeout> | null = null;
+  /** Overlay o schermo intero visibili: si conversa, ogni frase vale senza dire il nome. */
+  private visibile = false;
   /** Ultimo errore del capo: niente finestra d'ascolto dopo, e l'errore si dice al massimo una volta al minuto. */
   private ultimoErrore = 0;
   private erroreDetto = 0;
@@ -118,11 +123,15 @@ export class Direttore {
       await capo.avvia();
       const mcp = capo.mcpHttp ? this.d.mcp() : [];
       const salvate = this.leggiSessioni();
-      const salvata = salvate[c.cervello];
+      // si riprende la sessione solo se istruzioni e strumenti sono gli stessi: una sessione
+      // ripresa tiene il contesto vecchio e non vedrebbe le regole o gli strumenti nuovi
+      const firma = this.firma();
+      const s = salvate[c.cervello];
+      const salvata = typeof s === "object" && s.firma === firma ? s.sid : null;
       let sid: string | null = null;
       if (salvata && (await capo.riprendiSessione(salvata, this.d.cartella, mcp))) sid = salvata;
       sid ??= await capo.nuovaSessione(this.d.cartella, mcp);
-      this.scriviSessioni({ ...salvate, [c.cervello]: sid });
+      this.scriviSessioni({ ...salvate, [c.cervello]: { sid, firma } });
       this.capo = capo;
       this.sessione = sid;
       console.log(`capo: ${c.cervello} pronto in ${((performance.now() - t0) / 1000).toFixed(1)} s (sessione ${sid === salvata ? "ripresa" : "nuova"}${mcp.length ? ", MCP jarvis" : ""})`);
@@ -141,10 +150,21 @@ export class Direttore {
 
   async chiudi() { await this.capo?.chiudi(); }
 
-  private leggiSessioni(): Record<string, string> {
+  /** Impronta di quello che il capo sa all'inizio di una sessione: istruzioni e strumenti MCP. */
+  private firma() {
+    const h = createHash("sha256");
+    for (const f of ["CLAUDE.md", "AGENTS.md"]) {
+      const p = join(this.d.cartella, f);
+      h.update(existsSync(p) ? readFileSync(p) : "");
+    }
+    h.update(JSON.stringify(STRUMENTI));
+    return h.digest("hex").slice(0, 16);
+  }
+
+  private leggiSessioni(): Record<string, string | { sid: string; firma: string }> {
     try { return existsSync(this.d.fileSessioni) ? JSON.parse(readFileSync(this.d.fileSessioni, "utf8")) : {}; } catch { return {}; }
   }
-  private scriviSessioni(s: Record<string, string>) { writeFileSync(this.d.fileSessioni, JSON.stringify(s, null, 2)); }
+  private scriviSessioni(s: Record<string, string | { sid: string; firma: string }>) { writeFileSync(this.d.fileSessioni, JSON.stringify(s, null, 2)); }
 
   /** Nuova conversazione (dimentica la breve memoria della sessione). */
   async nuovaConversazione() {
@@ -179,7 +199,9 @@ export class Direttore {
       return;
     }
 
-    const inFinestra = Date.now() < this.finestraFino;
+    // conversazione: finestra dopo una risposta, oppure HUD visibile (ma non subito dopo un errore)
+    const dopoErrore = Date.now() - this.ultimoErrore < 15000;
+    const inFinestra = Date.now() < this.finestraFino || (this.visibile && !dopoErrore);
     if (!nome.trovato && !inFinestra) return; // non era per noi: non lo mostriamo nemmeno
     invia({ t: "sentito", testo, comando: true });
     this.attivita("sentito", testo);
@@ -199,6 +221,9 @@ export class Direttore {
     this.annullaSiSignore();
     void this.esegui(comando);
   }
+
+  /** Il guscio dice quali finestre si vedono. */
+  vista(overlay: boolean, schermo: boolean) { this.visibile = overlay || schermo; }
 
   /** Il VAD sente (o non sente più) la voce dell'utente. */
   voceUtente(parla: boolean) {
@@ -248,7 +273,8 @@ export class Direttore {
       guscio({ t: "mostra", vista: "overlay" }); // ...e torna l'overlay
       return true;
     }
-    if (/^(apri )?(le )?impostazioni/.test(t)) { guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true; }
+    if (/impostazioni/.test(t) && !/\b(mac|macos|sistema|computer|windows|telefono)\b/.test(t)
+      && /^(apri|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) { guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true; }
     if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t)) { guscio({ t: "mostra", vista: "nessuna" }); void this.d.voce().dici("Come desidera."); return true; }
     if (/(spegni|disattiva) (il )?microfono|microfono spento/.test(t)) {
       void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false));

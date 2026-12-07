@@ -21,7 +21,8 @@ import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
 
 const HOST = "127.0.0.1";
-const PORTA = 7777;
+// JARVIS_PORTA solo per le prove accanto a un Jarvis già acceso; il guscio usa sempre 7777
+const PORTA = Number(process.env.JARVIS_PORTA) || 7777;
 const sviluppo = process.env.NODE_ENV !== "production";
 
 // ---------------- config e cartella di lavoro ----------------
@@ -70,6 +71,13 @@ const server = Bun.serve({
       lanciaTask: (c, i) => operai.lancia(c, i),
       statoTask: () => operai.stato(),
       ricorda: (f) => { const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r; },
+      interfaccia: (azione) => {
+        const vista = ({ impostazioni: "impostazioni", schermo_intero: "schermo", overlay: "overlay", nascondi: "nessuna" } as const)[azione as "overlay"];
+        if (!vista) throw new Error(`azione sconosciuta: ${azione}`);
+        if (vista === "overlay") guscio({ t: "mostra", vista: "nessuna" });
+        guscio({ t: "mostra", vista });
+        return "Fatto.";
+      },
     })),
     "/ws": (req, srv) => {
       if (!originOk(req)) return new Response("origine non ammessa", { status: 403 });
@@ -153,7 +161,7 @@ ascoltaGuscio(() => void esci());
 if (process.env.JARVIS_DEMO === "1") avviaDemo();
 eventi.on("guscio", (c) => {
   if (c.t === "mic") { microfono(c.acceso); if (!c.acceso) orecchie.svuota(); }
-  if (c.t === "vista") invia({ t: "vista", overlay: c.overlay, schermo: c.schermo });
+  if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); }
   if (c.t === "scorciatoia") { if (demoAttiva()) fermaDemo(); direttore.scorciatoia(); }
 });
 

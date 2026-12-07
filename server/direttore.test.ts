@@ -98,3 +98,34 @@ test("solo il nome e poi silenzio: \"Sì, signore?\"", async () => {
   await Bun.sleep(800);
   expect(dette).toContain("Sì, signore?");
 });
+
+function conComandi() {
+  const x = prova();
+  const comandi: string[] = [];
+  const ag = x.d as unknown as { esegui: (c: string) => Promise<void>; locale: (c: string) => boolean };
+  const locale = ag.locale.bind(x.d);
+  const locali: string[] = [];
+  ag.esegui = async (c) => { if (locale(c)) locali.push(c); else comandi.push(c); };
+  return { ...x, comandi, locali };
+}
+
+test("HUD visibile: si conversa senza dire il nome", () => {
+  const { d, comandi } = conComandi();
+  d.sentito({ testo: "Sì, intendo le tue.", durata: 1, ms: 300 });
+  expect(comandi).toEqual([]); // HUD nascosto e nessuna finestra: non era per Jarvis
+  d.vista(true, false);
+  d.sentito({ testo: "Sì, intendo le tue.", durata: 1, ms: 300 });
+  expect(comandi).toEqual(["Sì, intendo le tue."]);
+  d.vista(false, false);
+  d.sentito({ testo: "ho comprato il pane", durata: 1, ms: 300 });
+  expect(comandi).toEqual(["Sì, intendo le tue."]);
+});
+
+test("impostazioni: le frasi comuni restano a Jarvis, quelle del Mac vanno all'agente", () => {
+  const { d, comandi, locali } = conComandi();
+  d.vista(false, true);
+  for (const t of ["Puoi aprire le impostazioni?", "Apri le impostazioni", "Mostrami le impostazioni", "impostazioni"]) d.sentito({ testo: t, durata: 1, ms: 1 });
+  d.sentito({ testo: "Apri le impostazioni del Mac", durata: 1, ms: 1 });
+  expect(locali.length).toBe(4);
+  expect(comandi).toEqual(["Apri le impostazioni del Mac"]);
+});

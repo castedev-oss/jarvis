@@ -29,3 +29,10 @@ test("codex vuole una cartella git", () => {
   expect(controllaCartella(d, "claude")).toBe(d);
   expect(() => controllaCartella(d, "codex")).toThrow(/git/);
 });
+
+test("open e xdg-open bloccati nel PATH degli agenti", () => {
+  const { env } = ambientePulito({ PATH: "/usr/bin:/bin" });
+  const r = Bun.spawnSync(["open", "https://example.com"], { env });
+  expect(r.exitCode).toBe(1);
+  expect(r.stderr.toString()).toContain("non è permesso");
+});
