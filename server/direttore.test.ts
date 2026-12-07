@@ -205,3 +205,15 @@ test("finestra di 3 s: conta quando la frase comincia, non quando arriva la tras
   d.sentito({ testo: "parlavo con mia sorella", durata: 1, ms: 500, inizio: ora - 500, fine: ora - 100 });
   expect(comandi).toEqual(["e domani che tempo fa"]);
 });
+
+test("dopo il nome da solo: 5 secondi per il comando, anche dopo \"Sì, signore?\"", () => {
+  const { d, comandi } = conComandi();
+  d.sentito({ testo: "Jarvis", durata: 0.5, ms: 1 });
+  const x = d as unknown as { finestraFino: number; riposo: (ms?: number) => void; aspettaComando: boolean };
+  expect(x.aspettaComando).toBe(true);
+  x.riposo(5000); // come alla fine di "Sì, signore?"
+  expect(x.finestraFino - Date.now()).toBeGreaterThan(4500);
+  d.sentito({ testo: "che ore sono", durata: 1, ms: 1 });
+  expect(comandi).toEqual(["che ore sono"]);
+  expect(x.aspettaComando).toBe(false);
+});

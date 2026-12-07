@@ -23,7 +23,7 @@ import type { Voce } from "./voce/index.ts";
  */
 const FINESTRA_MS = 3000;
 /** Dopo il nome da solo o ⌥Spazio: il comando può arrivare con calma. */
-const FINESTRA_NOME_MS = 8000;
+const FINESTRA_NOME_MS = 5000;
 const ATTESA_PERMESSO_MS = 45000;
 /** Dopo il nome da solo, quanto aspettare in silenzio prima di dire "Sì, signore?". */
 const ATTESA_SI_SIGNORE_MS = 700;
@@ -98,6 +98,8 @@ export class Direttore {
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
   private utenteParla = false;
+  /** Ha detto solo il nome: aspetta il comando (5 secondi, anche dopo "Sì, signore?"). */
+  private aspettaComando = false;
   /** L'utente ha interrotto Jarvis parlandogli sopra: la sua prossima frase vale, senza nome. */
   private interrottoFino = 0;
   private timerInterruzione: ReturnType<typeof setTimeout> | null = null;
@@ -113,7 +115,8 @@ export class Direttore {
     altoparlante.on("inizio", () => this.d.svuotaOrecchie());
     altoparlante.on("fine", () => {
       this.finePausa = Date.now();
-      if (!this.inCorso && !this.attesa) this.riposo();
+      // dopo "Sì, signore?" si aspetta il comando: 5 secondi da adesso, sempre in ascolto
+      if (!this.inCorso && !this.attesa) this.riposo(this.aspettaComando ? FINESTRA_NOME_MS : FINESTRA_MS);
     });
   }
 
@@ -142,17 +145,22 @@ export class Direttore {
   }
 
   /** Torna a riposo; l'overlay sparisce dopo qualche secondo se non succede altro. */
-  private riposo() {
-    this.stato("riposo");
+  private riposo(finestra = FINESTRA_MS) {
+    const aspetta = this.aspettaComando && finestra === FINESTRA_NOME_MS;
+    if (!aspetta) this.aspettaComando = false;
+    this.stato(aspetta ? "ascolto" : "riposo");
     // dopo un errore niente finestra: Jarvis sentirebbe il proprio messaggio e ripartirebbe in loop
-    this.finestraFino = Date.now() - this.ultimoErrore < 15000 ? 0 : Date.now() + FINESTRA_MS;
+    this.finestraFino = Date.now() - this.ultimoErrore < 15000 ? 0 : Date.now() + finestra;
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
     const nascondi = () => {
       // sta parlando l'utente (la frase arriverà tra poco): si aspetta che finisca
       if (this.utenteParla) { this.timerNascondi = setTimeout(nascondi, 1000); return; }
-      if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
+      if (!this.inCorso && !this.attesa && !parlando()) {
+        if (this.aspettaComando) { this.aspettaComando = false; this.stato("riposo"); }
+        guscio({ t: "mostra", vista: "overlay-via" });
+      }
     };
-    this.timerNascondi = setTimeout(nascondi, FINESTRA_MS);
+    this.timerNascondi = setTimeout(nascondi, finestra);
   }
 
   // ---------------- il capo ----------------
@@ -278,11 +286,13 @@ export class Direttore {
       this.mostra();
       this.stato("ascolto");
       this.finestraFino = Date.now() + FINESTRA_NOME_MS;
+      this.aspettaComando = true;
       if (this.timerRisposta) clearTimeout(this.timerRisposta);
       this.timerRisposta = setTimeout(() => { this.timerRisposta = null; void voce.dici("Sì, signore?"); }, ATTESA_SI_SIGNORE_MS);
       return;
     }
     this.annullaSiSignore();
+    this.aspettaComando = false;
     void this.esegui(comando);
   }
 
@@ -301,6 +311,7 @@ export class Direttore {
     guscio({ t: "mostra", vista: "nessuna" });
     this.finestraFino = 0;
     this.interrottoFino = 0;
+    this.aspettaComando = false;
     this.stato("riposo");
   }
 
@@ -340,8 +351,8 @@ export class Direttore {
     // mentre parla o lavora, ⌥Spazio ferma tutto: deve esserci sempre un modo per zittirlo
     if (parlando() || this.inCorso) { this.interrompi(); return; }
     this.mostra();
-    this.finestraFino = Date.now() + FINESTRA_NOME_MS;
-    this.stato("ascolto");
+    this.aspettaComando = true;
+    this.riposo(FINESTRA_NOME_MS); // in ascolto 5 secondi, poi l'overlay se ne va
   }
 
   private eco(testo: string, dette: { testo: string; quando: number }[]) {
