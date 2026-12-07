@@ -16,6 +16,6 @@ const s = v.streaming();
 const t1 = performance.now();
 for (const pezzo of testo.match(/.{1,6}/g)!) s.aggiungi(pezzo);
 await s.fine();
-await new Promise((r) => altoparlante.once("fine", r));
+await new Promise<void>((r) => altoparlante.once("fine", () => r()));
 console.log(`finito dopo ${((performance.now() - t1) / 1000).toFixed(1)} s`);
 process.exit(0);
