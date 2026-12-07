@@ -1,21 +1,8 @@
 // Messaggi verso l'HUD. Tutti i client WebSocket sono iscritti al canale "hud".
 import type { Server } from "bun";
 
-export type Stato =
-  | "riposo" | "ascolto" | "ragiona" | "cerca" | "terminale"
-  | "file" | "web" | "permesso" | "parla" | "errore";
-
-export const STATI: readonly Stato[] = [
-  "riposo", "ascolto", "ragiona", "cerca", "terminale",
-  "file", "web", "permesso", "parla", "errore",
-];
-
-export type Messaggio =
-  | { t: "stato"; stato: Stato; etichetta?: string }
-  | { t: "volume"; v: number }
-  | { t: "mic"; acceso: boolean; motore?: string; errore?: string }
-  | { t: "vista"; overlay: boolean; schermo: boolean }
-  | { t: "demo"; attiva: boolean };
+import type { Messaggio, Stato } from "./protocollo.ts";
+export { STATI, type Messaggio, type Stato } from "./protocollo.ts";
 
 let server: Server<unknown> | null = null;
 let ultimoStato: Messaggio = { t: "stato", stato: "riposo" };

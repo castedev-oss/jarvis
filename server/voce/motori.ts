@@ -1,0 +1,121 @@
+// Motori della voce. Tutti restituiscono una Clip mono; l'altoparlante fa il resto.
+import { $ } from "bun";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chiave, type Config } from "../config.ts";
+import { Kokoro } from "../nativo/sherpa.ts";
+import { leggiWav, type Clip } from "./audio.ts";
+
+export interface Motore {
+  nome: string;
+  genera(testo: string): Promise<Clip>;
+}
+
+// ---------- voce di sistema: zero download ----------
+
+const MASCHILI_MAC = ["Luca", "Eddy", "Reed", "Rocko", "Grandpa"];
+
+async function voceMac(lingua: string, scelta: string) {
+  if (scelta) return scelta;
+  const righe = (await $`say -v ?`.text()).split("\n");
+  const loc = lingua.length === 2 ? `${lingua}_` : lingua;
+  // righe tipo: "Eddy (Italian (Italy)) it_IT    # Ciao! Mi chiamo Eddy."
+  const adatte = righe
+    .map((r) => r.match(/^(.+?)\s+([a-z]{2,3}_[A-Z0-9]{2,3})\s+#/))
+    .filter((m): m is RegExpMatchArray => !!m && m[2]!.startsWith(loc))
+    .map((m) => m[1]!.trim());
+  return MASCHILI_MAC.map((m) => adatte.find((a) => a === m || a.startsWith(`${m} (`))).find(Boolean) ?? adatte[0] ?? "";
+}
+
+export async function motoreSistema(c: Config): Promise<Motore> {
+  const dir = mkdtempSync(join(tmpdir(), "jarvis-voce-"));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  if (process.platform === "darwin") {
+    const voce = await voceMac(c.lingua, c.sistema.voce);
+    return {
+      nome: `sistema (${voce || "predefinita"})`,
+      async genera(testo) {
+        const f = join(dir, `${n++}.wav`);
+        const v = voce ? ["-v", voce] : [];
+        await $`say ${v} -o ${f} --data-format=LEI16@22050 ${testo}`.quiet();
+        const clip = leggiWav(readFileSync(f).buffer as ArrayBuffer);
+        rmSync(f, { force: true });
+        return clip;
+      },
+    };
+  }
+  if (process.platform === "win32") {
+    return {
+      nome: "sistema (SAPI)",
+      async genera(testo) {
+        const f = join(dir, `${n++}.wav`);
+        const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; ` +
+          (c.sistema.voce ? `$s.SelectVoice('${c.sistema.voce.replace(/'/g, "''")}'); ` : "") +
+          `$s.SetOutputToWaveFile($env:JARVIS_WAV); $s.Speak($env:JARVIS_TESTO); $s.Dispose()`;
+        await $`powershell -NoProfile -Command ${ps}`.env({ ...process.env, JARVIS_WAV: f, JARVIS_TESTO: testo }).quiet();
+        const clip = leggiWav(readFileSync(f).buffer as ArrayBuffer);
+        rmSync(f, { force: true });
+        return clip;
+      },
+    };
+  }
+  // Linux: espeak-ng (o espeak), di solito già presente
+  const bin = (await $`command -v espeak-ng`.nothrow().text()).trim() || "espeak";
+  return {
+    nome: `sistema (${bin})`,
+    async genera(testo) {
+      const f = join(dir, `${n++}.wav`);
+      await $`${bin} -v ${c.sistema.voce || c.lingua} -w ${f} ${testo}`.quiet();
+      const clip = leggiWav(readFileSync(f).buffer as ArrayBuffer);
+      rmSync(f, { force: true });
+      return clip;
+    },
+  };
+}
+
+// ---------- Kokoro: locale, va scaricato ----------
+
+export async function motoreKokoro(c: Config, cartellaModelli: string): Promise<Motore> {
+  const k = await Kokoro.crea(cartellaModelli, c.lingua);
+  return {
+    nome: `kokoro (${c.kokoro.voce})`,
+    genera: (testo) => k.genera(testo, c.kokoro.voce, c.kokoro.velocita),
+  };
+}
+
+// ---------- ElevenLabs: online, con la chiave di Jarvis ----------
+
+export async function motoreElevenLabs(c: Config): Promise<Motore> {
+  const k = chiave("ELEVENLABS_API_KEY");
+  if (!k) throw new Error("manca ELEVENLABS_API_KEY (nel .env dei dati dell'app)");
+  const RATE = 24000;
+  return {
+    nome: `elevenlabs (${c.elevenlabs.voce})`,
+    async genera(testo) {
+      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${c.elevenlabs.voce}/with-timestamps?output_format=pcm_${RATE}`, {
+        method: "POST",
+        headers: { "xi-api-key": k, "content-type": "application/json" },
+        body: JSON.stringify({ text: testo, model_id: c.elevenlabs.modello, language_code: c.lingua }),
+      });
+      if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const j = (await r.json()) as { audio_base64: string; alignment?: { characters: string[]; character_start_times_seconds: number[] } };
+      const pcm = new Int16Array(Buffer.from(j.audio_base64, "base64").buffer.slice(0));
+      const samples = new Float32Array(pcm.length);
+      for (let i = 0; i < pcm.length; i++) samples[i] = pcm[i]! / 32768;
+      // tempi di ogni carattere -> inizio di ogni parola
+      const parole: { w: string; t: number }[] = [];
+      const a = j.alignment;
+      if (a) {
+        let cur = "", t0 = 0;
+        a.characters.forEach((ch, i) => {
+          if (/\s/.test(ch)) { if (cur) parole.push({ w: cur, t: t0 }); cur = ""; }
+          else { if (!cur) t0 = a.character_start_times_seconds[i]!; cur += ch; }
+        });
+        if (cur) parole.push({ w: cur, t: t0 });
+      }
+      return { samples, rate: RATE, parole: parole.length ? parole : undefined };
+    },
+  };
+}

@@ -1,0 +1,179 @@
+// Configurazione: dove sta la cartella di lavoro e cosa c'è in .jarvis/config.yaml.
+//
+// La cartella di lavoro si trova così, in ordine:
+//   1. variabile JARVIS_CARTELLA
+//   2. file "cartella" nei dati dell'app (una riga con il percorso)
+//   3. ~/jarvis-workspace
+// I dati dell'app (puntatore, eventuale .env con chiavi di Jarvis come ElevenLabs) stanno
+// FUORI dalla cartella di lavoro: gli agenti non devono poterli leggere.
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, statSync } from "node:fs";
+import { homedir, platform } from "node:os";
+import { join, resolve } from "node:path";
+import { $ } from "bun";
+import type { Cervello } from "./agenti.ts";
+
+export type Voce = "kokoro" | "elevenlabs" | "sistema";
+
+export interface Config {
+  nome: string;
+  lingua: string;               // codice Whisper e voce, es. "it"
+  attivazione: "trascrizione";  // "parola" arriva nella v2
+  whisper: "tiny" | "base" | "small" | "turbo";
+  aspetto: "overlay" | "schermo_intero";
+  cervello: Cervello;
+  modello: string;
+  operai_max: number;
+  voce: Voce;
+  kokoro: { voce: string; velocita: number };
+  sistema: { voce: string };
+  elevenlabs: { voce: string; modello: string };
+  cortesia: string[];
+  hud: { densita: "bassa" | "media" | "alta" };
+}
+
+export const DEFAULT: Config = {
+  nome: "Jarvis",
+  lingua: "it",
+  attivazione: "trascrizione",
+  whisper: "small",
+  aspetto: "overlay",
+  cervello: "claude",
+  modello: "",
+  operai_max: 2,
+  // "sistema": la voce del sistema operativo, funziona senza scaricare niente.
+  // Kokoro ed ElevenLabs si scelgono dalle Impostazioni (Kokoro va scaricato con un clic).
+  voce: "sistema",
+  // La voce deve essere della lingua di Jarvis (una britannica sul testo italiano suona male).
+  kokoro: { voce: "im_nicola", velocita: 1.0 },
+  sistema: { voce: "" },
+  // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
+  elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
+  cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
+  hud: { densita: "media" },
+};
+
+export function datiApp() {
+  const casa = homedir();
+  if (platform() === "darwin") return join(casa, "Library", "Application Support", "jarvis");
+  if (platform() === "win32") return join(process.env.APPDATA ?? join(casa, "AppData", "Roaming"), "jarvis");
+  return join(process.env.XDG_CONFIG_HOME ?? join(casa, ".config"), "jarvis");
+}
+
+export function trovaCartella() {
+  if (process.env.JARVIS_CARTELLA) return resolve(process.env.JARVIS_CARTELLA);
+  const puntatore = join(datiApp(), "cartella");
+  if (existsSync(puntatore)) {
+    const p = readFileSync(puntatore, "utf8").trim();
+    if (p) return resolve(p);
+  }
+  return join(homedir(), "jarvis-workspace");
+}
+
+/** Chiavi di Jarvis (non degli agenti): dall'ambiente o dal .env nei dati dell'app. */
+export function chiave(nome: string): string | undefined {
+  if (process.env[nome]) return process.env[nome];
+  const f = join(datiApp(), ".env");
+  if (!existsSync(f)) return undefined;
+  for (const riga of readFileSync(f, "utf8").split("\n")) {
+    const m = riga.match(/^\s*([A-Z0-9_]+)\s*=\s*"?([^"\n]*)"?\s*$/);
+    if (m && m[1] === nome) return m[2];
+  }
+  return undefined;
+}
+
+function unisci<T>(base: T, sopra: unknown): T {
+  if (typeof base !== "object" || base === null || Array.isArray(base) || typeof sopra !== "object" || sopra === null) {
+    return (sopra === undefined || sopra === null ? base : sopra) as T;
+  }
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(sopra as Record<string, unknown>)) out[k] = unisci(out[k], v);
+  return out as T;
+}
+
+export function percorsi(cartella: string) {
+  const jarvis = join(cartella, ".jarvis");
+  return {
+    cartella,
+    jarvis,
+    config: join(jarvis, "config.yaml"),
+    sessioni: join(jarvis, "sessioni.json"),
+    modelli: join(jarvis, "modelli"),
+    log: join(jarvis, "log"),
+    memoria: join(cartella, "memoria"),
+    progetti: join(cartella, "progetti"),
+  };
+}
+
+const CONFIG_INIZIALE = (c: Config) => `# Configurazione di ${c.nome}. Dettagli nel README del progetto.
+nome: ${c.nome}
+lingua: ${c.lingua}
+attivazione: trascrizione   # trascrizione (parola: in arrivo)
+whisper: ${c.whisper}              # tiny | base | small | turbo
+aspetto: ${c.aspetto}            # overlay | schermo_intero
+cervello: ${c.cervello}            # claude | codex
+modello: ""
+operai_max: ${c.operai_max}
+voce: ${c.voce}               # kokoro | elevenlabs | sistema
+kokoro:
+  voce: ${c.kokoro.voce}         # della stessa lingua: italiano im_nicola, if_sara
+  velocita: ${c.kokoro.velocita}
+sistema:
+  voce: ""                  # vuoto = voce di sistema per la lingua
+elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'app
+  voce: ${c.elevenlabs.voce}
+  modello: ${c.elevenlabs.modello}
+hud:
+  densita: media            # bassa | media | alta
+`;
+
+/** Copia il modello di cartella (senza sovrascrivere) e sostituisce il nome. */
+function copiaModello(da: string, a: string, nome: string) {
+  for (const voce of readdirSync(da)) {
+    const sorgente = join(da, voce), dest = join(a, voce);
+    if (statSync(sorgente).isDirectory()) {
+      mkdirSync(dest, { recursive: true });
+      copiaModello(sorgente, dest, nome);
+    } else if (!existsSync(dest)) {
+      if (voce.endsWith(".md")) writeFileSync(dest, readFileSync(sorgente, "utf8").replaceAll("Jarvis", nome));
+      else copyFileSync(sorgente, dest);
+    }
+  }
+}
+
+function cartellaModello() {
+  const candidati = [
+    process.env.JARVIS_MODELLO_WORKSPACE,
+    join(import.meta.dir, "..", "modello-workspace"),
+  ].filter(Boolean) as string[];
+  return candidati.find((p) => existsSync(p));
+}
+
+/** Prepara la cartella di lavoro alla prima esecuzione e legge la config. */
+export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<typeof percorsi> }> {
+  const cartella = trovaCartella();
+  if (cartella === resolve(homedir())) throw new Error("la cartella di lavoro non può essere la home");
+  const p = percorsi(cartella);
+  for (const d of [p.cartella, p.jarvis, p.modelli, p.log, p.memoria, p.progetti]) mkdirSync(d, { recursive: true });
+
+  let config = DEFAULT;
+  if (existsSync(p.config)) {
+    config = unisci(DEFAULT, Bun.YAML.parse(readFileSync(p.config, "utf8")));
+  } else {
+    writeFileSync(p.config, CONFIG_INIZIALE(DEFAULT));
+  }
+
+  const modello = cartellaModello();
+  if (modello) copiaModello(modello, cartella, config.nome);
+  else if (!existsSync(join(cartella, "CLAUDE.md"))) {
+    writeFileSync(join(cartella, "CLAUDE.md"), `# ${config.nome}\n\nTi chiami ${config.nome}. Chiami l'utente "signore". Risposte brevi, da leggere ad alta voce.\n`);
+    copyFileSync(join(cartella, "CLAUDE.md"), join(cartella, "AGENTS.md"));
+  }
+
+  // Codex vuole una cartella git; .jarvis/ (modelli, config) resta fuori da git.
+  if (!existsSync(join(cartella, ".git"))) await $`git init -q`.cwd(cartella).nothrow();
+  const gi = join(cartella, ".gitignore");
+  const attuale = existsSync(gi) ? readFileSync(gi, "utf8") : "";
+  if (!attuale.split("\n").includes(".jarvis/")) writeFileSync(gi, attuale + (attuale && !attuale.endsWith("\n") ? "\n" : "") + ".jarvis/\n");
+
+  return { config, p };
+}

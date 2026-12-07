@@ -1,7 +1,7 @@
 // Worker del microfono: la lettura di PvRecorder è bloccante (aspetta il frame),
 // quindi gira qui e non nel thread del server.
 // Acceso/spento passa da un flag condiviso: il ciclo non può ricevere messaggi mentre legge.
-import { caricaPv } from "./pvrecorder.ts";
+import { caricaPv } from "../nativo/pv.ts";
 
 declare const self: Worker;
 

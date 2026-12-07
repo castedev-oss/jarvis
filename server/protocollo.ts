@@ -1,0 +1,43 @@
+// Messaggi WebSocket tra server e HUD. Unica fonte: la pagina importa questi tipi.
+
+export type Stato =
+  | "riposo" | "ascolto" | "ragiona" | "cerca" | "terminale"
+  | "file" | "web" | "permesso" | "parla" | "errore";
+
+export const STATI: readonly Stato[] = [
+  "riposo", "ascolto", "ragiona", "cerca", "terminale",
+  "file", "web", "permesso", "parla", "errore",
+];
+
+export interface InfoModello { id: string; nome: string; descrizione: string; mb: number; installato: boolean; inCorso: boolean }
+export interface InfoOperaio { id: number; nome: string; stato: "lavora" | "finito" | "errore" | "permesso"; passi: ("fatto" | "in_corso" | "da_fare")[]; ultimo?: string }
+
+/** server -> HUD */
+export type Messaggio =
+  | { t: "stato"; stato: Stato; etichetta?: string }
+  | { t: "volume"; v: number }
+  | { t: "mic"; acceso: boolean; motore?: string; errore?: string }
+  | { t: "vista"; overlay: boolean; schermo: boolean }
+  | { t: "demo"; attiva: boolean }
+  | { t: "nome"; nome: string }
+  | { t: "frase"; testo: string; ritardo: number; durata: number; parole: { w: string; t: number }[]; analisi: { fps: number; v: number[]; b: [number, number, number][] } }
+  | { t: "zitto" }
+  | { t: "sentito"; testo: string; comando: boolean }
+  | { t: "attivita"; ora: string; tipo: string; testo: string }
+  | { t: "operai"; lista: InfoOperaio[] }
+  | { t: "avviso"; testo: string }
+  | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
+  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: string[]; elevenlabs: boolean; cartella: string; voceAttiva: string }
+  | { t: "pong" };
+
+/** HUD -> server */
+export type Comando =
+  | { t: "imposta-stato"; stato: Stato; etichetta?: string }
+  | { t: "demo" }
+  | { t: "log"; testo: string }
+  | { t: "ping" }
+  | { t: "impostazioni" }
+  | { t: "salva"; modifiche: Record<string, unknown> }
+  | { t: "scarica"; id: string }
+  | { t: "prova-voce"; testo?: string }
+  | { t: "scrivi"; testo: string }; // comando scritto al posto della voce (Impostazioni / sviluppo)
