@@ -26,6 +26,8 @@ export interface Config {
   voce: Voce;
   /** velocità della voce per tutti i motori: 1 = normale, da 0.7 a 1.5 */
   velocita: number;
+  /** secondi di silenzio che chiudono una frase: più lunga = puoi fare pause, risponde un po' dopo */
+  pausa: number;
   kokoro: { voce: string };
   sistema: { voce: string };
   elevenlabs: { voce: string; modello: string };
@@ -47,6 +49,7 @@ export const DEFAULT: Config = {
   voce: "sistema",
   // La voce deve essere della lingua di Jarvis (una britannica sul testo italiano suona male).
   velocita: 1.0,
+  pausa: 1.2,
   kokoro: { voce: "im_nicola" },
   sistema: { voce: "" },
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
@@ -54,6 +57,11 @@ export const DEFAULT: Config = {
   cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
   hud: { densita: "media" },
 };
+
+export function limitaPausa(v: unknown) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(3, Math.max(0.5, n)) : DEFAULT.pausa;
+}
 
 export function limitaVelocita(v: unknown) {
   const n = Number(v);
@@ -123,6 +131,7 @@ modello: ""
 operai_max: ${c.operai_max}
 voce: ${c.voce}               # sistema | kokoro | elevenlabs
 velocita: ${c.velocita}               # velocità della voce, da 0.7 a 1.5 (1 = normale)
+pausa: ${c.pausa}                # secondi di silenzio prima di rispondere, da 0.5 a 3
 kokoro:
   voce: ${c.kokoro.voce}         # della stessa lingua: italiano im_nicola, if_sara
 sistema:
@@ -184,5 +193,6 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   if (!attuale.split("\n").includes(".jarvis/")) writeFileSync(gi, attuale + (attuale && !attuale.endsWith("\n") ? "\n" : "") + ".jarvis/\n");
 
   config.velocita = limitaVelocita(config.velocita);
+  config.pausa = limitaPausa(config.pausa);
   return { config, p };
 }

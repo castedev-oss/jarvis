@@ -19,6 +19,8 @@ import type { Voce } from "./voce/index.ts";
 const FINESTRA_MS = 8000;
 const ATTESA_PERMESSO_MS = 45000;
 const NASCONDI_DOPO_MS = 6000;
+/** Dopo il nome da solo, quanto aspettare in silenzio prima di dire "Sì, signore?". */
+const ATTESA_SI_SIGNORE_MS = 700;
 
 const VERBI: Record<string, string> = {
   read: "sta leggendo", edit: "sta modificando", delete: "sta cancellando", move: "sta spostando",
@@ -58,6 +60,7 @@ export class Direttore {
   private codaPermessi: Promise<unknown> = Promise.resolve();
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
+  private timerRisposta: ReturnType<typeof setTimeout> | null = null;
   /** Ultimo errore del capo: niente finestra d'ascolto dopo, e l'errore si dice al massimo una volta al minuto. */
   private ultimoErrore = 0;
   private erroreDetto = 0;
@@ -182,13 +185,27 @@ export class Direttore {
 
     const comando = nome.trovato ? nome.comando : testo;
     if (!comando) {
+      // Solo il nome: forse stai per continuare ("Jarvis... apri la posta").
+      // Si ascolta subito senza nome e "Sì, signore?" arriva solo se resti in silenzio.
       this.mostra();
       this.stato("ascolto");
-      void voce.dici("Sì, signore?");
       this.finestraFino = Date.now() + FINESTRA_MS;
+      if (this.timerRisposta) clearTimeout(this.timerRisposta);
+      this.timerRisposta = setTimeout(() => { this.timerRisposta = null; void voce.dici("Sì, signore?"); }, ATTESA_SI_SIGNORE_MS);
       return;
     }
+    this.annullaSiSignore();
     void this.esegui(comando);
+  }
+
+  /** Il VAD sente (o non sente più) la voce dell'utente. */
+  voceUtente(parla: boolean) {
+    // ha ripreso a parlare dopo il nome: niente "Sì, signore?" sopra la sua voce
+    if (parla && !parlando()) this.annullaSiSignore();
+  }
+
+  private annullaSiSignore() {
+    if (this.timerRisposta) { clearTimeout(this.timerRisposta); this.timerRisposta = null; }
   }
 
   /** ⌥Spazio: la prossima frase vale come comando, senza nome. */

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
 import { collega, invia, istantanea, STATI } from "./bus.ts";
-import { caricaConfig, chiave, limitaVelocita, type Config } from "./config.ts";
+import { caricaConfig, chiave, limitaPausa, limitaVelocita, type Config } from "./config.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
@@ -103,7 +103,7 @@ console.log(`voce: ${voce.nome}${voce.avviso ? ` (${voce.avviso})` : ""}`);
 if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
 void voce.prepara([...config.cortesia, "Sì, signore?", "Procedo.", "Va bene, non lo faccio."]).catch(() => {});
 
-let orecchie = new Orecchie(config.whisper, config.lingua);
+let orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
 
 const direttore = new Direttore({
   config: () => config,
@@ -126,6 +126,7 @@ siamoPronti();
 async function avviaOrecchie() {
   orecchie.removeAllListeners();
   orecchie.on("sentito", (x) => direttore.sentito(x));
+  orecchie.on("voce", (v) => direttore.voceUtente(v));
   if (await orecchie.avvia()) { console.log(`orecchie: Whisper ${config.whisper} pronto`); return true; }
   const mancano = orecchie.mancanti();
   console.log(`orecchie: mancano i modelli ${mancano.join(", ")}`);
@@ -178,6 +179,7 @@ function applica(mod: Record<string, unknown>): Config {
   const testo = (v: unknown, ok?: string[]) => typeof v === "string" && (!ok || ok.includes(v)) ? v : undefined;
   c.voce = (testo(mod.voce, ["sistema", "kokoro", "elevenlabs"]) as Config["voce"]) ?? c.voce;
   if (mod.velocita !== undefined) c.velocita = limitaVelocita(mod.velocita);
+  if (mod.pausa !== undefined) c.pausa = limitaPausa(mod.pausa);
   c.kokoro.voce = testo(mod.voceKokoro, vociKokoroPer(c.lingua)) ?? c.kokoro.voce;
   c.sistema.voce = typeof mod.voceSistema === "string" ? mod.voceSistema : c.sistema.voce;
   c.elevenlabs.voce = testo(mod.voceElevenlabs) ?? c.elevenlabs.voce;
@@ -222,7 +224,11 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
         void voce.prepara(config.cortesia).catch(() => {});
       }
-      if (prima.whisper !== config.whisper) { orecchie.removeAllListeners(); orecchie = new Orecchie(config.whisper, config.lingua); await avviaOrecchie(); }
+      if (prima.whisper !== config.whisper || prima.pausa !== config.pausa) {
+        orecchie.ferma();
+        orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
+        await avviaOrecchie();
+      }
       if (prima.cervello !== config.cervello) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });
       break;

@@ -26,9 +26,10 @@ Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli
 
 ## Come si usa
 
-- "Jarvis" da solo: risponde "Sì, signore?" e per qualche secondo ascolta senza bisogno del nome.
+- "Jarvis" da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?".
 - "Jarvis, ..." con il comando nella stessa frase.
-- ⌥Spazio: come dire il nome.
+- ⌥Spazio: come dire il nome. Mentre parla o lavora, lo ferma.
+- Schermo intero: menu della barra → Schermo intero, oppure "Jarvis, schermo intero". Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando.
 - "stop", "basta": si ferma. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
 - Permessi: quando l'agente chiede di fare qualcosa, Jarvis lo chiede a voce. Rispondi sì o no.
 
@@ -37,7 +38,7 @@ Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli
 Menu della barra → Impostazioni… (oppure http://127.0.0.1:7777/impostazioni).
 
 - Voce: quella del sistema operativo (nessun download), Kokoro (locale, i campioni si ascoltano prima di scaricare) o ElevenLabs (serve una chiave). Velocità da 0.7 a 1.5.
-- Ascolto: Whisper tiny, base, small (consigliato) o turbo.
+- Ascolto: Whisper tiny, base, small (consigliato) o turbo. Pausa prima di rispondere (default 1,2 s): quanto silenzio chiude una frase.
 - Modelli: elenco con le dimensioni, si scaricano solo con un clic.
 - Agente: Claude o Codex, numero massimo di operai, aspetto.
 

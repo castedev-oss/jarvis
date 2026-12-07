@@ -77,3 +77,24 @@ test("capo che non parte: niente loop sul proprio messaggio d'errore", async () 
     process.env.PATH = path;
   }
 });
+
+test("nome, pausa, comando: niente \"Sì, signore?\" se si riprende a parlare", async () => {
+  const { d, dette } = prova();
+  const comandi: string[] = [];
+  (d as unknown as { esegui: (c: string) => Promise<void> }).esegui = async (c) => { comandi.push(c); };
+  d.sentito({ testo: "Jarvis.", durata: 0.7, ms: 300 });
+  await Bun.sleep(300);
+  d.voceUtente(true); // riprende a parlare
+  await Bun.sleep(600);
+  expect(dette).not.toContain("Sì, signore?");
+  d.sentito({ testo: "Apri la posta.", durata: 1.3, ms: 350 });
+  expect(comandi).toEqual(["Apri la posta."]);
+});
+
+test("solo il nome e poi silenzio: \"Sì, signore?\"", async () => {
+  const { d, dette } = prova();
+  d.sentito({ testo: "Ehi Jarvis", durata: 0.7, ms: 300 });
+  expect(dette).not.toContain("Sì, signore?");
+  await Bun.sleep(800);
+  expect(dette).toContain("Sì, signore?");
+});

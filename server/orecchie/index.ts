@@ -7,8 +7,6 @@ import { audio } from "./microfono.ts";
 import { inventata } from "./nome.ts";
 
 const RATE = 16000;
-/** ~700 ms di silenzio chiudono la frase (come OpenClaw). */
-const SILENZIO = 0.7;
 /** Il VAD si accorge della voce un attimo dopo che è iniziata: recuperiamo 300 ms prima. */
 const PRIMA = Math.round(RATE * 0.3);
 const STORIA = RATE * 40;
@@ -27,7 +25,8 @@ export class Orecchie extends EventEmitter<Eventi> {
   private storia = new Float32Array(STORIA);
   private totale = 0;
 
-  constructor(private modello: string, private lingua: string) { super(); }
+  /** pausa: secondi di silenzio che chiudono la frase (config.pausa). */
+  constructor(private modello: string, private lingua: string, private pausa = 1.2) { super(); }
 
   /** Mancano modelli? Restituisce gli id da scaricare. */
   mancanti(): IdModello[] {
@@ -36,7 +35,7 @@ export class Orecchie extends EventEmitter<Eventi> {
 
   async avvia() {
     if (this.mancanti().length) return false;
-    this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: SILENZIO, minParlato: 0.25, maxParlato: 20 });
+    this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: this.pausa, minParlato: 0.25, maxParlato: 20 });
     this.whisper = await Whisper.crea(percorsoModello(""), this.modello, this.lingua);
     if (!this.attive) audio.on("pcm", this.frame);
     this.attive = true;
@@ -45,6 +44,14 @@ export class Orecchie extends EventEmitter<Eventi> {
   }
 
   get pronte() { return this.whisper !== null; }
+
+  /** Stacca dal microfono e dagli ascoltatori (quando si cambia modello o pausa). */
+  ferma() {
+    audio.off("pcm", this.frame);
+    this.attive = false;
+    this.coda = [];
+    this.removeAllListeners();
+  }
 
   private frame = (pcm: Int16Array) => {
     const f = new Float32Array(pcm.length);

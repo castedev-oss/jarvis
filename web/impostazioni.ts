@@ -4,7 +4,7 @@ import type { InfoModello, Messaggio } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  voce: string; velocita: number; whisper: string; cervello: string; aspetto: string; operai_max: number;
+  voce: string; velocita: number; pausa: number; whisper: string; cervello: string; aspetto: string; operai_max: number;
   kokoro: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
 
@@ -71,6 +71,8 @@ function mostra(i: Info) {
   $("velocita-val").textContent = `${c.velocita.toFixed(2)}×`;
   $<HTMLInputElement>("voce-elevenlabs").value = c.elevenlabs.voce;
   $<HTMLSelectElement>("whisper").value = c.whisper;
+  $<HTMLInputElement>("pausa").value = String(c.pausa);
+  $("pausa-val").textContent = `${c.pausa.toFixed(1)} s`;
   $<HTMLSelectElement>("cervello").replaceChildren(...i.cervelli.map((x) => new Option(x, x)));
   $<HTMLSelectElement>("cervello").value = c.cervello;
   $<HTMLSelectElement>("aspetto").value = c.aspetto;
@@ -129,6 +131,8 @@ $<HTMLInputElement>("voce-elevenlabs").onchange = (e) => salva({ voceElevenlabs:
 $<HTMLInputElement>("velocita").oninput = (e) => { $("velocita-val").textContent = `${Number((e.target as HTMLInputElement).value).toFixed(2)}×`; };
 $<HTMLInputElement>("velocita").onchange = (e) => salva({ velocita: Number((e.target as HTMLInputElement).value) });
 $("prova").onclick = () => invia({ t: "prova-voce" });
+$<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${Number((e.target as HTMLInputElement).value).toFixed(1)} s`; };
+$<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
 $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("cervello").onchange = (e) => salva({ cervello: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("aspetto").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
