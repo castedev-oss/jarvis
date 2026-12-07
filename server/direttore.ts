@@ -132,7 +132,7 @@ export class Direttore {
   appChiusa() {
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
     this.timerNascondi = setTimeout(() => {
-      if (!this.inCorso && !this.attesa && !parlando() && !this.d.appAperta?.()) guscio({ t: "mostra", vista: "overlay-via" });
+      if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
     }, 1500);
   }
 
@@ -143,7 +143,7 @@ export class Direttore {
     this.finestraFino = Date.now() - this.ultimoErrore < 15000 ? 0 : Date.now() + FINESTRA_MS;
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
     this.timerNascondi = setTimeout(() => {
-      if (!this.inCorso && !this.attesa && !parlando() && !this.d.appAperta?.()) guscio({ t: "mostra", vista: "overlay-via" });
+      if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
     }, NASCONDI_DOPO_MS + FINESTRA_MS);
   }
 
@@ -285,6 +285,15 @@ export class Direttore {
     if (eraSchermo && !schermo && !overlay && (this.inCorso || parlando() || this.attesa)) guscio({ t: "mostra", vista: "overlay" });
   }
 
+  /** "Chiuditi": tace, sparisce e torna ad ascoltare solo il nome. Il browser, se aperto, resta. */
+  private congeda() {
+    if (parlando() || this.inCorso) this.interrompi();
+    guscio({ t: "mostra", vista: "nessuna" });
+    this.finestraFino = 0;
+    this.interrottoFino = 0;
+    this.stato("riposo");
+  }
+
   /** Il VAD sente (o non sente più) la voce dell'utente. */
   voceUtente(parla: boolean) {
     // ha ripreso a parlare dopo il nome: niente "Sì, signore?" sopra la sua voce
@@ -343,8 +352,17 @@ export class Direttore {
   /** Comandi che Jarvis esegue da solo, senza disturbare l'agente. */
   private locale(comando: string): boolean {
     const t = normalizza(comando);
-    if (/^((ok|okay|va bene|dai|no)\s+)*(stop|basta|zitto|zitta|fermati|fermo|silenzio|smetti|smettila|puoi smettere|annulla|lascia stare|aspetta)\b/.test(t)) {
+    const corta = t.split(" ").length <= 6;
+    // congedo: "chiuditi", "spegniti", "vai via", anche dentro una frase corta ("ok ferma, chiuditi")
+    if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t))) {
+      this.congeda();
+      return true;
+    }
+    // stop: all'inizio, o in una frase corta ("eto basta!")
+    if (/^((ok|okay|va bene|dai|no)\s+)*(stop|basta|zitto|zitta|fermati|fermo|silenzio|smetti|smettila|puoi smettere|annulla|lascia stare|aspetta)\b/.test(t)
+      || (t.split(" ").length <= 4 && this.stop(t))) {
       this.interrompi();
+      this.finestraFino = 0; // ha detto basta: la conversazione è finita, serve di nuovo il nome
       return true;
     }
     if (/schermo intero/.test(t)) { guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true; }
@@ -355,7 +373,6 @@ export class Direttore {
     }
     if (/impostazioni/.test(t) && !/\b(mac|macos|sistema|computer|windows|telefono)\b/.test(t)
       && /^(apri|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) { guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true; }
-    if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t)) { guscio({ t: "mostra", vista: "nessuna" }); void this.d.voce().dici("Come desidera."); return true; }
     if (/(spegni|disattiva) (il )?microfono|microfono spento/.test(t)) {
       void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false));
       return true;

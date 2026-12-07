@@ -175,3 +175,20 @@ test("comandi di stop locali", () => {
   const loc = (d as unknown as { locale: (c: string) => boolean });
   for (const t of ["Ok ok puoi smettere", "basta così", "aspetta", "fermo"]) expect(loc.locale.call(d, t)).toBe(true);
 });
+
+test("congedo e stop chiudono la conversazione: poi serve il nome", () => {
+  const { d, comandi, locali } = conComandi();
+  d.vista(false, false);
+  const x = d as unknown as { finestraFino: number };
+  x.finestraFino = Date.now() + 8000;
+  d.sentito({ testo: "hanno ferma, chiuditi, chiud", durata: 1, ms: 1 });
+  expect(locali).toEqual(["hanno ferma, chiuditi, chiud"]);
+  expect(x.finestraFino).toBe(0);
+  d.sentito({ testo: "Cosa ti ha", durata: 1, ms: 1 });
+  expect(comandi).toEqual([]);
+  x.finestraFino = Date.now() + 8000;
+  d.sentito({ testo: "Eto basta!", durata: 1, ms: 1 });
+  expect(locali.length).toBe(2);
+  d.sentito({ testo: "Così questo", durata: 1, ms: 1 });
+  expect(comandi).toEqual([]);
+});
