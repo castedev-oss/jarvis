@@ -87,16 +87,24 @@ export class Agente {
   /** L'agente accetta server MCP via HTTP? */
   get mcpHttp() { return this.info?.agentCapabilities?.mcpCapabilities?.http === true; }
 
-  async nuovaSessione(cwd: string, mcpServers: McpServer[] = []) {
-    const r = await this.agente.request("session/new", { cwd: controllaCartella(cwd, this.opz.cervello), mcpServers });
+  /**
+   * Istruzioni in più nel system prompt (solo Claude: claude-agent-acp legge `_meta.systemPrompt.append`).
+   * Valgono anche quando la cartella di lavoro ha un CLAUDE.md vecchio, che Jarvis non sovrascrive.
+   */
+  private meta(istruzioni?: string) {
+    return istruzioni && this.opz.cervello === "claude" ? { _meta: { systemPrompt: { append: istruzioni } } } : {};
+  }
+
+  async nuovaSessione(cwd: string, mcpServers: McpServer[] = [], istruzioni?: string) {
+    const r = await this.agente.request("session/new", { cwd: controllaCartella(cwd, this.opz.cervello), mcpServers, ...this.meta(istruzioni) });
     return r.sessionId;
   }
 
   /** Riprende una sessione salvata, se l'agente lo sa fare. La storia rigiocata viene ignorata. */
-  async riprendiSessione(sessionId: string, cwd: string, mcpServers: McpServer[] = []) {
+  async riprendiSessione(sessionId: string, cwd: string, mcpServers: McpServer[] = [], istruzioni?: string) {
     if (!this.info?.agentCapabilities?.loadSession) return false;
     try {
-      await this.agente.request("session/load", { sessionId, cwd: controllaCartella(cwd, this.opz.cervello), mcpServers });
+      await this.agente.request("session/load", { sessionId, cwd: controllaCartella(cwd, this.opz.cervello), mcpServers, ...this.meta(istruzioni) });
       return true;
     } catch {
       return false;
@@ -127,7 +135,7 @@ export class Agente {
 
 /** Per le prove: avvia, apre una sessione, esegue `op`, chiude. */
 export async function conAgente<T>(
-  opz: { cervello: Cervello; cartella: string; aggiornamento?: (u: SessionUpdate) => void; log?: (r: string) => void },
+  opz: { cervello: Cervello; cartella: string; istruzioni?: string; aggiornamento?: (u: SessionUpdate) => void; log?: (r: string) => void },
   op: (x: { prompt: (testo: string) => Promise<string> }) => Promise<T>,
 ) {
   const a = new Agente({
@@ -141,7 +149,7 @@ export async function conAgente<T>(
   });
   try {
     await a.avvia();
-    const sid = await a.nuovaSessione(opz.cartella);
+    const sid = await a.nuovaSessione(opz.cartella, [], opz.istruzioni);
     return await op({
       prompt: async (testo) => {
         let completo = "";

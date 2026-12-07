@@ -21,6 +21,7 @@ import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
 import { Browser } from "./browser/index.ts";
+import { voceIO } from "./nativo/voceio.ts";
 
 const HOST = "127.0.0.1";
 // JARVIS_PORTA solo per le prove accanto a un Jarvis già acceso; il guscio usa sempre 7777
@@ -138,6 +139,7 @@ const direttore = new Direttore({
   svuotaOrecchie: () => orecchie.svuota(),
   chiudiApp: () => void browser.chiudi(),
   appAperta: (): boolean => browser.aperto(),
+  eco: () => voceIO() !== null,
 });
 
 const operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {

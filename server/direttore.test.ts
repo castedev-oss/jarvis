@@ -145,3 +145,33 @@ test("eco: parole in comune con Jarvis contano solo se la frase cade sopra la su
   d.sentito({ testo: "perché tu non vedi gli ads, io li vedo", durata: 1, ms: 300, inizio: ora - 1500, fine: ora - 200 });
   expect(comandi).toEqual(["perché tu non vedi gli ads, io li vedo"]);
 });
+
+test("stop sopra la voce di Jarvis anche senza nome; le altre frasi no", async () => {
+  const { registraSuonato } = await import("./voce/altoparlante.ts");
+  const { d, comandi } = conComandi();
+  let interrotto = 0;
+  (d as unknown as { interrompi: () => void }).interrompi = () => { interrotto++; };
+  d.vista(true, false);
+  const ora = performance.now() - 30000;
+  registraSuonato(ora - 5000, ora);
+  d.sentito({ testo: "Ok ok puoi smettere", durata: 1, ms: 300, inizio: ora - 3000, fine: ora - 2000 });
+  expect(interrotto).toBe(1);
+  d.sentito({ testo: "e poi dimmi il meteo", durata: 1, ms: 300, inizio: ora - 3000, fine: ora - 2000 });
+  expect(comandi).toEqual([]);
+});
+
+test("dopo un'interruzione la frase sopra la voce vale come comando", async () => {
+  const { registraSuonato } = await import("./voce/altoparlante.ts");
+  const { d, comandi } = conComandi();
+  const ora = performance.now() - 20000;
+  registraSuonato(ora - 5000, ora);
+  (d as unknown as { interrottoFino: number }).interrottoFino = Date.now() + 15000;
+  d.sentito({ testo: "non serve che mi dici tutto", durata: 1, ms: 300, inizio: ora - 3000, fine: ora - 2000 });
+  expect(comandi).toEqual(["non serve che mi dici tutto"]);
+});
+
+test("comandi di stop locali", () => {
+  const { d } = prova();
+  const loc = (d as unknown as { locale: (c: string) => boolean });
+  for (const t of ["Ok ok puoi smettere", "basta così", "aspetta", "fermo"]) expect(loc.locale.call(d, t)).toBe(true);
+});

@@ -23,6 +23,8 @@ const ATTESA_PERMESSO_MS = 45000;
 const NASCONDI_DOPO_MS = 6000;
 /** Dopo il nome da solo, quanto aspettare in silenzio prima di dire "Sì, signore?". */
 const ATTESA_SI_SIGNORE_MS = 700;
+/** voce dell'utente sopra quella di Jarvis per tanto così: è un'interruzione, non un rumore */
+const INTERRUZIONE_MS = 600;
 
 const VERBI: Record<string, string> = {
   read: "sta leggendo", edit: "sta modificando", delete: "sta cancellando", move: "sta spostando",
@@ -46,6 +48,8 @@ interface Dipendenze {
   chiudiApp?: () => void;
   /** Un'app di Jarvis (il browser) è aperta: Jarvis resta piccolo in alto a destra. */
   appAperta?: () => boolean;
+  /** C'è la cancellazione dell'eco: il microfono non sente Jarvis, e se il VAD sente una voce mentre parla è l'utente. */
+  eco?: () => boolean;
 }
 
 /** Etichette per gli strumenti del nostro MCP (il titolo arriva come "jarvis: lancia_task"). */
@@ -62,6 +66,22 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   browser_chiudi: "chiude il browser",
 };
 
+const LINGUE: Record<string, string> = { it: "italiano", en: "inglese", es: "spagnolo", fr: "francese", de: "tedesco", pt: "portoghese" };
+
+/**
+ * Regole del parlato nel system prompt del capo. Tutto il testo dell'agente viene detto ad alta
+ * voce: anche i commenti tra uno strumento e l'altro ("Still loading, retrying."), che Claude
+ * tende a scrivere in inglese.
+ */
+export function istruzioniVoce(nome: string, lingua: string) {
+  const l = LINGUE[lingua] ?? `la lingua con codice "${lingua}"`;
+  return [
+    `Sei ${nome}, un assistente vocale: tutto il testo che scrivi viene letto ad alta voce all'utente.`,
+    `Scrivi sempre e solo in ${l}: le risposte, le frasi brevi tra uno strumento e l'altro, i messaggi dopo un errore.${lingua === "en" ? "" : " Mai in inglese, a meno che l'utente non lo chieda."}`,
+    `Mentre usi gli strumenti non raccontare i passaggi (che la pagina sta caricando, che riprovi): lavora in silenzio e parla quando hai qualcosa da dire all'utente.`,
+  ].join("\n");
+}
+
 export class Direttore {
   private capo: Agente | null = null;
   private sessione: string | null = null;
@@ -73,6 +93,9 @@ export class Direttore {
   private codaPermessi: Promise<unknown> = Promise.resolve();
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
+  /** L'utente ha interrotto Jarvis parlandogli sopra: la sua prossima frase vale, senza nome. */
+  private interrottoFino = 0;
+  private timerInterruzione: ReturnType<typeof setTimeout> | null = null;
   private timerRisposta: ReturnType<typeof setTimeout> | null = null;
   /** Overlay o schermo intero visibili: si conversa, ogni frase vale senza dire il nome. */
   private visibile = false;
@@ -149,8 +172,9 @@ export class Direttore {
       const s = salvate[c.cervello];
       const salvata = typeof s === "object" && s.firma === firma ? s.sid : null;
       let sid: string | null = null;
-      if (salvata && (await capo.riprendiSessione(salvata, this.d.cartella, mcp))) sid = salvata;
-      sid ??= await capo.nuovaSessione(this.d.cartella, mcp);
+      const istruzioni = istruzioniVoce(c.nome, c.lingua);
+      if (salvata && (await capo.riprendiSessione(salvata, this.d.cartella, mcp, istruzioni))) sid = salvata;
+      sid ??= await capo.nuovaSessione(this.d.cartella, mcp, istruzioni);
       this.scriviSessioni({ ...salvate, [c.cervello]: { sid, firma } });
       this.capo = capo;
       this.sessione = sid;
@@ -178,6 +202,8 @@ export class Direttore {
       h.update(existsSync(p) ? readFileSync(p) : "");
     }
     h.update(JSON.stringify(STRUMENTI));
+    const c = this.d.config();
+    h.update(istruzioniVoce(c.nome, c.lingua));
     return h.digest("hex").slice(0, 16);
   }
 
@@ -205,13 +231,18 @@ export class Direttore {
 
     // Quanta parte della frase è stata registrata mentre Jarvis parlava (con la coda dell'audio).
     const conTempi = x.inizio !== undefined && x.fine !== undefined;
+    // la frase con cui l'utente ha appena interrotto Jarvis: è sua, niente controlli di eco
+    const interruzione = Date.now() < this.interrottoFino;
+    if (interruzione) this.interrottoFino = 0;
     const sopra = conTempi ? sovrapposizione(x.inizio!, x.fine!) : 0;
     // eco: Jarvis che si sente parlare. Può succedere solo se la frase cade sopra la sua voce:
     // dopo, una frase con parole in comune ("perché non vedi gli ads?") è dell'utente.
     // Senza tempi si controllano sempre le parole. Lo stop passa sempre.
-    if ((sopra > 0 || !conTempi) && !this.stop(testo) && this.eco(testo, voce.dette)) { console.log(`scartato (eco): "${testo}"`); return; }
+    if (!interruzione && (sopra > 0 || !conTempi) && !this.stop(testo) && this.eco(testo, voce.dette)) { console.log(`scartato (eco): "${testo}"`); return; }
     // registrata mentre Jarvis parlava (anche se Whisper ha finito dopo): vale solo il nome o lo stop
-    if (sopra > 0.25 || parlando() || Date.now() - this.finePausa < 1200) {
+    if (!interruzione && (sopra > 0.25 || parlando() || Date.now() - this.finePausa < 1200)) {
+      // "ok ok, puoi smettere" sopra la sua voce: basta e silenzio, senza disturbare l'agente
+      if (!nome.trovato && this.stop(testo) && !this.attesa) { console.log(`stop: "${testo}"`); this.interrompi(); return; }
       if (!nome.trovato && !this.stop(testo)) { console.log(`scartato (sopra la voce di Jarvis, senza nome): "${testo}"`); return; }
     }
 
@@ -224,7 +255,7 @@ export class Direttore {
 
     // conversazione: finestra dopo una risposta, oppure HUD visibile (ma non subito dopo un errore)
     const dopoErrore = Date.now() - this.ultimoErrore < 15000;
-    const inFinestra = Date.now() < this.finestraFino || (this.visibile && !dopoErrore);
+    const inFinestra = interruzione || Date.now() < this.finestraFino || (this.visibile && !dopoErrore);
     if (!nome.trovato && !inFinestra) { console.log(`ignorato (senza nome, HUD nascosto): "${testo}"`); return; } // non era per noi: non lo mostriamo
     invia({ t: "sentito", testo, comando: true });
     this.attivita("sentito", testo);
@@ -258,6 +289,26 @@ export class Direttore {
   voceUtente(parla: boolean) {
     // ha ripreso a parlare dopo il nome: niente "Sì, signore?" sopra la sua voce
     if (parla && !parlando()) this.annullaSiSignore();
+    // L'utente parla sopra Jarvis: dopo un attimo (non un colpo di tosse) Jarvis tace e ascolta.
+    // Solo con la cancellazione dell'eco: senza, il VAD sentirebbe la voce di Jarvis stesso.
+    if (this.timerInterruzione) { clearTimeout(this.timerInterruzione); this.timerInterruzione = null; }
+    if (parla && parlando() && this.d.eco?.()) {
+      this.timerInterruzione = setTimeout(() => {
+        this.timerInterruzione = null;
+        if (parlando()) this.interrottoDallUtente();
+      }, INTERRUZIONE_MS);
+    }
+  }
+
+  /** Jarvis tace, ferma il turno e prende la prossima frase come comando, anche senza nome. */
+  private interrottoDallUtente() {
+    console.log("interrotto: l'utente parla sopra Jarvis");
+    if (this.attesa) this.d.voce().interrompi(); // un permesso in attesa resta: la risposta è il sì o il no
+    else this.interrompi();
+    this.interrottoFino = Date.now() + 15000;
+    this.mostra();
+    this.stato("ascolto");
+    invia({ t: "utente", parla: true });
   }
 
   private annullaSiSignore() {
@@ -284,7 +335,7 @@ export class Direttore {
   }
 
   private stop(testo: string) {
-    return /\b(stop|basta|zitto|fermati|silenzio)\b/.test(normalizza(testo));
+    return /\b(stop|basta|zitto|zitta|fermati|fermo|ferma|silenzio|smetti|smettila|smettere|aspetta)\b/.test(normalizza(testo));
   }
 
   // ---------------- comandi ----------------
@@ -292,7 +343,7 @@ export class Direttore {
   /** Comandi che Jarvis esegue da solo, senza disturbare l'agente. */
   private locale(comando: string): boolean {
     const t = normalizza(comando);
-    if (/^(stop|basta|zitto|fermati|silenzio|annulla|lascia stare)\b/.test(t)) {
+    if (/^((ok|okay|va bene|dai|no)\s+)*(stop|basta|zitto|zitta|fermati|fermo|silenzio|smetti|smettila|puoi smettere|annulla|lascia stare|aspetta)\b/.test(t)) {
       this.interrompi();
       return true;
     }
