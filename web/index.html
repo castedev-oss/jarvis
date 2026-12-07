@@ -1,5 +1,21 @@
 <!doctype html>
 <html lang="it">
-<head><meta charset="utf-8"><title>Jarvis</title></head>
-<body><p>HUD: da fare</p></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="stylesheet" href="./hud.css">
+</head>
+<body>
+  <main id="hud">
+    <div id="scheda">
+      <div id="etichetta"><span id="punto"></span><span id="testo-etichetta"></span></div>
+      <div id="permesso" hidden><span class="si">Sì</span><span class="no">No</span></div>
+      <div id="mic-spento" hidden>microfono spento</div>
+    </div>
+    <div id="entita"></div>
+  </main>
+  <nav id="comandi" hidden></nav>
+  <script type="module" src="./hud.ts"></script>
+</body>
 </html>

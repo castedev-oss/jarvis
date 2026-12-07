@@ -1,7 +1,9 @@
 // Server Jarvis: serve l'HUD e un WebSocket. Solo su 127.0.0.1, mai su altre interfacce.
 import hud from "../web/index.html";
-import { collega, invia, istantanea, STATI, type Stato } from "./bus.ts";
+import { collega, invia, istantanea, statoAttuale, STATI, type Stato } from "./bus.ts";
+import { eventi } from "./eventi.ts";
 import { ascoltaGuscio } from "./guscio.ts";
+import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 
 const HOST = "127.0.0.1";
 const PORTA = 7777;
@@ -17,6 +19,8 @@ function originOk(req: Request) {
 
 type Comando =
   | { t: "imposta-stato"; stato: Stato; etichetta?: string }
+  | { t: "demo" }
+  | { t: "log"; testo: string }
   | { t: "ping" };
 
 const server = Bun.serve({
@@ -43,13 +47,26 @@ const server = Bun.serve({
       let c: Comando;
       try { c = JSON.parse(String(dati)); } catch { return; }
       if (c.t === "ping") ws.send(JSON.stringify({ t: "pong" }));
-      if (c.t === "imposta-stato" && STATI.includes(c.stato)) invia({ t: "stato", stato: c.stato, etichetta: c.etichetta });
+      if (c.t === "imposta-stato" && STATI.includes(c.stato)) {
+        if (demoAttiva()) fermaDemo();
+        invia({ t: "stato", stato: c.stato, etichetta: c.etichetta });
+      }
+      if (c.t === "log") console.log(`[hud] ${String(c.testo).slice(0, 500)}`);
+      if (c.t === "demo") demoAttiva() ? fermaDemo() : avviaDemo();
     },
   },
 });
 
 collega(server);
 ascoltaGuscio();
+if (process.env.JARVIS_DEMO === "1") avviaDemo();
+
+// ⌥Spazio: parlare senza dire il nome. Per ora alterna ascolto e riposo.
+eventi.on("guscio", (c) => {
+  if (c.t !== "scorciatoia") return;
+  if (demoAttiva()) fermaDemo();
+  invia({ t: "stato", stato: statoAttuale() === "ascolto" ? "riposo" : "ascolto" });
+});
 console.log(`jarvis: in ascolto su http://${server.hostname}:${server.port}`);
 
 for (const segnale of ["SIGINT", "SIGTERM"] as const) {

@@ -138,12 +138,22 @@ fn apri_schermo(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
         let _ = w.set_simple_fullscreen(true);
+        // Esc dalla pagina arriva solo se il WebView ha il fuoco, e macOS non glielo dà
+        // finché l'utente non clicca. Finché lo schermo intero è aperto, Esc è del guscio.
+        let _ = app.global_shortcut().register(esc());
     }
     finestre_visibili(app);
 }
 
+fn esc() -> Shortcut {
+    Shortcut::new(None, Code::Escape)
+}
+
 #[tauri::command]
 fn chiudi_schermo(app: AppHandle) {
+    if app.global_shortcut().is_registered(esc()) {
+        let _ = app.global_shortcut().unregister(esc());
+    }
     if let Some(w) = app.get_webview_window("schermo") {
         let _ = w.set_simple_fullscreen(false);
         let _ = w.hide();
@@ -185,9 +195,14 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, ev| {
-                    if sc == &alt_spazio && ev.state() == ShortcutState::Pressed {
+                    if ev.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if sc == &alt_spazio {
                         mostra_overlay(app, true);
                         al_server(app, serde_json::json!({ "t": "scorciatoia" }));
+                    } else if sc == &esc() {
+                        chiudi_schermo(app.clone());
                     }
                 })
                 .build(),
@@ -243,11 +258,25 @@ pub fn run() {
 
             app.global_shortcut().register(alt_spazio)?;
 
-            // Solo in debug: JARVIS_PROVA=1 esegue le azioni del menu in sequenza, per i test.
+            // Solo in debug: JARVIS_PROVA=1 esegue le azioni del menu in sequenza, per i test;
+            // JARVIS_PROVA=schermo|overlay apre solo quella finestra.
             #[cfg(debug_assertions)]
-            if std::env::var("JARVIS_PROVA").is_ok() {
-                let h = app.handle().clone();
-                std::thread::spawn(move || prova_menu(h));
+            match std::env::var("JARVIS_PROVA").as_deref() {
+                Ok("schermo") => {
+                    // come dal menu: dopo l'avvio, non dentro setup
+                    let h = app.handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_secs(2));
+                        let h2 = h.clone();
+                        let _ = h.run_on_main_thread(move || apri_schermo(&h2));
+                    });
+                }
+                Ok("overlay") => mostra_overlay(app.handle(), true),
+                Ok(_) => {
+                    let h = app.handle().clone();
+                    std::thread::spawn(move || prova_menu(h));
+                }
+                Err(_) => {}
             }
             Ok(())
         })

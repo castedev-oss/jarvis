@@ -1,0 +1,39 @@
+:root {
+  --sfondo: #07080A;
+  --vetro: rgba(8, 9, 11, 0.82);
+  --bordo: #2A2E36;
+  --testo: #E7E9EE;
+  --tenue: #8B909A;
+  --accento: #E2E8F0;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--testo);
+  font-family: system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none; cursor: default; }
+
+#etichetta { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; color: #D5D8DE; }
+#punto { width: 7px; height: 7px; border-radius: 50%; background: var(--accento); flex: none; transition: background 1s; }
+#permesso { display: flex; gap: 8px; margin-top: 8px; }
+#permesso span { padding: 4px 12px; border-radius: 8px; border: 1px solid var(--bordo); font-size: 13px; }
+#permesso .si { border-color: #FBBF24; color: #FBBF24; }
+#mic-spento { margin-top: 6px; font-family: var(--mono); font-size: 11px; color: #F87171; }
+[hidden] { display: none !important; }
+
+/* Overlay: scheda + entità in alto a destra (come nel mock) */
+body.overlay #hud { position: fixed; top: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 8px; }
+body.overlay #scheda { max-width: 340px; padding: 12px 16px; border-radius: 14px; background: var(--vetro); border: 1px solid var(--bordo); }
+body.overlay #entita { width: 128px; height: 128px; border-radius: 50%; background: var(--vetro); border: 1px solid var(--bordo); overflow: hidden; flex: none; }
+
+/* Schermo intero e pagina di sviluppo: entità grande al centro, etichetta sotto */
+body.schermo, body.sviluppo { background: var(--sfondo); }
+body.schermo #hud, body.sviluppo #hud { position: fixed; inset: 0; }
+body.schermo #entita, body.sviluppo #entita { position: absolute; inset: 0; }
+body.schermo #scheda, body.sviluppo #scheda { position: absolute; left: 50%; bottom: 12vh; transform: translateX(-50%); z-index: 1;
+  display: flex; flex-direction: column; align-items: center; }
+body.schermo #etichetta, body.sviluppo #etichetta { font-size: 15px; }
+
+#comandi { position: fixed; left: 16px; top: 16px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; max-width: 70vw; }
+#comandi button { font: 12px var(--mono); color: var(--testo); background: var(--vetro); border: 1px solid var(--bordo);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+#comandi button.attivo { border-color: var(--accento); color: var(--accento); }
+#comandi .vol { font: 11px var(--mono); color: var(--tenue); align-self: center; margin-left: 8px; }
