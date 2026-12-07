@@ -274,7 +274,7 @@ if (vista === "sviluppo") {
   const vol = document.createElement("span");
   vol.id = "vol";
   vol.className = "vol";
-  // finta voce dell'utente: forma d'onda per 8 secondi con un volume da parlato
+  // finta voce dell'utente per 8 secondi, con un volume da parlato
   const prova = document.createElement("button");
   prova.textContent = "parlo io";
   prova.onclick = () => {
