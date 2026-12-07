@@ -58,6 +58,9 @@ export class Direttore {
   private codaPermessi: Promise<unknown> = Promise.resolve();
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
+  /** Ultimo errore del capo: niente finestra d'ascolto dopo, e l'errore si dice al massimo una volta al minuto. */
+  private ultimoErrore = 0;
+  private erroreDetto = 0;
 
   constructor(private d: Dipendenze) {
     altoparlante.on("inizio", () => this.d.svuotaOrecchie());
@@ -85,7 +88,8 @@ export class Direttore {
   /** Torna a riposo; l'overlay sparisce dopo qualche secondo se non succede altro. */
   private riposo() {
     this.stato("riposo");
-    this.finestraFino = Date.now() + FINESTRA_MS;
+    // dopo un errore niente finestra: Jarvis sentirebbe il proprio messaggio e ripartirebbe in loop
+    this.finestraFino = Date.now() - this.ultimoErrore < 15000 ? 0 : Date.now() + FINESTRA_MS;
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
     this.timerNascondi = setTimeout(() => {
       if (!this.inCorso && !this.attesa && !parlando()) guscio({ t: "mostra", vista: "overlay-via" });
@@ -157,8 +161,9 @@ export class Direttore {
     const nome = trovaNome(testo, this.nome);
 
     // eco: Jarvis che si sente parlare. Mentre parla vale solo il nome o "stop".
+    // eco: Jarvis che si sente parlare (anche la coda dell'audio dopo la fine). Lo stop passa sempre.
+    if (!this.stop(testo) && this.eco(testo, voce.dette)) return;
     if (parlando() || Date.now() - this.finePausa < 1200) {
-      if (this.eco(testo, voce.dette)) return;
       if (!nome.trovato && !this.stop(testo)) return;
     }
 
@@ -188,7 +193,8 @@ export class Direttore {
 
   /** ⌥Spazio: la prossima frase vale come comando, senza nome. */
   scorciatoia() {
-    if (parlando()) { this.d.voce().interrompi(); }
+    // mentre parla o lavora, ⌥Spazio ferma tutto: deve esserci sempre un modo per zittirlo
+    if (parlando() || this.inCorso) { this.interrompi(); return; }
     this.mostra();
     this.finestraFino = Date.now() + FINESTRA_MS;
     this.stato("ascolto");
@@ -196,7 +202,7 @@ export class Direttore {
 
   private eco(testo: string, dette: { testo: string; quando: number }[]) {
     const p = new Set(normalizza(testo).split(" ").filter((w) => w.length > 2));
-    if (!p.size) return true;
+    if (!p.size) return false; // "sì", "no": troppo corte per dire che sono eco
     const recenti = dette.filter((d) => Date.now() - d.quando < 30000).map((d) => normalizza(d.testo)).join(" ");
     const r = new Set(recenti.split(" "));
     let comuni = 0;
@@ -289,7 +295,12 @@ export class Direttore {
       console.error("capo:", e);
       this.stato("errore", "L'agente non risponde");
       this.attivita("errore", String(e instanceof Error ? e.message : e));
-      void voce.dici(`Signore, ${this.d.config().cervello === "codex" ? "Codex" : "Claude"} non risponde. Controlli di aver fatto il login.`);
+      this.ultimoErrore = Date.now();
+      voce.interrompi(); // via la frase di cortesia ancora in coda
+      if (Date.now() - this.erroreDetto > 60000) {
+        this.erroreDetto = Date.now();
+        void voce.dici(`Signore, ${this.d.config().cervello === "codex" ? "Codex" : "Claude"} non risponde. Controlli di aver fatto il login.`);
+      }
     } finally {
       if (mio === this.turno) {
         this.inCorso = false;

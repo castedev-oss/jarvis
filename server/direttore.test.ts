@@ -56,3 +56,24 @@ test("permessi in coda: uno alla volta", async () => {
   d.scritto("no");
   expect(await b).toEqual({ outcome: { outcome: "selected", optionId: "no" } });
 });
+
+test("capo che non parte: niente loop sul proprio messaggio d'errore", async () => {
+  const { d, dette } = prova();
+  const path = process.env.PATH;
+  process.env.PATH = "/nessuna-cartella"; // npx introvabile, come un'app aperta dal Finder senza PATH
+  try {
+    await d.esegui("che ore sono?");
+    const errori = () => dette.filter((t) => t.includes("non risponde")).length;
+    expect(errori()).toBe(1);
+    // Jarvis sente il proprio messaggio dal microfono: è eco, e comunque senza nome non passa
+    d.sentito({ testo: "Signore, Claude non risponde. Controlli di aver fatto il login.", durata: 3, ms: 300 });
+    d.sentito({ testo: "aver fatto il login", durata: 1, ms: 200 });
+    await Bun.sleep(50);
+    expect(errori()).toBe(1);
+    // un secondo comando che fallisce subito dopo: l'errore non si ripete a voce
+    await d.esegui("e adesso?");
+    expect(errori()).toBe(1);
+  } finally {
+    process.env.PATH = path;
+  }
+});

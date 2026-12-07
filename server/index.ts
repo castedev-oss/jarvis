@@ -18,6 +18,7 @@ import { microfono } from "./orecchie/microfono.ts";
 import type { Comando } from "./protocollo.ts";
 import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
+import { completaPath } from "./percorso.ts";
 
 const HOST = "127.0.0.1";
 const PORTA = 7777;
@@ -26,6 +27,7 @@ const sviluppo = process.env.NODE_ENV !== "production";
 // ---------------- config e cartella di lavoro ----------------
 
 const avvio = performance.now();
+completaPath(); // prima di lanciare npx, git, say: dal Finder il PATH è quasi vuoto
 const { config: iniziale, p } = await caricaConfig();
 let config: Config = iniziale;
 impostaCartellaModelli(p.modelli);
