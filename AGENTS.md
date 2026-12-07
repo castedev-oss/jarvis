@@ -26,6 +26,10 @@ Messaggi WebSocket (server -> HUD), JSON:
 - `{ "t": "volume", "v": number }` (0..1, circa 30 al secondo)
 - `{ "t": "mic", "acceso": boolean }`
 
+Microfono: `server/orecchie/` usa PvRecorder (binding nativo N-API, Apache-2.0, binari già compilati, 16 kHz mono Int16) dentro un Worker, perché la lettura è bloccante. Acceso/spento con un flag condiviso (`Atomics`). Il `.node` è richiesto con percorsi letterali così `bun build --compile` lo include; il worker è un entrypoint a parte nella compilazione. Su macOS il permesso del microfono va all'app (Info.plist con `NSMicrophoneUsageDescription`), il sidecar lo eredita.
+
+Comandi dal guscio al server: righe JSON sullo stdin del sidecar (`{"t":"mic","acceso":false}`, `{"t":"scorciatoia"}`, `{"t":"vista",...}`). Il server esce quando lo stdin si chiude.
+
 ## Regole del codice
 
 - Il server ascolta solo su `127.0.0.1`. Mai `0.0.0.0`, mai altre interfacce.

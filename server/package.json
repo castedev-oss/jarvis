@@ -5,5 +5,8 @@
   "scripts": {
     "start": "bun index.ts",
     "compile": "bun scripts/compile.ts"
+  },
+  "dependencies": {
+    "@picovoice/pvrecorder-node": "^1.2.9"
   }
 }

@@ -2,6 +2,7 @@
 import hud from "../web/index.html";
 import { collega, invia, istantanea, statoAttuale, STATI, type Stato } from "./bus.ts";
 import { eventi } from "./eventi.ts";
+import { microfono } from "./orecchie/microfono.ts";
 import { ascoltaGuscio } from "./guscio.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 
@@ -60,6 +61,10 @@ const server = Bun.serve({
 collega(server);
 ascoltaGuscio();
 if (process.env.JARVIS_DEMO === "1") avviaDemo();
+
+// Microfono acceso all'avvio (JARVIS_MIC=0 per lasciarlo spento); il menu lo spegne.
+microfono(process.env.JARVIS_MIC !== "0");
+eventi.on("guscio", (c) => { if (c.t === "mic") microfono(c.acceso); });
 
 // ⌥Spazio: parlare senza dire il nome. Per ora alterna ascolto e riposo.
 eventi.on("guscio", (c) => {

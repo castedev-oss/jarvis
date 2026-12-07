@@ -17,5 +17,6 @@ const radice = new URL("../..", import.meta.url).pathname;
 const ext = triple.includes("windows") ? ".exe" : "";
 const out = `${radice}app/src-tauri/binaries/jarvis-server-${triple}${ext}`;
 
-await $`bun build ${radice}server/index.ts --compile --minify --target=${target} --define process.env.NODE_ENV='"production"' --outfile ${out}`;
+// il worker del microfono va passato come entrypoint per finire dentro l'eseguibile
+await $`bun build ${radice}server/index.ts ${radice}server/orecchie/microfono-worker.ts --compile --minify --target=${target} --define process.env.NODE_ENV='"production"' --outfile ${out}`;
 console.log(`sidecar: ${out}`);
