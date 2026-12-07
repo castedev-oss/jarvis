@@ -31,6 +31,26 @@ function apri() {
 
 export function parlando() { return attivo; }
 
+// Quando la voce è suonata davvero (orologio performance.now): serve a riconoscere l'eco
+// in base al momento in cui l'audio è stato registrato, non a quando Whisper ha finito.
+const suonato: { da: number; a: number }[] = [];
+/** Coda dopo ogni frase: riverbero della stanza e ritardo dell'uscita audio. */
+const CODA_ECO_MS = 400;
+
+/** Segna un intervallo in cui Jarvis parla (esportata per i test). */
+export function registraSuonato(da: number, a: number) {
+  suonato.push({ da, a });
+  while (suonato.length && suonato[0]!.a < performance.now() - 60000) suonato.shift();
+}
+
+/** Frazione di [da, a] (ms, performance.now) che cade mentre Jarvis parlava. */
+export function sovrapposizione(da: number, a: number) {
+  if (!(a > da)) return 0;
+  let dentro = 0;
+  for (const i of suonato) dentro += Math.max(0, Math.min(a, i.a + CODA_ECO_MS) - Math.max(da, i.da));
+  return Math.min(1, dentro / (a - da));
+}
+
 /** Mette in coda una clip; restituisce quando finirà di suonare (ms, orologio locale). */
 export async function suona(clip: Clip, testo: string) {
   if (!handle) apri();
@@ -40,6 +60,7 @@ export async function suona(clip: Clip, testo: string) {
   const ora = performance.now();
   const inizio = Math.max(ora + 30, fineLinea);
   fineLinea = inizio + durata * 1000;
+  registraSuonato(inizio, fineLinea);
 
   invia({
     t: "frase",
@@ -69,6 +90,8 @@ export async function suona(clip: Clip, testo: string) {
 /** Zitto subito: svuota il buffer riaprendo il dispositivo. */
 export function interrompi() {
   generazione++;
+  const ora = performance.now();
+  for (const i of suonato) if (i.a > ora) i.a = Math.max(i.da, ora);
   if (handle && pv) { pv.stop(handle); pv.delete(handle); handle = null; }
   fineLinea = 0;
   if (timerFine) clearTimeout(timerFine);

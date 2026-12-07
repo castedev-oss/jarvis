@@ -11,13 +11,14 @@ const RATE = 16000;
 const PRIMA = Math.round(RATE * 0.3);
 const STORIA = RATE * 40;
 
-export interface Sentito { testo: string; durata: number; ms: number }
+/** inizio/fine: quando è stato registrato l'audio (ms, performance.now), per riconoscere l'eco. */
+export interface Sentito { testo: string; durata: number; ms: number; inizio?: number; fine?: number }
 type Eventi = { sentito: [Sentito]; voce: [boolean]; pronte: [] };
 
 export class Orecchie extends EventEmitter<Eventi> {
   private vad: Vad | null = null;
   private whisper: Whisper | null = null;
-  private coda: Float32Array[] = [];
+  private coda: { s: Float32Array; inizio: number; fine: number }[] = [];
   private lavoro = false;
   private inVoce = false;
   private attive = false;
@@ -74,7 +75,10 @@ export class Orecchie extends EventEmitter<Eventi> {
       const s = new Float32Array(prima + samples.length);
       for (let i = 0; i < prima; i++) s[i] = this.storia[(da + i) % STORIA]!;
       s.set(samples, prima);
-      this.coda.push(s);
+      // l'ultimo campione ricevuto è "adesso": da lì si risale all'ora di ogni campione
+      const ora = performance.now();
+      const quando = (k: number) => ora - ((this.totale - k) / RATE) * 1000;
+      this.coda.push({ s, inizio: quando(da), fine: quando(inizio + samples.length) });
     }
     void this.trascriviCoda();
   }
@@ -87,12 +91,12 @@ export class Orecchie extends EventEmitter<Eventi> {
     this.lavoro = true;
     try {
       while (this.coda.length) {
-        const s = this.coda.shift()!;
+        const { s, inizio, fine } = this.coda.shift()!;
         const t0 = performance.now();
         const testo = await this.whisper.trascrivi(s, RATE);
         const ms = Math.round(performance.now() - t0);
         if (!testo || inventata(testo)) continue;
-        this.emit("sentito", { testo, durata: s.length / RATE, ms });
+        this.emit("sentito", { testo, durata: s.length / RATE, ms, inizio, fine });
       }
     } finally {
       this.lavoro = false;

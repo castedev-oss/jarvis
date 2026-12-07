@@ -12,7 +12,7 @@ import { guscio } from "./guscio.ts";
 import { normalizza, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
 import type { Stato } from "./protocollo.ts";
-import { altoparlante, parlando } from "./voce/altoparlante.ts";
+import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
 import type { Voce } from "./voce/index.ts";
 
 /** Dopo una risposta, per qualche secondo si può parlare senza ripetere il nome. */
@@ -166,7 +166,9 @@ export class Direttore {
     // eco: Jarvis che si sente parlare. Mentre parla vale solo il nome o "stop".
     // eco: Jarvis che si sente parlare (anche la coda dell'audio dopo la fine). Lo stop passa sempre.
     if (!this.stop(testo) && this.eco(testo, voce.dette)) return;
-    if (parlando() || Date.now() - this.finePausa < 1200) {
+    // registrata mentre Jarvis parlava (anche se Whisper ha finito dopo): vale solo il nome o lo stop
+    const sopraLaVoce = x.inizio !== undefined && x.fine !== undefined && sovrapposizione(x.inizio, x.fine) > 0.25;
+    if (sopraLaVoce || parlando() || Date.now() - this.finePausa < 1200) {
       if (!nome.trovato && !this.stop(testo)) return;
     }
 
