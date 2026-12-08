@@ -155,6 +155,7 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   browser_naviga: "torna indietro",
   browser_attendi: "aspetta la pagina",
   browser_mostra: "mostra il browser",
+  browser_schede: "usa le schede del browser",
   browser_scarica: "scarica un file",
   browser_chiudi: "chiude il browser",
   lavagna_metti: "lo mette sullo schermo",

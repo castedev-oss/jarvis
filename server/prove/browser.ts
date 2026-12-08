@@ -67,13 +67,28 @@ await b.clicca(CAPO, { testo: "Vai alla seconda pagina" });
 await b.naviga(CAPO, "indietro");
 verifica("indietro", /Pagina: Prova/.test(await b.leggi(CAPO)));
 
+// schede: una nuova accanto, si passa dall'una all'altra, si chiude
+await b.gestisciSchede(CAPO, "nuova", undefined, `${url}due`);
+let el = await b.gestisciSchede(CAPO, "elenco");
+verifica("nuova scheda, attiva", /1\. Prova/.test(el) && /2\. Due .*<- attiva/.test(el));
+await b.gestisciSchede(CAPO, "vai", 1);
+verifica("passa alla scheda 1", /Pagina: Prova/.test(await b.leggi(CAPO)));
+await b.gestisciSchede(CAPO, "chiudi", 2);
+el = await b.gestisciSchede(CAPO, "elenco");
+verifica("chiusa la scheda 2", !/2\./.test(el) && /1\. Prova .*<- attiva/.test(el));
+await b.gestisciSchede(CAPO, "nuova", undefined, `${url}due`);
+await b.gestisciSchede(CAPO, "vai", 1);
+
 const pw2 = await b.scrivi(CAPO, { ref: ref(await b.leggi(CAPO), /textbox "Password"/), scrivi: "x", invio: false });
 verifica("password: la finestra compare sulla stessa pagina", b.visibile() && /davanti/.test(pw2) && /Pagina: Prova/.test(await b.leggi(CAPO)));
+verifica("in vista con tutte le schede", /1\. Prova .*<- attiva\n2\. Due/.test(await b.gestisciSchede(CAPO, "elenco")));
 
 // due insieme: Ada apre un'altra pagina nella sua finestra
 const ADA = "vendite/ada";
 const a = await b.apri(ADA, `${url}due`);
 verifica("seconda finestra", b.finestre().length === 2 && /Pagina: Due/.test(a));
+await b.gestisciSchede(ADA, "nuova", undefined, url);
+verifica("le schede di Ada sono sue", /2\. Prova/.test(await b.gestisciSchede(ADA, "elenco")) && !/3\./.test(await b.gestisciSchede(CAPO, "elenco")));
 await b.chiudi(ADA);
 verifica("chiusa la seconda", b.finestre().join() === CAPO);
 await b.chiudi();

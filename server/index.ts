@@ -19,7 +19,7 @@ import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-ja
 import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
 import { motoreQwen, VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
-import { Operai } from "./operai.ts";
+import { chiOperaio, Operai } from "./operai.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
 import type { Comando } from "./protocollo.ts";
@@ -103,7 +103,7 @@ const server = Bun.serve({
       return f ? new Response(Bun.file(f.percorso), { headers: { "content-type": f.tipo, "cache-control": "no-store" } }) : new Response("non trovato", { status: 404 });
     },
     "/mcp": async (req) => (await pronto, gestisciMcp(req, {
-      membro: (token) => squadre.diToken(token),
+      membro: (token) => squadre.diToken(token) ?? operai.diToken(token),
       consumi: () => consumi.testo(),
       squadra: async (azione, a) => {
         if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : []);
@@ -195,6 +195,7 @@ const server = Bun.serve({
           case "scegli": return browser.scegli(chi, { ref, valori: (Array.isArray(a.valori) ? a.valori : [a.valori]).filter((v): v is string => typeof v === "string") });
           case "naviga": return browser.naviga(chi, String(a.verso ?? "indietro"));
           case "mostra": return browser.inVista(chi);
+          case "schede": return browser.gestisciSchede(chi, String(a.azione ?? "elenco"), num(a.numero), typeof a.indirizzo === "string" ? a.indirizzo : undefined);
           case "attendi": return browser.attendi(chi, typeof a.testo === "string" && a.testo ? a.testo : undefined, num(a.secondi));
           case "scarica": return browser.scarica(chi, b);
           case "chiudi": await browser.chiudi(chi); return chi === CAPO ? "Finestra chiusa." : "La tua finestra è chiusa.";
@@ -291,10 +292,15 @@ const direttore = new Direttore({
 
 const operai: Operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
   aggiorna: (lista) => invia({ t: "operai", lista }),
-  finito: (o, riassunto, ok) => { direttore.annunciaFine(o.nome, riassunto, ok); squadre.avanza(); },
+  finito: (o, riassunto, ok) => {
+    direttore.annunciaFine(o.nome, riassunto, ok);
+    squadre.avanza();
+    // la sua finestra di Chrome: dietro le quinte non serve più; visibile, la chiude l'utente
+    if (!browser.visibile()) void browser.chiudi(chiOperaio(o.id));
+  },
   permesso: (o, req) => direttore.permesso(req, `l'operaio su ${o.nome}`),
   attivita: (tipo, testo) => direttore.attivita(tipo, testo),
-}, () => squadre.attivi(), extra, (http) => connettoriPer(http));
+}, () => squadre.attivi(), extra, (http, token) => [...(http ? [serverMcp(`http://${HOST}:${PORTA}/mcp`, token)] : []), ...connettoriPer(http)]);
 const squadre: Squadre = new Squadre({
   cartella: p.cartella,
   fileSessioni: join(p.jarvis, "squadre.json"),
@@ -323,7 +329,9 @@ const sistema = new Sistema(
 );
 sistema.avvia();
 const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"),
-  (chi) => (chi === CAPO ? { nome: config.nome, colore: "#3B82F6" } : squadre.guidatore(chi) ?? { nome: chi, colore: "#9AA0AA" }), {
+  (chi) => (chi === CAPO ? { nome: config.nome, colore: "#3B82F6" }
+    : chi.startsWith("operaio/") ? { nome: `Operaio #${chi.slice(8)}`, colore: "#F59E0B" }
+    : squadre.guidatore(chi) ?? { nome: chi, colore: "#9AA0AA" }), {
   // il capo si vede nell'HUD; i membri finiscono nelle attività (lo fa già squadre)
   azione: (chi, t) => { if (chi === CAPO) direttore.azioneBrowser(t); },
   chiuso: (): void => direttore.appChiusa(),

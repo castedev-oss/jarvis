@@ -1,6 +1,7 @@
 // Operai: agenti in background, ognuno con la sua sessione in progetti/<nome>.
 // Massimo `operai_max` alla volta: consumano i limiti dell'abbonamento.
 import { $ } from "bun";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
@@ -16,14 +17,21 @@ export interface Eventi {
   attivita(tipo: string, testo: string): void;
 }
 
-interface Operaio extends InfoOperaio { agente: Agente; testo: string; sid?: string }
+interface Operaio extends InfoOperaio { agente: Agente; testo: string; sid?: string; token: string }
+
+/** Come si chiama un operaio per il browser e per l'MCP di Jarvis. */
+export const chiOperaio = (id: number) => `operaio/${id}`;
 
 export class Operai {
   private lista: Operaio[] = [];
   private prossimo = 1;
+  /** token MCP -> chi: ogni operaio ha il suo, e con quello la sua finestra di Chrome */
+  private perToken = new Map<string, string>();
 
   /** `altri`: agenti delle squadre al lavoro, che contano nello stesso limite */
-  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0, private extra: ExtraAgente = () => ({}), private mcp: (http: boolean) => McpServer[] = () => []) {}
+  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0, private extra: ExtraAgente = () => ({}), private mcp: (http: boolean, token: string) => McpServer[] = () => []) {}
+
+  diToken(token: string) { return this.perToken.get(token); }
 
   info(): InfoOperaio[] {
     return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, inizio }));
@@ -43,7 +51,9 @@ export class Operai {
     if (!existsSync(join(dir, ".git"))) await $`git init -q`.cwd(dir).nothrow();
 
     const id = this.prossimo++;
-    const o: Operaio = { id, nome, stato: "lavora", passi: [], testo: "", inizio: Date.now(), agente: null as unknown as Agente };
+    const token = randomBytes(24).toString("hex");
+    this.perToken.set(token, chiOperaio(id));
+    const o: Operaio = { id, nome, stato: "lavora", passi: [], testo: "", inizio: Date.now(), agente: null as unknown as Agente, token };
     o.agente = new Agente({
       ...this.extra(`operaio ${nome}`),
       cervello: this.cervello(),
@@ -64,7 +74,7 @@ export class Operai {
     let ok = false;
     try {
       await o.agente.avvia();
-      const sid = await o.agente.nuovaSessione(dir, this.mcp(o.agente.mcpHttp));
+      const sid = await o.agente.nuovaSessione(dir, this.mcp(o.agente.mcpHttp, o.token));
       o.sid = sid;
       const motivo = await o.agente.prompt(sid, istruzioni, (u) => {
         switch (u.sessionUpdate) {
@@ -91,6 +101,7 @@ export class Operai {
       o.testo = String(e instanceof Error ? e.message : e);
     } finally {
       await o.agente.chiudi().catch(() => {});
+      this.perToken.delete(o.token);
     }
     if (ok) o.passi = o.passi.map(() => "fatto");
     this.aggiorna();

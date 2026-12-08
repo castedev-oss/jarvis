@@ -56,10 +56,13 @@ export function sovrapposizione(da: number, a: number) {
  * Mette in coda una clip; restituisce quando finirà di suonare (ms, orologio locale).
  * Voci in streaming: il primo pezzo porta `parole` stimate, gli altri hanno `segue` (e l'ultimo, vuoto, le parole giuste).
  */
+/** JARVIS_MUTO=1: tutto come al solito (frasi, tempi, HUD), ma niente audio. Per le prove. */
+const MUTO = process.env.JARVIS_MUTO === "1";
+
 export async function suona(clip: Clip, testo: string, opz: { segue?: boolean; parole?: { w: string; t: number }[] } = {}) {
   // su macOS la voce passa da jarvis-audio: è lo stesso motore del microfono, così l'eco si toglie
-  const io = voceIO();
-  if (!io && !handle) apri();
+  const io = MUTO ? null : voceIO();
+  if (!io && !handle && !MUTO) apri();
   const mia = generazione;
   const s = ricampiona(clip.samples, clip.rate, RATE);
   const durata = s.length / RATE;
@@ -82,7 +85,7 @@ export async function suona(clip: Clip, testo: string, opz: { segue?: boolean; p
   timerFine = setTimeout(() => { attivo = false; altoparlante.emit("fine"); }, fineLinea - ora + 150);
 
   const pcm = aInt16(s);
-  if (!pcm.length) return fineLinea;
+  if (!pcm.length || MUTO) return fineLinea;
   if (io) { io.suona(pcm); return fineLinea; }
   // scrive a pezzi quando c'è posto nel buffer
   let off = 0;

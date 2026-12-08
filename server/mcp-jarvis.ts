@@ -302,6 +302,19 @@ export const STRUMENTI = [
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "browser_schede",
+    description: "Le schede della tua finestra di Chrome: 'elenco' le mostra numerate; 'nuova' ne apre una (con indirizzo ci va subito) e diventa quella attiva; 'vai' passa alla scheda col numero; 'chiudi' chiude quella col numero (o l'attiva). Gli altri strumenti browser_* agiscono sulla scheda attiva. Utile per confrontare pagine o tenere aperto un sito mentre ne guardi un altro.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        azione: { type: "string", enum: ["elenco", "nuova", "vai", "chiudi"] },
+        numero: { type: "number", description: "vai, chiudi: il numero della scheda da elenco." },
+        indirizzo: { type: "string", description: "nuova: indirizzo o parole da cercare." },
+      },
+      required: ["azione"],
+    },
+  },
+  {
     name: "browser_chiudi",
     description: "Chiude il browser di Jarvis quando l'utente ha finito con il web.",
     inputSchema: { type: "object", properties: {} },
@@ -313,12 +326,18 @@ export const STRUMENTI = [
   },
 ];
 
+/** Il browser per chi lavora in background: una finestra sua, con le sue schede. */
+const browserProprio = (s: (typeof STRUMENTI)[number], di: string) =>
+  s.name === "browser_chiudi" ? { ...s, description: "Chiude la tua finestra di Chrome, con tutte le sue schede, quando hai finito." }
+  : s.name === "browser_apri" ? { ...s, description: s.description.replace("Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede", `Apre una pagina nella tua finestra di Chrome (separata da quelle ${di}: non vi contendete le pagine)`) }
+  : s;
+
+/** Strumenti di un operaio: il suo browser, nella sua finestra. */
+export const STRUMENTI_OPERAIO = STRUMENTI.filter((s) => s.name.startsWith("browser_")).map((s) => browserProprio(s, "di Jarvis e degli altri agenti"));
+
 /** Strumenti di un membro di una squadra: il suo browser, la lavagna, la sua memoria, i colleghi. */
 export const STRUMENTI_MEMBRO = [
-  ...STRUMENTI.filter((s) => s.name.startsWith("browser_") || s.name === "lavagna_metti" || s.name === "lavagna_togli").map((s) =>
-    s.name === "browser_chiudi" ? { ...s, description: "Chiude la tua finestra di Chrome quando hai finito." }
-    : s.name === "browser_apri" ? { ...s, description: s.description.replace("Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede", "Apre una pagina nella tua finestra di Chrome (separata da quelle dei colleghi), che l'utente vede") }
-    : s),
+  ...STRUMENTI.filter((s) => s.name.startsWith("browser_") || s.name === "lavagna_metti" || s.name === "lavagna_togli").map((s) => browserProprio(s, "dei colleghi")),
   {
     name: "ricorda",
     description: "Aggiunge un fatto alla tua memoria (memoria.md nella tua cartella): quello che conviene sapere la prossima volta.",
@@ -342,6 +361,9 @@ export const STRUMENTI_MEMBRO = [
 export function serverMcp(url: string, token = TOKEN_MCP): McpServer {
   return { type: "http", name: "jarvis", url, headers: [{ name: "Authorization", value: `Bearer ${token}` }] };
 }
+
+/** Il capo ha tutto; un operaio ("operaio/<n>") solo il browser; un membro i suoi strumenti. */
+export const strumentiDi = (chi: Chi) => (chi === "capo" ? STRUMENTI : chi.startsWith("operaio/") ? STRUMENTI_OPERAIO : STRUMENTI_MEMBRO);
 
 type Rpc = { jsonrpc: "2.0"; id?: string | number; method: string; params?: Record<string, unknown> };
 
@@ -378,13 +400,13 @@ async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
     case "ping":
       return {};
     case "tools/list":
-      return { tools: chi === "capo" ? STRUMENTI : STRUMENTI_MEMBRO };
+      return { tools: strumentiDi(chi) };
     case "tools/call": {
       const nome = m.params?.name as string;
       const a = (m.params?.arguments ?? {}) as Record<string, unknown>;
       const testo = (t: string, errore = false) => ({ content: [{ type: "text", text: t }], isError: errore });
       try {
-        if (chi !== "capo" && !STRUMENTI_MEMBRO.some((x) => x.name === nome)) return testo(`strumento non disponibile: ${nome}`, true);
+        if (!strumentiDi(chi).some((x) => x.name === nome)) return testo(`strumento non disponibile: ${nome}`, true);
         if (nome === "consumi") return testo(s.consumi());
         if (nome === "passa_a_collega") return testo(await s.passa(chi, String(a.collega ?? ""), String(a.compito ?? ""), a.aspetta === true));
         if (nome.startsWith("squadra_")) return testo(await s.squadra(nome.slice(8) as "crea", a));
