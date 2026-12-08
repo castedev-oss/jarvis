@@ -106,6 +106,8 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   salva_procedura: "si segna come si fa",
   togli_procedura: "toglie una procedura",
   diario: "rilegge il diario",
+  guarda_schermo: "guarda lo schermo",
+  leggi_appunti: "legge gli appunti",
   agenda_aggiungi: "lo segna in agenda",
   agenda_elenco: "guarda l'agenda",
   agenda_togli: "toglie dall'agenda",
@@ -525,8 +527,12 @@ export class Direttore {
     void this.esegui(i.testo, true);
   }
 
+  /** L'ultimo comando dell'utente (non le abitudini): per capire se ha chiesto di guardare lo schermo. */
+  ultimoComando = "";
+
   async esegui(comando: string, programmato = false) {
     if (!programmato && this.locale(comando)) return;
+    if (!programmato) this.ultimoComando = comando;
     const voce = this.d.voce();
     // un comando nuovo mentre il capo lavora: l'ultimo vince
     if (this.inCorso) this.interrompi();

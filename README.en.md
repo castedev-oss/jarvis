@@ -21,6 +21,7 @@ Listening and speech run locally: your voice never leaves the computer. The agen
 
 ### What your computer needs
 
+- **Seeing:** "cosa vedi sullo schermo?" (what do you see on the screen?), "leggimi questo errore" (read me this error), "riassumi quello che ho copiato" (sum up what I copied). Jarvis takes a picture of the main screen or reads the clipboard only when you ask; if the agent tries on its own, Jarvis asks you out loud first. For selected text, copy it first. On macOS the first time it needs the Screen Recording permission (System Settings, Privacy & Security); on Linux it needs one of `grim`, `gnome-screenshot`, `spectacle`, ImageMagick or `scrot`, and `wl-paste`, `xclip` or `xsel` for the clipboard.
 - **Habits and reminders:** "ogni sera alle sette riassumimi la giornata" (every evening at seven sum up my day), "ricordami alle cinque di chiamare il dentista" (remind me at five to call the dentist). Jarvis does them on its own at the right time: a reminder is just said, a job goes to the agent and you hear the result. If it is already talking or working it waits; anything missed by more than half an hour while the computer was asleep is skipped. "Cosa c'è in agenda?" (what is on the agenda?).
 - **Memory:** at least 8 GB; 16 GB if you want the Qwen voice.
 - **Disk:** from 300 MB to 5 GB, depending on the profile:

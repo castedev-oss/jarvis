@@ -9,6 +9,7 @@ import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido,
 import { salvaProcedura, togliProcedura } from "./procedure.ts";
 import { Diario, richiamo } from "./memoria.ts";
 import { adesso, Agenda } from "./agenda.ts";
+import { CHIEDE_APPUNTI, CHIEDE_SCHERMO, fotoSchermo, leggiAppunti } from "./vedere.ts";
 import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
@@ -142,6 +143,17 @@ const server = Bun.serve({
         const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r;
       },
       diario: (g) => diario.testo(g),
+      schermo: async () => {
+        if (!CHIEDE_SCHERMO.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso guardare il suo schermo?"))) throw new Error("l'utente non vuole che guardi lo schermo");
+        const f = await fotoSchermo();
+        direttore.attivita("schermo", "foto dello schermo");
+        return f;
+      },
+      appunti: async () => {
+        if (!CHIEDE_APPUNTI.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso leggere quello che ha copiato?"))) throw new Error("l'utente non vuole che legga gli appunti");
+        direttore.attivita("appunti", "legge il testo copiato");
+        return leggiAppunti();
+      },
       agenda: (azione, a) => {
         const r = azione === "aggiungi" ? agenda.aggiungi(a) : azione === "togli" ? agenda.togli(String(a.id ?? "")) : agenda.testoElenco();
         if (azione !== "elenco") direttore.attivita("agenda", r);

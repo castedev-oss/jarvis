@@ -19,6 +19,7 @@ Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente 
 
 ### Cosa serve al computer
 
+- **Vedere:** "cosa vedi sullo schermo?", "leggimi questo errore", "riassumi quello che ho copiato". Jarvis fa una foto dello schermo principale o legge gli appunti solo quando glielo chiedi; se l'agente ci prova per conto suo, Jarvis ti chiede il permesso a voce. Per un testo selezionato, copialo prima. Su macOS la prima volta serve il permesso Registrazione dello schermo (Impostazioni di Sistema, Privacy e sicurezza); su Linux serve uno tra `grim`, `gnome-screenshot`, `spectacle`, ImageMagick o `scrot`, e per gli appunti `wl-paste`, `xclip` o `xsel`.
 - **Abitudini e promemoria:** "ogni sera alle sette riassumimi la giornata", "ricordami alle cinque di chiamare il dentista", "il lunedì alle nove controlla le mie campagne". Jarvis li fa da solo all'ora giusta: un promemoria lo dice e basta, un lavoro lo passa all'agente e ti dice il risultato. Se sta già parlando o lavorando aspetta; quello che è passato da più di mezz'ora mentre il computer dormiva salta. "Cosa c'è in agenda?", "togli la palestra".
 - **Memoria:** almeno 8 GB; 16 GB se vuoi la voce Qwen.
 - **Spazio:** da 300 MB a 5 GB, a seconda del profilo:
