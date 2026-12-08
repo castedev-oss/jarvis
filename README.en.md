@@ -162,7 +162,7 @@ Open them from the menu bar (Impostazioni) or at http://127.0.0.1:7777/impostazi
 | Claude | `claude` (Pro or Max subscription) | recommended |
 | Codex | `codex login` (ChatGPT) | the working folder becomes a git repo |
 | Grok | `grok login` | needs the `grok` CLI |
-| OpenCode | `opencode auth login` | its own models (OpenCode Zen, some free) or Ollama locally; never the Claude subscription. With Jarvis, terminal commands always ask for permission |
+| OpenCode | `opencode auth login` | its own models (OpenCode Zen, some free) or Ollama locally: install Ollama, pull a model (`ollama pull qwen3:8b`) and Jarvis hands it to OpenCode on its own; never the Claude subscription. By default risky terminal commands ask for permission out loud |
 
 Everything is saved in `.jarvis/config.yaml` in the working folder, which you can also edit by hand.
 

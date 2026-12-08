@@ -8,7 +8,7 @@ import {
 import { homedir } from "node:os";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import { ambienteExtra, ambientePulito, COMANDI, MODI_OPENCODE, type Cervello, type Modo } from "./agenti.ts";
+import { ambienteExtra, ambientePulito, COMANDI, MODI_OPENCODE, modelliOllama, type Cervello, type Modo } from "./agenti.ts";
 
 export type { SessionUpdate, McpServer, RequestPermissionRequest, RequestPermissionResponse };
 
@@ -132,7 +132,8 @@ export class Agente {
   async avvia() {
     const cartella = controllaCartella(this.opz.cartella, this.opz.cervello);
     const { env } = ambientePulito();
-    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...ambienteExtra(this.opz.cervello, this.opz.modo?.() === "liberi") }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    const ollama = this.opz.cervello === "opencode" ? await modelliOllama() : [];
+    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...ambienteExtra(this.opz.cervello, this.opz.modo?.() === "liberi", ollama) }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     this.proc = proc;
     void proc.exited.then((c) => { this.proc = null; this.conn = null; this.opz.morto?.(c); });
 

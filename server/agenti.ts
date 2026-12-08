@@ -49,15 +49,40 @@ export const MODI_OPENCODE: Modo[] = [
 
 export interface Modo { id: string; name: string; description?: string | null }
 
-export function ambienteExtra(c: Cervello, liberi: boolean): Record<string, string> {
+export function ambienteExtra(c: Cervello, liberi: boolean, ollama: string[] = []): Record<string, string> {
   if (c !== "opencode") return {};
   return {
     OPENCODE_CONFIG_CONTENT: JSON.stringify({
       permission: liberi
         ? { bash: "allow", edit: "allow", webfetch: "allow", external_directory: "allow" }
         : { bash: { "*": "allow", ...Object.fromEntries(COMANDI_RISCHIOSI.map((x) => [x, "ask"])) }, edit: "allow", webfetch: "allow", external_directory: "ask" },
+      // OpenCode vede i modelli di Ollama solo se gli si dice dove sono (come nella sua guida)
+      ...(ollama.length ? {
+        provider: {
+          ollama: {
+            npm: "@ai-sdk/openai-compatible",
+            name: "Ollama",
+            options: { baseURL: `${OLLAMA}/v1` },
+            models: Object.fromEntries(ollama.map((n) => [n, { name: n }])),
+          },
+        },
+      } : {}),
     }),
   };
+}
+
+const OLLAMA = "http://127.0.0.1:11434";
+
+/** I modelli già scaricati in Ollama, dalla sua API locale; vuoto se Ollama non c'è o non gira. */
+export async function modelliOllama(url = OLLAMA): Promise<string[]> {
+  try {
+    const r = await fetch(`${url}/api/tags`, { signal: AbortSignal.timeout(1000) });
+    if (!r.ok) return [];
+    const j = (await r.json()) as { models?: { name?: unknown }[] };
+    return (j.models ?? []).map((m) => (typeof m.name === "string" ? m.name : "")).filter((n) => /^[\w.:\/-]{1,120}$/.test(n)).slice(0, 50);
+  } catch {
+    return [];
+  }
 }
 
 /** Anche con i permessi liberi Jarvis chiede prima di spendere soldi. */

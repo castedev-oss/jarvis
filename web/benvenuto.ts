@@ -129,7 +129,13 @@ function mostraModelliAgente() {
   sel.replaceChildren(...parti);
   if (!m.opzioni.some((o) => o.id === modelloAgente)) modelloAgente = "";
   sel.value = modelloAgente;
-  $("nota-modello").textContent = m.opzioni.length > 1 ? `${m.opzioni.length} disponibili col tuo account` : "";
+  let nota = m.opzioni.length > 1 ? `${m.opzioni.length} disponibili col tuo account` : "";
+  // OpenCode in locale passa da Ollama: se non ci sono modelli di Ollama, si dice perché
+  if (cervelloScelto === "opencode" && !m.opzioni.some((o) => o.id.startsWith("ollama/"))) {
+    const mac = dati?.macchina as InfoMacchina | undefined;
+    nota += `${nota ? ". " : ""}${mac?.ollama ? "Ollama è installato ma non gira o non ha modelli (ollama pull, poi ricontrolla)" : "Per i modelli in locale serve Ollama (ollama.com), poi ricontrolla"}`;
+  }
+  $("nota-modello").textContent = nota;
 }
 $<HTMLSelectElement>("modello-agente").onchange = (e) => { modelloAgente = (e.target as HTMLSelectElement).value; };
 

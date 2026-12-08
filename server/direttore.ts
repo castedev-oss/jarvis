@@ -654,7 +654,13 @@ export class Direttore {
   /** Primo avvio: Jarvis si presenta e chiede come vuole essere chiamato. */
   private chiedeNome = false;
   /** La configurazione guidata è finita (nome scelto a mano): la domanda sul nome non vale più. */
-  smettiDiChiedereNome() { this.chiedeNome = false; }
+  smettiDiChiedereNome() {
+    if (!this.chiedeNome) return;
+    this.chiedeNome = false;
+    // se sta ancora facendo la presentazione, smette subito: l'utente ha già finito
+    this.d.voce().interrompi();
+    this.riposo();
+  }
   chiediNome() {
     this.chiedeNome = true;
     this.mostra();

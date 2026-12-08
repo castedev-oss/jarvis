@@ -144,7 +144,7 @@ Si aprono dal menu della barra, alla voce Impostazioni, oppure su http://127.0.0
 | Claude | `claude` (abbonamento Pro o Max) | consigliato |
 | Codex | `codex login` (ChatGPT) | la cartella di lavoro diventa un repo git |
 | Grok | `grok login` | serve il CLI `grok` |
-| OpenCode | `opencode auth login` | i suoi modelli (OpenCode Zen, anche gratuiti) o Ollama in locale; mai l'abbonamento Claude. Con Jarvis i comandi nel terminale chiedono sempre il permesso |
+| OpenCode | `opencode auth login` | i suoi modelli (OpenCode Zen, anche gratuiti) o Ollama in locale: installa Ollama, scarica un modello (`ollama pull qwen3:8b`) e Jarvis lo passa a OpenCode da solo; mai l'abbonamento Claude. Di base i comandi rischiosi nel terminale chiedono il permesso a voce |
 
 Tutto finisce in `.jarvis/config.yaml` nella cartella di lavoro, che si può anche modificare a mano.
 

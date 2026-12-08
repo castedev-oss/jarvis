@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { homedir, tmpdir } from "node:os";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { ambienteExtra, ambientePulito, modoLibero, PAGAMENTO } from "./agenti.ts";
+import { ambienteExtra, ambientePulito, modelliOllama, modoLibero, PAGAMENTO } from "./agenti.ts";
 import { controllaCartella } from "./acp.ts";
 
 test("toglie le variabili che forzerebbero le API a pagamento", () => {
@@ -57,4 +57,16 @@ test("OpenCode con permessi a voce: comandi normali liberi, rischiosi a voce", (
   expect(bash["*"]).toBe("allow");
   for (const c of ["rm *", "sudo *", "git push*", "curl *"]) expect(bash[c]).toBe("ask");
   expect(conf.permission.external_directory).toBe("ask");
+});
+
+test("Ollama: OpenCode riceve i modelli scaricati come fornitore ollama", async () => {
+  expect(JSON.parse(ambienteExtra("opencode", false).OPENCODE_CONFIG_CONTENT!).provider).toBeUndefined();
+  const conf = JSON.parse(ambienteExtra("opencode", false, ["qwen3:8b"]).OPENCODE_CONFIG_CONTENT!);
+  expect(conf.provider.ollama.options.baseURL).toBe("http://127.0.0.1:11434/v1");
+  expect(conf.provider.ollama.models).toEqual({ "qwen3:8b": { name: "qwen3:8b" } });
+  const finto = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ models: [{ name: "qwen3:8b" }, { name: "gpt-oss:20b" }, { name: "x y; rm" }, {}] }) });
+  try {
+    expect(await modelliOllama(`http://127.0.0.1:${finto.port}`)).toEqual(["qwen3:8b", "gpt-oss:20b"]);
+  } finally { finto.stop(true); }
+  expect(await modelliOllama("http://127.0.0.1:1")).toEqual([]);
 });

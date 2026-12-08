@@ -270,3 +270,15 @@ test("modalità bypass: sì da solo, ma prima di pagare chiede", async () => {
   d.scritto("no");
   expect(await r).toEqual({ outcome: { outcome: "selected", optionId: "no" } });
 });
+
+test("fine della configurazione mentre si presenta: la presentazione si ferma", () => {
+  const { d } = prova();
+  const voce = (d as unknown as { d: { voce: () => { interrompi: () => void } } }).d.voce();
+  let fermata = 0;
+  voce.interrompi = () => { fermata++; };
+  d.chiediNome();
+  d.smettiDiChiedereNome();
+  expect(fermata).toBe(1);
+  d.smettiDiChiedereNome(); // già finita: niente da fermare
+  expect(fermata).toBe(1);
+});
