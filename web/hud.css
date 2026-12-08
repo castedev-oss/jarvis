@@ -187,6 +187,53 @@ body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
   border: 1px solid #1B1E24; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .carta .file .forte { color: #5EEAD4; }
 .carta .html { width: 100%; height: 100%; border: 0; background: transparent; }
+/* aggiornato con lo stesso id: cambia sul posto */
+.carta.subito { animation: none; }
+
+/* compiti */
+.carta .conto { font-size: 13px; color: #7C828D; }
+.carta .conto b { font: 400 13px var(--mono); color: #5EEAD4; }
+.carta .filo { height: 2px; margin: 8px 0 6px; background: #1B1E24; border-radius: 1px; overflow: hidden; }
+.carta .filo i { display: block; height: 100%; background: #5EEAD4; transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.carta .compiti { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.carta .compiti li { display: grid; grid-template-columns: 16px 1fr; column-gap: 14px; align-items: baseline; padding: 9px 0; border-top: 1px solid #16191E; font-size: 15.5px; line-height: 1.45; color: #C9CDD4; }
+.carta .compiti li:first-child { border-top: 0; }
+.carta .compiti li i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #3A3F48; transform: translateY(1px); position: relative; }
+.carta .compiti li small { grid-column: 2; font-size: 13px; color: #7C828D; }
+.carta .compiti .stato-in_corso { color: var(--testo); }
+.carta .compiti .stato-in_corso i { box-shadow: inset 0 0 0 1.5px #5EEAD4; }
+.carta .compiti .stato-in_corso i::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #5EEAD4; animation: pulsa 1.6s ease-in-out infinite; }
+.carta .compiti .stato-fatto { color: #6B717C; }
+.carta .compiti .stato-fatto i { background: #5EEAD4; box-shadow: none; opacity: 0.85; }
+.carta .compiti .stato-fatto span { text-decoration: line-through; text-decoration-color: rgba(94, 234, 212, 0.45); }
+.carta .compiti .stato-bloccato i { box-shadow: inset 0 0 0 1.5px #F87171; }
+.carta .compiti .stato-bloccato small { color: #F87171; }
+.carta .compiti li.cambiata { animation: cambiata 1.4s ease; }
+@keyframes cambiata { from { background: rgba(94, 234, 212, 0.10); } }
+
+/* cronologia */
+.carta .cronologia { list-style: none; margin: 0; padding: 0; }
+.carta .cronologia li { display: grid; grid-template-columns: minmax(52px, max-content) 14px 1fr; column-gap: 14px; position: relative; padding-bottom: 16px; }
+.carta .cronologia li:last-child { padding-bottom: 0; }
+.carta .cronologia .quando { font: 13px/1.6 var(--mono); color: #7C828D; text-align: right; white-space: nowrap; }
+.carta .cronologia li i { position: relative; }
+.carta .cronologia li i::before { content: ""; position: absolute; left: 6px; top: 14px; bottom: -16px; width: 1px; background: #23272E; }
+.carta .cronologia li:last-child i::before { display: none; }
+.carta .cronologia li i::after { content: ""; position: absolute; left: 2px; top: 6px; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #4A505A; }
+.carta .cronologia b { display: block; font-weight: 500; font-size: 15.5px; line-height: 1.5; color: #C9CDD4; }
+.carta .cronologia p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.5; color: #7C828D; text-wrap: pretty; }
+.carta .cronologia .fatto i::after { background: #4A505A; box-shadow: none; }
+.carta .cronologia .fatto b { color: #8B909A; }
+.carta .cronologia .adesso i::after { background: #5EEAD4; box-shadow: 0 0 0 4px rgba(94, 234, 212, 0.15); }
+.carta .cronologia .adesso b, .carta .cronologia .adesso .quando { color: #5EEAD4; }
+
+/* progresso e conto alla rovescia */
+.carta .segmenti { display: grid; grid-template-columns: repeat(40, 1fr); gap: 3px; margin-top: 14px; height: 10px; }
+.carta .segmenti i { border-radius: 2px; background: #1B1E24; transition: background 0.3s; }
+.carta .segmenti i.pieno { background: #5EEAD4; }
+.carta.scaduto .valore { color: #5EEAD4; animation: pulsa 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .carta .compiti .stato-in_corso i::after, .carta.scaduto .valore, .carta .compiti li.cambiata { animation: none; } }
+
 .carta .torta { display: flex; gap: 20px; height: 100%; align-items: center; }
 .carta .anello { position: relative; flex: 1; height: 100%; min-width: 0; }
 .carta .legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #9AA0AA; max-width: 50%; }

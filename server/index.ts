@@ -467,6 +467,21 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         invia({ t: "operai", lista: [] });
         break;
       }
+      if (c.quale === "vivi") {
+        const voci = (fatti: number) => ["Leggo il brief del cliente", "Scelgo i colori e il logo", "Scrivo la pagina del menu", "Metto il modulo delle prenotazioni", "Provo sul telefono"]
+          .map((testo, i) => ({ testo, stato: i < fatti ? "fatto" : i === fatti ? "in_corso" : "da_fare", nota: i === 3 ? "aspetta gli orari dal cliente" : undefined }));
+        lavagna.metti({ id: "sito", tipo: "compiti", titolo: "Sito della pizzeria", centro: true, larghezza: 5, dati: { voci: voci(2) } });
+        lavagna.metti({ tipo: "cronologia", titolo: "La sua giornata", larghezza: 4, dati: { eventi: [
+          { quando: "9:00", titolo: "Riunione con Marco", nota: "il preventivo del sito", stato: "fatto" },
+          { quando: "11:30", titolo: "Registrare il video", stato: "adesso" },
+          { quando: "15:00", titolo: "Dentista" },
+          { quando: "19:00", titolo: "Riassunto della giornata", nota: "abitudine di ogni sera", stato: "poi" },
+        ] } });
+        lavagna.metti({ tipo: "progresso", titolo: "Pausa", sottotitolo: "timer", larghezza: 3, dati: { secondi: 95, nota: "poi si torna al video" } });
+        lavagna.metti({ tipo: "progresso", titolo: "Spazio sul disco", larghezza: 3, dati: { valore: 312, totale: 500, unita: "GB" } });
+        setTimeout(() => lavagna.metti({ id: "sito", tipo: "compiti", titolo: "Sito della pizzeria", centro: true, larghezza: 5, dati: { voci: voci(3) } }), 3500);
+        break;
+      }
       if (c.quale === "testo") {
         lavagna.metti({ tipo: "nota", titolo: "Dove si trova il file", dati: { testo: "**Cartella:**\nprogetti/demo\n\n**File:**\nidee.md" } });
         lavagna.metti({ tipo: "nota", titolo: "Idee", larghezza: 8, dati: { testo: "**1. Prima e dopo**\nStesso prompt, a sinistra senza e a destra con.\n\n**2. Un comando, un minuto**\nVideo di 15 secondi.\n\n**3. Il sito in un'ora**\nGancio per chi costruisce con l'AI." } });

@@ -71,3 +71,36 @@ test("lavagna: «togli» e «pulisci lo schermo» la svuotano", async () => {
   expect(loc("togli il sale dalla lista")).toBe(false);
   expect(pulita).toBe(2);
 });
+
+test("compiti, cronologia e progresso: dati puliti, errori chiari", () => {
+  let ultimi: unknown[] = [];
+  const l = new Lavagna(mkdtempSync(join(tmpdir(), "jv-lav-")), (w) => { ultimi = w; });
+  l.metti({ id: "lista", tipo: "compiti", titolo: "Sito", dati: { voci: ["Leggo il brief", { testo: "Scrivo", stato: "in_corso" }, { testo: "Provo", stato: "boh" }, { testo: "" }] } });
+  const w = () => (ultimi as { id: string; dati: Record<string, unknown> }[]).find((x) => x.id === "lista")!;
+  expect(w().dati.voci).toEqual([
+    { testo: "Leggo il brief", stato: "da_fare", nota: undefined },
+    { testo: "Scrivo", stato: "in_corso", nota: undefined },
+    { testo: "Provo", stato: "da_fare", nota: undefined },
+  ]);
+  // stesso id: lo stesso widget, aggiornato
+  l.metti({ id: "lista", tipo: "compiti", titolo: "Sito", dati: { voci: [{ testo: "Leggo il brief", stato: "fatto" }] } });
+  expect(l.elenco()).toHaveLength(1);
+  expect(w().dati.voci).toEqual([{ testo: "Leggo il brief", stato: "fatto", nota: undefined }]);
+  expect(() => l.metti({ tipo: "compiti", titolo: "x", dati: {} })).toThrow(/voci/);
+
+  l.metti({ id: "giorno", tipo: "cronologia", titolo: "Oggi", dati: { eventi: [{ quando: "9:00", titolo: "Riunione", stato: "adesso" }, { quando: "10", titolo: "" }, { titolo: "Dopo", stato: "mai" }] } });
+  expect((l.elenco().find((x) => x.id === "giorno")!.dati.eventi as unknown[])).toEqual([
+    { quando: "9:00", titolo: "Riunione", nota: undefined, stato: "adesso" },
+    { quando: "", titolo: "Dopo", nota: undefined, stato: undefined },
+  ]);
+
+  const prima = Date.now();
+  l.metti({ id: "timer", tipo: "progresso", titolo: "Pausa", dati: { secondi: 90 } });
+  const t = l.elenco().find((x) => x.id === "timer")!.dati as { fine: number; inizio: number };
+  expect(t.fine - t.inizio).toBe(90_000);
+  expect(t.inizio).toBeGreaterThanOrEqual(prima);
+  l.metti({ id: "barra", tipo: "progresso", titolo: "Disco", dati: { valore: 700, totale: 500, unita: "GB" } });
+  expect(l.elenco().find((x) => x.id === "barra")!.dati).toMatchObject({ valore: 500, totale: 500, unita: "GB" });
+  expect(() => l.metti({ tipo: "progresso", titolo: "x", dati: { valore: "tanto" } })).toThrow(/secondi/);
+  expect(l.elenco().find((x) => x.id === "barra")!.altezza).toBe(1);
+});

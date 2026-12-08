@@ -111,7 +111,7 @@ You can run the setup again from the settings.
   - on the left, the workers with the steps of their plan;
   - on the right, the conversation and the activity.
 - **Interrupting:** just talk over it. On macOS (with echo cancellation) after half a second of your voice it goes quiet and takes your sentence as a new command. Everywhere, while it is talking, "stop", "basta", "smetti", "fermo" and "aspetta" stop it even without the name.
-- **Board:** ask for numbers, comparisons or charts ("mettimelo in un grafico", put it in a chart) and Jarvis shows them full screen. It can show charts, tables, notes, images and files from the working folder. "Togli" or "pulisci lo schermo" brings the sphere back.
+- **Board:** ask for numbers, comparisons or charts ("mettimelo in un grafico", put it in a chart) and Jarvis shows them full screen. It can show charts, tables, notes, to-do lists that get ticked off as work goes on, timelines, progress bars and timers that run on their own, images and files from the working folder. "Togli" or "pulisci lo schermo" brings the sphere back.
 - **Teams:** "crea un team vendite: uno controlla le mie ads, uno scrive i post" (create a sales team: one checks my ads, one writes the posts).
   - The members stay around, each with its own memory and its own Chrome window, and they work in parallel.
   - You can talk to one directly: "chiedi a quello delle ads com'è andata la settimana" (ask the ads one how the week went).

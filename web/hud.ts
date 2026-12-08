@@ -503,11 +503,11 @@ if (vista === "sviluppo") {
       if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
-  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie", testo: string) => {
+  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi", testo: string) => {
     const b = document.createElement("button");
     b.textContent = testo;
     b.onclick = () => invia({ t: "lavagna-demo", quale });
     return b;
   };
-  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), lav("notizie", "lavagna: notizie"), lav("squadre", "squadre finte"), form, vol);
+  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), lav("notizie", "lavagna: notizie"), lav("vivi", "lavagna: compiti e timer"), lav("squadre", "squadre finte"), form, vol);
 }

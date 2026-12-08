@@ -47,13 +47,16 @@ export const STRUMENTI = [
       "- numero: {valore, unita?, variazione?: es. '+12% da ieri', nota?}\n" +
       "- tabella: {colonne: [..], righe: [[..], ..], evidenzia?: indice della riga}\n" +
       "- nota: {testo} (frasi brevi; **grassetto** e a capo vanno bene)\n" +
+      "- compiti: {voci: [{testo, stato: da_fare | in_corso | fatto | bloccato, nota?}]}: una lista di cose da fare o i passi di un lavoro; rimettila con lo stesso id man mano che vanno avanti\n" +
+      "- cronologia: {eventi: [{quando: es. '9:00' o 'mar 12', titolo, nota?, stato?: fatto | adesso | poi}]}: una giornata, un piano, una storia, in ordine\n" +
+      "- progresso: {valore, totale?: 100, unita?, nota?} per una barra; oppure {secondi} o {scade: data ISO} per un conto alla rovescia che scorre da solo (un timer)\n" +
       "- immagine: {percorso} di un file nella cartella di lavoro (png, jpg, gif, webp, svg)\n" +
       "- file: {percorso, righe?: quante (max 80), evidenzia?: [testi delle righe da accendere]}\n" +
       "- html: {html} libero, per quello che gli altri tipi non fanno. Gira isolato: niente rete, niente file esterni; CSS e JS solo inline. Sfondo scuro (#07080A), testo #E7E9EE, accento #5EEAD4, font di sistema.",
     inputSchema: {
       type: "object",
       properties: {
-        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "immagine", "file", "html"] },
+        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "immagine", "file", "html"] },
         titolo: { type: "string" },
         sottotitolo: { type: "string", description: "Piccolo, a destra del titolo: unità, fonte, periodo." },
         dati: { type: "object", description: "Dipende dal tipo: vedi la descrizione dello strumento." },

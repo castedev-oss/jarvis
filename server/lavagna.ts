@@ -8,13 +8,13 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, relative, resolve, sep } from "node:path";
 import type { Widget } from "./protocollo.ts";
 
-export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "immagine", "file", "html"] as const;
+export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "immagine", "file", "html"] as const;
 export type Tipo = (typeof TIPI)[number];
 
 /** Misure di partenza (colonne su 12, righe su 4) se il capo non le dice. */
 const MISURE: Record<Tipo, [number, number]> = {
   barre: [5, 4], linee: [6, 4], torta: [4, 3], numero: [3, 1], tabella: [4, 4],
-  nota: [3, 2], immagine: [4, 2], file: [4, 2], html: [6, 4],
+  nota: [3, 2], compiti: [4, 3], cronologia: [4, 3], progresso: [4, 1], immagine: [4, 2], file: [4, 2], html: [6, 4],
 };
 const MAX_WIDGET = 12;
 const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
@@ -33,6 +33,8 @@ const intero = (v: unknown, min: number, max: number, def: number) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
 };
+
+const STATI_COMPITO = ["da_fare", "in_corso", "fatto", "bloccato"];
 
 export class Lavagna {
   private widget: Widget[] = [];
@@ -129,6 +131,33 @@ export class Lavagna {
       }
       case "nota":
         return { testo: testo(d.testo, 1500) };
+      case "compiti": {
+        const voci = Array.isArray(d.voci) ? d.voci.slice(0, 30).map((v) => {
+          const o = (typeof v === "string" ? { testo: v } : v ?? {}) as Record<string, unknown>;
+          return { testo: corto(o.testo, 160), stato: STATI_COMPITO.includes(o.stato as string) ? o.stato : "da_fare", nota: o.nota ? corto(o.nota, 80) : undefined };
+        }).filter((v) => v.testo) : [];
+        if (!voci.length) throw new Error("servono dati.voci: [{testo, stato: da_fare | in_corso | fatto | bloccato, nota?}]");
+        return { voci };
+      }
+      case "cronologia": {
+        const eventi = Array.isArray(d.eventi) ? d.eventi.slice(0, 20).map((v) => {
+          const o = (v ?? {}) as Record<string, unknown>;
+          return { quando: corto(o.quando, 24), titolo: corto(o.titolo, 120), nota: o.nota ? corto(o.nota, 200) : undefined, stato: ["fatto", "adesso", "poi"].includes(o.stato as string) ? o.stato : undefined };
+        }).filter((e) => e.titolo) : [];
+        if (!eventi.length) throw new Error("servono dati.eventi: [{quando, titolo, nota?, stato?: fatto | adesso | poi}]");
+        return { eventi };
+      }
+      case "progresso": {
+        // conto alla rovescia: l'HUD lo fa scorrere da solo fino a `fine`
+        const secondi = Number(d.secondi);
+        const scade = typeof d.scade === "string" ? Date.parse(d.scade) : NaN;
+        const fine = Number.isFinite(secondi) && secondi > 0 ? Date.now() + Math.min(secondi, 86400) * 1000 : Number.isFinite(scade) ? scade : undefined;
+        const base = { nota: d.nota ? corto(d.nota, 120) : undefined };
+        if (fine) return { ...base, fine, inizio: Date.now() };
+        const valore = Number(d.valore), totale = Number(d.totale ?? 100);
+        if (!Number.isFinite(valore) || !Number.isFinite(totale) || totale <= 0) throw new Error("servono dati.valore e dati.totale, oppure dati.secondi (o dati.scade) per un conto alla rovescia");
+        return { ...base, valore: Math.max(0, Math.min(valore, totale)), totale, unita: testo(d.unita, 12) };
+      }
       case "immagine": {
         const { vero, rel } = this.dentro(testo(d.percorso, 400));
         if (!IMMAGINI[extname(vero).toLowerCase()]) throw new Error("immagini: png, jpg, gif, webp o svg");

@@ -23,9 +23,12 @@ const ATTESA_SFERA = 380;
 const PASSO_CARTE = 110;
 const facile = (t: number) => 1 - (1 - t) ** 3;
 
+/** Un widget aggiornato (stesso id) si ridisegna sul posto, senza rientrare né ricostruirsi. */
+let quieto = false;
+
 /** Chiama `f(p)` con p da 0 a 1 per `durata` ms, dopo `ritardo`. Senza movimento: subito 1. */
 function anima(durata: number, ritardo: number, f: (p: number) => void) {
-  if (FERMO.matches) { f(1); return; }
+  if (FERMO.matches || quieto) { f(1); return; }
   f(0);
   const t0 = performance.now() + ritardo;
   const giro = (ora: number) => {
@@ -47,8 +50,11 @@ export function disegnaLavagna(box: HTMLElement, widget: Widget[]): boolean {
   box.replaceChildren(...posti.map(({ w, col, riga }) => {
     const firma = JSON.stringify(w);
     const v = vecchi.get(w.id);
-    // non ridisegnare quello che non è cambiato (niente animazione d'entrata a vuoto)
-    const carta = v && v.dataset.firma === firma ? v : creaCarta(w, base + PASSO_CARTE * nuove++);
+    // non ridisegnare quello che non è cambiato (niente animazione d'entrata a vuoto);
+    // lo stesso widget con dati nuovi cambia sul posto
+    const carta = v && v.dataset.firma === firma ? v
+      : v && v.dataset.tipo === w.tipo ? aggiorna(v, w)
+      : creaCarta(w, base + PASSO_CARTE * nuove++);
     carta.dataset.firma = firma;
     carta.classList.toggle("centro", w === centro);
     carta.style.gridColumn = col;
@@ -61,7 +67,7 @@ export function disegnaLavagna(box: HTMLElement, widget: Widget[]): boolean {
 }
 
 type Posto = { w: Widget; col: string; riga: string };
-const TESTO = new Set(["nota", "numero", "tabella", "file"]);
+const TESTO = new Set(["nota", "numero", "tabella", "file", "compiti", "cronologia", "progresso"]);
 
 /**
  * Righe piene, senza buchi. I widget vanno a righe da 12 colonne nell'ordine in cui arrivano
@@ -123,10 +129,21 @@ export function impagina(widget: Widget[], centro?: Widget): { posti: Posto[]; r
   };
 }
 
-function creaCarta(w: Widget, ritardo: number): HTMLElement {
+function aggiorna(vecchia: HTMLElement, w: Widget): HTMLElement {
+  const prima = JSON.parse(vecchia.dataset.firma ?? "{}") as Widget;
+  quieto = true;
+  try {
+    const c = creaCarta(w, 0, prima.dati as D);
+    c.classList.add("subito");
+    return c;
+  } finally { quieto = false; }
+}
+
+function creaCarta(w: Widget, ritardo: number, prima?: D): HTMLElement {
   const c = document.createElement("article");
   c.className = `carta tipo-${w.tipo}`;
   c.dataset.id = w.id;
+  c.dataset.tipo = w.tipo;
   c.style.animationDelay = `${ritardo}ms`;
   // il contenuto si costruisce quando la carta è quasi arrivata
   const dentro = ritardo + 260;
@@ -151,6 +168,9 @@ function creaCarta(w: Widget, ritardo: number): HTMLElement {
     case "numero": numero(corpo, d, dentro); break;
     case "tabella": tabella(corpo, d); cascata(corpo, "tbody tr", dentro); break;
     case "nota": nota(corpo, d); cascata(corpo, ".nota > *", dentro); break;
+    case "compiti": compiti(corpo, d, prima); cascata(corpo, ".compiti li", dentro); break;
+    case "cronologia": cronologia(corpo, d); cascata(corpo, ".cronologia li", dentro); break;
+    case "progresso": progresso(corpo, d, dentro); break;
     case "immagine": immagine(corpo, d); break;
     case "file": file(corpo, d); break;
     case "html": html(corpo, d); break;
@@ -162,6 +182,7 @@ function creaCarta(w: Widget, ritardo: number): HTMLElement {
 
 /** Le righe arrivano una dopo l'altra (classe e ritardo; il movimento è nel CSS). */
 function cascata(dove: HTMLElement, sel: string, ritardo: number) {
+  if (quieto) return;
   dove.querySelectorAll<HTMLElement>(sel).forEach((e, i) => {
     e.classList.add("arriva");
     e.style.animationDelay = `${ritardo + Math.min(i, 14) * 45}ms`;
@@ -437,6 +458,93 @@ function nota(dove: HTMLElement, d: D) {
     n.append(p);
   }
   dove.append(n);
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, classe = "", testo?: string) => {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (testo !== undefined) e.textContent = testo;
+  return e;
+};
+
+type Voce = { testo: string; stato: string; nota?: string };
+
+/** Lista di cose da fare: un cerchio per stato; quelle cambiate dall'ultima volta si accendono. */
+function compiti(dove: HTMLElement, d: D, prima?: D) {
+  const voci = (d.voci as Voce[]) ?? [];
+  const vecchie = new Map(((prima?.voci as Voce[]) ?? []).map((v) => [v.testo, v.stato]));
+  const fatte = voci.filter((v) => v.stato === "fatto").length;
+  const conto = el("div", "conto");
+  conto.append(el("b", "", String(fatte)), ` di ${voci.length} fatte`);
+  const barra = el("div", "filo");
+  const pieno = el("i");
+  barra.append(pieno);
+  anima(700, 0, (p) => { pieno.style.width = `${(fatte / Math.max(1, voci.length)) * 100 * p}%`; });
+  const ul = el("ul", "compiti");
+  for (const v of voci) {
+    const li = el("li", `stato-${v.stato}${prima && vecchie.get(v.testo) !== v.stato ? " cambiata" : ""}`);
+    li.append(el("i"), el("span", "", v.testo));
+    if (v.nota) li.append(el("small", "", v.nota));
+    ul.append(li);
+  }
+  dove.append(conto, barra, ul);
+}
+
+type Evento = { quando: string; titolo: string; nota?: string; stato?: string };
+
+/** Eventi in ordine su un filo verticale: l'ora a sinistra, il punto acceso su quello di adesso. */
+function cronologia(dove: HTMLElement, d: D) {
+  const ol = el("ol", "cronologia");
+  for (const e of (d.eventi as Evento[]) ?? []) {
+    const li = el("li", e.stato ?? "");
+    const testo = el("div");
+    testo.append(el("b", "", e.titolo));
+    if (e.nota) testo.append(el("p", "", e.nota));
+    li.append(el("span", "quando", e.quando), el("i"), testo);
+    ol.append(li);
+  }
+  dove.append(ol);
+}
+
+const SEGMENTI = 40;
+const orologio = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return `${h ? `${h}:${String(m).padStart(2, "0")}` : String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+};
+
+/** Barra a segmenti con la percentuale, oppure un conto alla rovescia che scorre da solo. */
+function progresso(dove: HTMLElement, d: D, ritardo = 0) {
+  const grande = el("div", "numero");
+  const valore = el("span", "valore");
+  const unita = el("span", "unita");
+  grande.append(valore, unita);
+  const barra = el("div", "segmenti");
+  const seg = Array.from({ length: SEGMENTI }, () => barra.appendChild(el("i")));
+  const riempi = (q: number) => seg.forEach((s, i) => s.classList.toggle("pieno", i < Math.round(q * SEGMENTI)));
+  dove.append(grande, barra);
+  if (d.nota) dove.append(el("div", "piccola", String(d.nota)));
+
+  const fine = Number(d.fine);
+  if (fine) {
+    const inizio = Number(d.inizio) || Date.now();
+    const giro = () => {
+      const resta = fine - Date.now();
+      valore.textContent = orologio(resta);
+      riempi(Math.max(0, resta) / Math.max(1, fine - inizio));
+      dove.closest(".carta")?.classList.toggle("scaduto", resta <= 0);
+      if (resta > 0 && dove.isConnected !== false) setTimeout(giro, 250);
+    };
+    // la carta entra nel DOM dopo: il primo giro lo fa subito, gli altri finché c'è
+    valore.textContent = orologio(fine - Date.now());
+    riempi(Math.max(0, fine - Date.now()) / Math.max(1, fine - inizio));
+    setTimeout(function attendi() { if (dove.isConnected) giro(); else if (Date.now() < fine) setTimeout(attendi, 250); }, 50);
+    return;
+  }
+  const v = Number(d.valore), tot = Number(d.totale) || 100;
+  const q = Math.max(0, Math.min(1, v / tot));
+  unita.textContent = tot === 100 && !d.unita ? "" : `${v.toLocaleString("it-IT")}${d.unita ? ` ${d.unita}` : ""} di ${tot.toLocaleString("it-IT")}${d.unita ? ` ${d.unita}` : ""}`;
+  anima(900, ritardo, (p) => { valore.textContent = `${Math.round(q * 100 * p)}%`; riempi(q * p); });
 }
 
 function immagine(dove: HTMLElement, d: D) {
