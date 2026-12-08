@@ -130,7 +130,9 @@ You can run the setup again from the settings.
 - **Echo:** on a Mac Jarvis does not hear itself, because the microphone uses the system echo cancellation, as in calls. On Windows and Linux, headphones are better for now.
 - **Permissions:** each agent starts in its own default mode (Claude: Auto, Codex: Auto review, OpenCode: asks for risky commands). In the settings, under Permessi (permissions), you pick among the modes the agent offers, and the change applies right away, even in the middle of a job: for example Bypass permissions for Claude or full access for Codex, and the agents build sites and projects, run commands, fill in forms, send messages and contact shops or people without asking; Jarvis asks you out loud only before spending money (paying, buying, subscribing). In the other modes agent requests become spoken questions: you answer yes, no or always. For OpenCode the change restarts the agent.
 - **Web:** "Jarvis, vai su ... e trovami ..." (go to ... and find me ...).
-  - Jarvis uses its own Chrome (Google Chrome must be installed), separate from yours, in a window on the left with its own moving cursor. Jarvis stays small in the top right corner.
+  - Jarvis uses its own Chrome (Google Chrome must be installed), separate from yours. By default it works behind the scenes, with no windows, so it never steals focus while you work.
+  - It sees pages the way an agent does with Claude in Chrome: the page structure and a picture of what is on screen. It clicks, types, scrolls, presses keys and picks from menus.
+  - The window shows up on the left, with its own moving cursor, only when you are needed (a login, an anti-bot check) or when you say "fammi vedere" (show me). In the settings you can keep it always visible.
   - "Chiudi il browser" closes it.
   - It never types passwords: you log in yourself in that window, once, and the profile remembers the session.
   - In the no-questions mode it asks only before paying; in the others it also asks before sending, confirming or downloading. To contact a shop it uses the shop's website, your email or WhatsApp Web in its window (you log in yourself the first time).

@@ -5,7 +5,7 @@ import type { InfoConnettore, InfoConsumi, InfoModello, Messaggio, PresetConnett
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; modo: string; meteo: string;
+  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; browser: string; operai_max: number; modo: string; meteo: string;
   hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
   kokoro: { voce: string }; supertonic: { voce: string }; qwen: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
@@ -190,6 +190,7 @@ function mostra(i: Info) {
   $<HTMLInputElement>("nome").value = c.nome;
   mostraModelliCervello(c, i.modelliCervello);
   $<HTMLSelectElement>("aspetto-vista").value = c.aspetto;
+  $<HTMLSelectElement>("browser").value = c.browser ?? "dietro";
   $<HTMLInputElement>("operai").value = String(c.operai_max);
   mostraModi(c, i.modiCervello);
   $<HTMLInputElement>("meteo").value = c.meteo ?? "";
@@ -336,6 +337,7 @@ $<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${
 $<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
 $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("aspetto-vista").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
+$<HTMLSelectElement>("browser").onchange = (e) => salva({ browser: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("permessi").onchange = (e) => {
   const v = (e.target as HTMLSelectElement).value;
   salva({ modo: v });

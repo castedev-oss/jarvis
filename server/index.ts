@@ -174,14 +174,23 @@ const server = Bun.serve({
         return "Fatto.";
       },
       browser: async (chi, strumento, a) => {
-        const n = typeof a.elemento === "number" ? a.elemento : Number(a.elemento) || undefined;
-        const testo = typeof a.testo === "string" ? a.testo : undefined;
+        const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : undefined);
+        // il ref: "e12"; il vecchio "elemento" numerico vale ancora
+        const ref = typeof a.ref === "string" || typeof a.ref === "number" ? a.ref : typeof a.elemento === "number" || typeof a.elemento === "string" ? a.elemento : undefined;
+        const b = { ref, testo: typeof a.testo === "string" ? a.testo : undefined, x: num(a.x), y: num(a.y) };
         switch (strumento) {
           case "apri": return browser.apri(chi, String(a.indirizzo ?? ""));
-          case "leggi": return browser.leggi(chi);
-          case "clicca": return browser.clicca(chi, n, testo);
-          case "scrivi": return browser.scrivi(chi, n, String(a.testo ?? ""), a.invio === true);
-          case "scarica": return browser.scarica(chi, n, testo);
+          case "leggi": return browser.leggi(chi, a.parte === "interattivi" ? "interattivi" : "tutto", a.testo === true);
+          case "guarda": return browser.guarda(chi);
+          case "clicca": return browser.clicca(chi, { ...b, modo: typeof a.modo === "string" ? a.modo : undefined });
+          case "scrivi": return browser.scrivi(chi, { ref, x: b.x, y: b.y, scrivi: String(a.testo ?? ""), invio: a.invio === true });
+          case "tasto": return browser.tasto(chi, String(a.tasti ?? ""), num(a.volte));
+          case "scorri": return browser.scorri(chi, { ...b, direzione: typeof a.direzione === "string" ? a.direzione : undefined, quanto: num(a.quanto) });
+          case "scegli": return browser.scegli(chi, { ref, valori: (Array.isArray(a.valori) ? a.valori : [a.valori]).filter((v): v is string => typeof v === "string") });
+          case "naviga": return browser.naviga(chi, String(a.verso ?? "indietro"));
+          case "mostra": return browser.inVista(chi);
+          case "attendi": return browser.attendi(chi, typeof a.testo === "string" && a.testo ? a.testo : undefined, num(a.secondi));
+          case "scarica": return browser.scarica(chi, b);
           case "chiudi": await browser.chiudi(chi); return chi === CAPO ? "Finestra chiusa." : "La tua finestra è chiusa.";
           default: throw new Error(`strumento sconosciuto: browser_${strumento}`);
         }
@@ -269,7 +278,7 @@ const direttore = new Direttore({
   svuotaOrecchie: () => orecchie.svuota(),
   chiudiApp: () => void browser.chiudi(),
   // solo la finestra del capo tiene Jarvis piccolo: quelle dei membri lavorano per conto loro
-  appAperta: (): boolean => browser.finestre().includes(CAPO),
+  appAperta: (): boolean => browser.visibile() && browser.finestre().includes(CAPO),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
 });
@@ -316,6 +325,7 @@ const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella
   mostra: () => { guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
   liberi: () => modoLibero(config.modo),
+  dietro: () => config.browser !== "davanti",
 });
 
 
@@ -417,6 +427,7 @@ function applica(mod: Record<string, unknown>): Config {
   c.cervello = (testo(mod.cervello, [...CERVELLI]) as Config["cervello"]) ?? c.cervello;
   if (typeof mod.modello === "string") c.modello = mod.modello.trim().slice(0, 120);
   c.aspetto = (testo(mod.aspetto, ["overlay", "schermo_intero"]) as Config["aspetto"]) ?? c.aspetto;
+  c.browser = (testo(mod.browser, ["dietro", "davanti"]) as Config["browser"]) ?? c.browser;
   const nome = nomeValido(mod.nome);
   if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);

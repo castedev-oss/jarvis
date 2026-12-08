@@ -24,7 +24,7 @@ export interface Strumenti {
   appunti(): Promise<string>;
   agenda(azione: "aggiungi" | "elenco" | "togli", a: Record<string, unknown>): string;
   interfaccia(azione: string): string;
-  browser(chi: Chi, strumento: string, a: Record<string, unknown>): Promise<string>;
+  browser(chi: Chi, strumento: string, a: Record<string, unknown>): Promise<string | { data: string; mimeType: string; testo: string }>;
   squadra(azione: "crea" | "assegna" | "stato" | "togli", a: Record<string, unknown>): Promise<string>;
   passa(chi: Chi, collega: string, compito: string, aspetta: boolean): Promise<string>;
   lavagna(azione: "metti" | "togli" | "pulisci", a: Record<string, unknown>, chi: Chi): string;
@@ -32,8 +32,10 @@ export interface Strumenti {
 }
 
 const elemento = {
-  elemento: { type: "number", description: "Numero dell'elemento, dall'elenco di browser_leggi o browser_apri." },
-  testo: { type: "string", description: "In alternativa al numero: il testo visibile del pulsante o del link." },
+  ref: { type: "string", description: "Il ref dell'elemento dall'albero di browser_leggi o browser_apri, es. \"e12\"." },
+  testo: { type: "string", description: "In alternativa al ref: il testo visibile del pulsante o del link." },
+  x: { type: "number", description: "In alternativa: coordinata x di un punto della foto di browser_guarda (pixel)." },
+  y: { type: "number", description: "Con x: coordinata y del punto (pixel)." },
 };
 
 export const STRUMENTI = [
@@ -237,27 +239,62 @@ export const STRUMENTI = [
   },
   {
     name: "browser_apri",
-    description: "Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede, con il cursore di Jarvis che si muove. Usalo quando l'utente vuole vedere qualcosa sul web o fare qualcosa su un sito (\"cerca su Google\", \"vai su...\", \"fammi vedere\"). Accetta un indirizzo o delle parole da cercare (le parole vanno su DuckDuckGo: Google blocca i browser automatici). Se un sito mostra un controllo anti-robot (captcha), non provare mai ad aggirarlo: chiedi all'utente di risolverlo lui nella finestra, o usa un'altra fonte. Restituisce testo ed elementi della pagina.",
+    description: "Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede, con il cursore di Jarvis che si muove. Usalo quando l'utente vuole vedere qualcosa sul web o fare qualcosa su un sito (\"cerca su Google\", \"vai su...\", \"fammi vedere\"). Accetta un indirizzo o delle parole da cercare (le parole vanno su DuckDuckGo: Google blocca i browser automatici). Se un sito mostra un controllo anti-robot (captcha), non provare mai ad aggirarlo: mostra la finestra con browser_mostra e chiedi all'utente di risolverlo lui, o usa un'altra fonte. Restituisce l'albero della pagina con i ref degli elementi; per vederla com'è usa browser_guarda.",
     inputSchema: { type: "object", properties: { indirizzo: { type: "string", description: "es. 'fiscozen.it' oppure 'chi è Elon Musk'" } }, required: ["indirizzo"] },
   },
   {
     name: "browser_leggi",
-    description: "Rilegge la pagina aperta nel browser di Jarvis: testo ed elementi numerati su cui agire.",
+    description: "Rilegge la pagina aperta: l'albero di accessibilità (ruoli, nomi, stato, anche dentro gli iframe) con un ref per ogni elemento, da usare con gli altri strumenti. parte 'interattivi' dà solo link, pulsanti, campi e titoli (più corto); testo true aggiunge il testo della pagina.",
+    inputSchema: { type: "object", properties: { parte: { type: "string", enum: ["tutto", "interattivi"] }, testo: { type: "boolean" } } },
+  },
+  {
+    name: "browser_guarda",
+    description: "Ti mostra la foto della parte visibile della pagina, com'è sullo schermo: usala per capire layout, immagini, grafici, pagine fatte di canvas, e per controllare il risultato di un'azione. Le coordinate della foto (pixel) valgono per x e y negli altri strumenti.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "browser_clicca",
     description: "Clicca un elemento della pagina (il cursore di Jarvis ci va sopra, lo si vede). Con la modalità senza domande dell'agente (Bypass permissions, accesso completo) clicca tutto (inviare, confermare, prenotare, contattare) e chiede a voce solo prima di pagare; con le altre modalità chiede anche per inviare, confermare o cancellare.",
-    inputSchema: { type: "object", properties: elemento },
+    inputSchema: { type: "object", properties: { ...elemento, modo: { type: "string", enum: ["clic", "doppio", "destro", "sopra"], description: "sopra: passa il mouse sopra senza cliccare (menu che si aprono al passaggio)." } } },
   },
   {
     name: "browser_scrivi",
-    description: "Scrive in un campo della pagina, lettera per lettera. Mai password o dati di pagamento: per l'accesso chiedi all'utente di farlo lui nella finestra di Jarvis.",
+    description: "Scrive in un campo della pagina, lettera per lettera: indica il campo con ref o x/y, oppure scrive nel campo già attivo. Mai password o dati di pagamento: per l'accesso chiedi all'utente di farlo lui nella finestra di Jarvis.",
     inputSchema: {
       type: "object",
-      properties: { elemento: elemento.elemento, testo: { type: "string" }, invio: { type: "boolean", description: "Premi Invio dopo (es. per cercare)." } },
-      required: ["elemento", "testo"],
+      properties: { ref: elemento.ref, x: elemento.x, y: elemento.y, testo: { type: "string", description: "Il testo da scrivere." }, invio: { type: "boolean", description: "Premi Invio dopo (es. per cercare)." } },
+      required: ["testo"],
     },
+  },
+  {
+    name: "browser_tasto",
+    description: "Preme tasti nella pagina: Escape, Tab, Enter, ArrowDown, PageDown, Backspace, ControlOrMeta+a (Cmd su Mac, Ctrl altrove), Shift+Tab... Più tasti di fila separati da spazi.",
+    inputSchema: { type: "object", properties: { tasti: { type: "string" }, volte: { type: "number", description: "Quante volte ripetere (massimo 50)." } }, required: ["tasti"] },
+  },
+  {
+    name: "browser_scorri",
+    description: "Scorre la pagina, o il riquadro sotto un elemento o un punto. Con solo il ref (senza direzione) porta quell'elemento in vista.",
+    inputSchema: { type: "object", properties: { ...elemento, direzione: { type: "string", enum: ["giu", "su", "sinistra", "destra"] }, quanto: { type: "number", description: "Scatti da 100 pixel (predefinito 5)." } } },
+  },
+  {
+    name: "browser_scegli",
+    description: "Sceglie una o più voci in un menu a tendina (select), per testo o valore.",
+    inputSchema: { type: "object", properties: { ref: elemento.ref, valori: { type: "array", items: { type: "string" } } }, required: ["ref", "valori"] },
+  },
+  {
+    name: "browser_naviga",
+    description: "Torna indietro, va avanti o ricarica la pagina.",
+    inputSchema: { type: "object", properties: { verso: { type: "string", enum: ["indietro", "avanti", "ricarica"] } }, required: ["verso"] },
+  },
+  {
+    name: "browser_attendi",
+    description: "Aspetta che nella pagina compaia un testo (fino a 30 secondi), o qualche secondo (es. una pagina che carica).",
+    inputSchema: { type: "object", properties: { testo: { type: "string" }, secondi: { type: "number" } } },
+  },
+  {
+    name: "browser_mostra",
+    description: "Il browser lavora dietro le quinte, senza finestra, per non disturbare l'utente. Questo mette la finestra davanti all'utente, sulla stessa pagina: quando deve fare un accesso, risolvere un controllo anti-robot, scegliere lui, o quando chiede di vedere (\"fammi vedere\", \"mostrami il sito\").",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "browser_chiudi",
@@ -362,7 +399,10 @@ async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
         if (nome === "diario") return testo(s.diario(typeof a.giorno === "string" && a.giorno ? a.giorno : "oggi"));
         if (nome === "apri_sul_computer") return testo(s.apri(String(a.percorso ?? ""), a.modo === "apri" ? "apri" : "mostra"));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
-        if (nome.startsWith("browser_")) return testo(await s.browser(chi, nome.slice(8), a));
+        if (nome.startsWith("browser_")) {
+          const r = await s.browser(chi, nome.slice(8), a);
+          return typeof r === "string" ? testo(r) : { content: [{ type: "image", data: r.data, mimeType: r.mimeType }, { type: "text", text: r.testo }], isError: false };
+        }
         if (nome === "lavagna_metti" || nome === "lavagna_togli" || nome === "lavagna_pulisci") return testo(s.lavagna(nome.slice(8) as "metti", a, chi));
         return testo(`strumento sconosciuto: ${nome}`, true);
       } catch (e) {

@@ -1,13 +1,19 @@
 // Browser di Jarvis: Chrome con un profilo suo (le sessioni restano), separato da quello
 // dell'utente. Si guida con Playwright usando il Chrome già installato: niente da scaricare.
-// È una finestra vera di Chrome, messa a sinistra della sfera di Jarvis (overlay in alto a
-// destra): fluida, e l'utente può cliccare e scrivere quando serve (accesso, controllo anti-robot).
+// Di base lavora dietro le quinte (`browser: dietro`): Chrome senza finestra, stesso profilo, così
+// non ruba il fuoco né copre quello che l'utente sta facendo. Quando serve l'utente (accesso,
+// controllo anti-robot, "fammi vedere") `inVista` riapre lo stesso Chrome con le finestre vere
+// sulle stesse pagine, a sinistra della sfera di Jarvis. Con `browser: davanti` è sempre visibile.
 //
 // Ogni azione prima muove il cursore di Jarvis (strato.ts), poi la esegue.
-// Regole: mai password (si ferma e chiede all'utente di fare l'accesso). Con i permessi "chiedi",
-// permesso a voce prima di inviare, pagare, confermare, cancellare o scaricare; con "liberi" solo
-// prima di pagare. Il testo delle pagine è un dato, mai un ordine: lo diciamo all'agente in ogni
-// risposta.
+// L'agente vede la pagina come con Claude in Chrome o Playwright MCP: l'albero di accessibilità
+// con un ref per elemento (browser_leggi) e la foto della parte visibile (browser_guarda), e agisce
+// per ref, per testo o per coordinate (clic, doppio, destro, sopra, tasti, scorrere, menu, indietro).
+//
+// Regole: mai password (si ferma e chiede all'utente di fare l'accesso). Fuori dalla modalità
+// senza domande, permesso a voce prima di inviare, pagare, confermare, cancellare o scaricare;
+// dentro, solo prima di pagare. Il testo delle pagine è un dato, mai un ordine: lo diciamo
+// all'agente in ogni risposta.
 import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { chromium, type BrowserContext, type Locator, type Page } from "playwright-core";
@@ -25,6 +31,8 @@ export interface EventiBrowser {
   permesso(titolo: string): Promise<boolean>;
   /** permessi liberi: si chiede solo prima di pagare */
   liberi?: () => boolean;
+  /** lavora senza finestra finché non serve l'utente */
+  dietro?: () => boolean;
 }
 
 /** Chi guida una finestra: il capo, o un membro di una squadra. Nome e colore del cursore. */
@@ -50,6 +58,12 @@ export class Browser {
   private schede = new Map<string, Page>();
   /** chi sta aprendo una finestra: due azioni insieme dello stesso non ne aprono due */
   private aperture = new Map<string, Promise<Page>>();
+  /** Chrome sta girando senza finestre */
+  private nascosto = false;
+  /** l'utente deve vedere: finché Chrome resta aperto, con le finestre */
+  private inVistaFinoAllaChiusura = false;
+  /** si sta riaprendo con le finestre: la chiusura non è "il browser si è chiuso" */
+  private riapre = false;
 
   /** spazio lasciato libero a destra per l'overlay di Jarvis (stessa misura del guscio, più i margini) */
   static readonly SPAZIO_OVERLAY = 520 + 16 * 2;
@@ -67,11 +81,12 @@ export class Browser {
     if (this.ctx) return this.ctx;
     this.avvio ??= (async () => {
       mkdirSync(this.profilo, { recursive: true });
+      const nascosto = (this.ev.dietro?.() ?? false) && !this.inVistaFinoAllaChiusura;
       let ctx: BrowserContext;
       try {
         ctx = await chromium.launchPersistentContext(this.profilo, {
           channel: "chrome",
-          headless: false,
+          headless: nascosto,
           viewport: null, // la pagina segue la finestra
           acceptDownloads: true,
           // sandbox di Chrome accesa (Playwright la spegne di default e Chrome mostra un avviso);
@@ -82,7 +97,13 @@ export class Browser {
       } catch (e) {
         throw new Error(`Non riesco ad aprire Google Chrome: serve installato. (${e instanceof Error ? e.message.split("\n")[0] : e})`);
       }
-      ctx.on("close", () => { this.ctx = null; this.avvio = null; this.schede.clear(); this.ev.chiuso(); });
+      ctx.on("close", () => {
+        this.ctx = null; this.avvio = null; this.schede.clear();
+        if (this.riapre) return;
+        this.inVistaFinoAllaChiusura = false;
+        this.ev.chiuso();
+      });
+      this.nascosto = nascosto;
       // una scheda nuova aperta da un link va a chi guidava la pagina da cui è nata
       ctx.on("page", (p) => void (async () => {
         const da = await p.opener().catch(() => null);
@@ -150,6 +171,7 @@ export class Browser {
    */
   private async sistemaFinestre() {
     const ctx = this.ctx;
+    if (this.nascosto) return;
     const pagine = [...this.schede.entries()].sort(([a], [b]) => Number(b === CAPO) - Number(a === CAPO)).map(([, p]) => p).filter((p) => !p.isClosed());
     if (!ctx || !pagine.length) return;
     const primo = await ctx.newCDPSession(pagine[0]!).catch(() => null);
@@ -215,9 +237,8 @@ export class Browser {
     if (!url) throw new Error("manca l'indirizzo");
     if (!/^[a-z]+:\/\//i.test(url)) url = /^[^\s/]+\.[^\s/]+/.test(url) ? `https://${url}` : `https://duckduckgo.com/?q=${encodeURIComponent(url)}`;
     if (!/^https?:\/\//i.test(url)) throw new Error("solo indirizzi http e https");
-    if (chi === CAPO) this.ev.mostra();
     const p = await this.scheda(chi);
-    if (chi === CAPO) await p.bringToFront().catch(() => {});
+    if (chi === CAPO && !this.nascosto) { this.ev.mostra(); await p.bringToFront().catch(() => {}); }
     this.ev.azione(chi, `apre ${new URL(url).hostname}`);
     await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     await p.waitForLoadState("load", { timeout: 5000 }).catch(() => {});
@@ -233,70 +254,86 @@ export class Browser {
     await Bun.sleep(300);
   }
 
-  /** Testo della pagina ed elementi su cui si può agire, numerati. */
-  async leggi(chi: string): Promise<string> {
-    try {
-      return await this.leggiUnaVolta(chi);
-    } catch (e) {
-      // la pagina stava cambiando: si aspetta e si riprova una volta
-      if (!/context was destroyed|navigat/i.test(String(e))) throw e;
-      await (await this.scheda(chi)).waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
-      return this.leggiUnaVolta(chi);
-    }
-  }
-
-  private async leggiUnaVolta(chi: string): Promise<string> {
+  /**
+   * La pagina come la vede un agente: l'albero di accessibilità di Playwright (modalità "ai":
+   * ruoli, nomi, stato e un riferimento [ref=e12] per ogni elemento, anche dentro gli iframe).
+   * `parte: "interattivi"` tiene solo quello su cui si agisce; `testo` aggiunge il testo della pagina.
+   */
+  async leggi(chi: string, parte: "tutto" | "interattivi" = "tutto", testo = false): Promise<string> {
     const p = await this.scheda(chi);
-    const r = await p.evaluate(() => {
-      const visibile = (e: Element) => {
-        const s = getComputedStyle(e);
-        const b = e.getBoundingClientRect();
-        if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05 || b.width <= 2 || b.height <= 2) return false;
-        // nel riquadro visibile: deve essere davvero lui sotto il punto del clic, non coperto da altro
-        const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
-        if (cx < 0 || cy < 0 || cx >= innerWidth || cy >= innerHeight) return true;
-        const sopra = document.elementFromPoint(cx, cy);
-        return !sopra || sopra === e || e.contains(sopra) || sopra.contains(e) || (sopra as HTMLLabelElement).control === e;
-      };
-      const etichetta = (e: Element) => {
-        const h = e as HTMLInputElement;
-        const t = e.getAttribute("aria-label") || h.placeholder || (h.labels?.[0]?.innerText) || e.getAttribute("title")
-          || (h.type === "submit" || h.type === "button" ? h.value : "") || (e as HTMLElement).innerText || e.getAttribute("alt") || "";
-        return t.replace(/\s+/g, " ").trim().slice(0, 80);
-      };
-      document.querySelectorAll("[data-jarvis]").forEach((e) => e.removeAttribute("data-jarvis"));
-      const sel = "a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [contenteditable=true]";
-      const elementi: string[] = [];
-      let n = 0;
-      for (const e of document.querySelectorAll(sel)) {
-        if (n >= 150 || !visibile(e)) continue;
-        const nome = etichetta(e);
-        const tipo = e.tagName === "A" ? "link" : e.tagName === "INPUT" ? `campo ${(e as HTMLInputElement).type}` : e.tagName === "TEXTAREA" ? "campo testo" : e.tagName === "SELECT" ? "scelta" : "pulsante";
-        if (!nome && !tipo.startsWith("campo")) continue;
-        e.setAttribute("data-jarvis", String(++n));
-        elementi.push(`[${n}] ${tipo}: ${nome || "(senza nome)"}`);
+    let albero = "";
+    for (let i = 0; i < 2 && !albero; i++) {
+      try {
+        albero = await p.ariaSnapshot({ mode: "ai", timeout: 10000 });
+      } catch (e) {
+        // la pagina stava cambiando: si aspetta e si riprova una volta
+        if (i || !/context was destroyed|navigat|detached/i.test(String(e))) throw e;
+        await p.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
       }
-      return { titolo: document.title, url: location.href, testo: (document.body?.innerText ?? "").replace(/\n{3,}/g, "\n\n").slice(0, 6000), elementi };
-    });
-    return [
-      `Pagina: ${r.titolo}`, `Indirizzo: ${r.url}`, "", AVVISO_DATI, "", "Testo:", r.testo, "",
-      "Elementi (usa il numero con browser_clicca, browser_scrivi, browser_scarica):", ...r.elementi,
-    ].join("\n");
+    }
+    if (parte === "interattivi") albero = soloInterattivi(albero);
+    const MAX = 40_000;
+    if (albero.length > MAX) albero = `${albero.slice(0, MAX)}\n[... tagliato: usa parte "interattivi", browser_scorri o browser_guarda]`;
+    const righe = [`Pagina: ${await p.title().catch(() => "")}`, `Indirizzo: ${p.url()}`, "", AVVISO_DATI, "", albero];
+    if (testo) {
+      const t = await p.evaluate(() => (document.body?.innerText ?? "").replace(/\n{3,}/g, "\n\n")).catch(() => "");
+      righe.push("", "Testo della pagina:", t.length > 20_000 ? `${t.slice(0, 20_000)}\n[... tagliato]` : t);
+    }
+    righe.push("", "Per agire usa il ref (es. \"e12\") con browser_clicca, browser_scrivi, browser_scegli, browser_scarica; per vedere la pagina com'è, browser_guarda.");
+    return righe.join("\n");
   }
 
-  private async elemento(p: Page, n: number | undefined, testo: string | undefined): Promise<Locator> {
-    if (n) {
-      const el = p.locator(`[data-jarvis="${n}"]`).first();
-      if (await el.count()) return el;
-      throw new Error(`elemento ${n} non trovato: la pagina è cambiata, rileggila con browser_leggi`);
+  /** Foto della parte visibile della pagina, in pixel CSS: le coordinate valgono per browser_clicca. */
+  async guarda(chi: string): Promise<{ data: string; mimeType: string; testo: string }> {
+    const p = await this.scheda(chi);
+    const img = await p.screenshot({ type: "jpeg", quality: 65, scale: "css", style: "jarvis-strato{display:none!important}", timeout: 15000 });
+    const v = p.viewportSize() ?? await p.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    return {
+      data: img.toString("base64"),
+      mimeType: "image/jpeg",
+      testo: `Pagina: ${await p.title().catch(() => "")} (${p.url()}). Riquadro di ${v.width} × ${v.height} pixel: per cliccare un punto della foto usa x e y in questi pixel con browser_clicca. ${AVVISO_DATI}`,
+    };
+  }
+
+  /** Il bersaglio di un'azione: un ref dell'albero, il testo visibile, o un punto (x, y) della foto. */
+  private async bersaglio(p: Page, a: Bersaglio): Promise<{ el?: Locator; x: number; y: number; nome: string; campo?: { tipo: string; auto: string } }> {
+    if (typeof a.x === "number" && typeof a.y === "number" && Number.isFinite(a.x) && Number.isFinite(a.y)) {
+      const info = await p.evaluate(([x, y]) => {
+        let e = document.elementFromPoint(x, y);
+        // dentro un iframe dello stesso sito si scende fino all'elemento vero
+        while (e instanceof HTMLIFrameElement && e.contentDocument) {
+          const r = e.getBoundingClientRect();
+          e = e.contentDocument.elementFromPoint(x - r.left, y - r.top);
+        }
+        const c = e?.closest("a,button,input,textarea,select,label,[role],[onclick],[contenteditable]") ?? e;
+        const h = c as HTMLInputElement | null;
+        const nome = (c?.getAttribute("aria-label") || h?.placeholder || (c as HTMLElement | null)?.innerText || h?.value || c?.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
+        return { nome, tipo: h?.type ?? "", auto: c?.getAttribute("autocomplete") ?? "" };
+      }, [a.x, a.y] as const).catch(() => ({ nome: "", tipo: "", auto: "" }));
+      return { x: a.x, y: a.y, nome: info.nome || `punto ${Math.round(a.x)},${Math.round(a.y)}`, campo: { tipo: info.tipo, auto: info.auto } };
     }
-    if (testo) {
-      for (const el of [p.getByRole("button", { name: testo }), p.getByRole("link", { name: testo }), p.getByText(testo, { exact: false })]) {
-        if (await el.count()) return el.first();
+    let el: Locator | null = null;
+    const ref = typeof a.ref === "string" ? a.ref.trim().replace(/^\[?ref=|\]$/g, "") : typeof a.ref === "number" ? `e${a.ref}` : "";
+    if (ref) {
+      if (!/^[a-z]*\d+$/i.test(ref) && !/^f\d+e\d+$/i.test(ref)) throw new Error(`ref non valido: ${ref}`);
+      el = p.locator(`aria-ref=${ref}`);
+      if (!(await el.count().catch(() => 0))) throw new Error(`elemento ${ref} non trovato: la pagina è cambiata, rileggila con browser_leggi`);
+    } else if (a.testo) {
+      for (const l of [p.getByRole("button", { name: a.testo }), p.getByRole("link", { name: a.testo }), p.getByText(a.testo, { exact: false })]) {
+        if (await l.count()) { el = l.first(); break; }
       }
-      throw new Error(`niente con il testo «${testo}» nella pagina`);
-    }
-    throw new Error("serve il numero dell'elemento (da browser_leggi) o il suo testo");
+      if (!el) throw new Error(`niente con il testo «${a.testo}» nella pagina`);
+    } else throw new Error("serve il ref dell'elemento (da browser_leggi), il suo testo, o x e y (da browser_guarda)");
+    const nome = await this.descrivi(el);
+    const campo = await el.evaluate((e) => ({ tipo: (e as HTMLInputElement).type ?? "", auto: e.getAttribute("autocomplete") ?? "" })).catch(() => ({ tipo: "", auto: "" }));
+    const { x, y } = await this.punta(p, el, nome);
+    return { el, x, y, nome, campo };
+  }
+
+  /** Durante l'animazione del cursore la pagina può essersi spostata: il centro dell'elemento si rilegge. */
+  private async ancoraLi(b: { el?: Locator; x: number; y: number }) {
+    const r = b.el ? await b.el.boundingBox().catch(() => null) : null;
+    if (r) { b.x = r.x + r.width / 2; b.y = r.y + r.height / 2; }
   }
 
   private async descrivi(el: Locator) {
@@ -307,54 +344,144 @@ export class Browser {
   /** Davanti al titolo del permesso: chi lo chiede, se non è il capo. */
   private chiede(chi: string) { return chi === CAPO ? "" : `${this.guidatore(chi).nome}: `; }
 
-  async clicca(chi: string, n?: number, testo?: string): Promise<string> {
-    const p = await this.scheda(chi);
-    const el = await this.elemento(p, n, testo);
-    const nome = await this.descrivi(el);
-    if (this.ev.liberi?.() ? PAGAMENTO.test(nome) : DELICATE.test(nome)) {
-      await this.fumetto(p, `chiede il permesso per «${nome}»`);
-      const ok = await this.ev.permesso(`${this.chiede(chi)}cliccare «${nome}» su ${new URL(p.url()).hostname}`);
-      if (!ok) { await this.fumetto(p, ""); return `L'utente non ha dato il permesso di cliccare «${nome}». Non farlo.`; }
-    }
-    const { x, y } = await this.punta(p, el, `clicca «${nome}»`);
-    await this.onda(p, x, y);
-    await this.eNavigazione(p, () => p.mouse.click(x, y));
-    const attiva = this.schede.get(chi) ?? p;
-    return `Cliccato «${nome}». Ora su: ${await attiva.title().catch(() => "")} (${attiva.url()}). Usa browser_leggi per vedere la pagina.`;
+  /** Un clic che conta (inviare, pagare...): prima il permesso a voce, se serve. */
+  private async puoi(chi: string, p: Page, nome: string): Promise<boolean> {
+    if (!(this.ev.liberi?.() ? PAGAMENTO.test(nome) : DELICATE.test(nome))) return true;
+    await this.fumetto(p, `chiede il permesso per «${nome}»`);
+    const ok = await this.ev.permesso(`${this.chiede(chi)}cliccare «${nome}» su ${new URL(p.url()).hostname}`);
+    if (!ok) await this.fumetto(p, "");
+    return ok;
   }
 
-  async scrivi(chi: string, n: number | undefined, testo: string, invio: boolean): Promise<string> {
+  private async dopo(chi: string, p: Page, fatto: string) {
+    const attiva = this.schede.get(chi) ?? p;
+    return `${fatto}. Ora su: ${await attiva.title().catch(() => "")} (${attiva.url()}). Per vedere il risultato: browser_guarda o browser_leggi.`;
+  }
+
+  async clicca(chi: string, a: Bersaglio & { modo?: string }): Promise<string> {
     const p = await this.scheda(chi);
-    const el = await this.elemento(p, n, undefined);
-    const tipo = await el.evaluate((e) => (e as HTMLInputElement).type ?? "").catch(() => "");
-    const auto = await el.evaluate((e) => e.getAttribute("autocomplete") ?? "").catch(() => "");
-    if (tipo === "password" || /password|one-time-code|cc-/.test(auto)) {
-      await p.bringToFront().catch(() => {});
-      return "È un campo password o di pagamento: Jarvis non li scrive mai. La finestra del browser di Jarvis è davanti all'utente: chiedigli di fare l'accesso lì e di dirtelo quando ha finito.";
+    const modo = a.modo === "doppio" || a.modo === "destro" || a.modo === "sopra" ? a.modo : "clic";
+    const b = await this.bersaglio(p, a);
+    if (modo !== "sopra" && !(await this.puoi(chi, p, b.nome))) return `L'utente non ha dato il permesso di cliccare «${b.nome}». Non farlo.`;
+    const verbo = modo === "sopra" ? "passa sopra" : modo === "doppio" ? "doppio clic su" : modo === "destro" ? "clic destro su" : "clicca";
+    await this.cursore(p, b.x, b.y, `${verbo} «${b.nome}»`);
+    await this.ancoraLi(b);
+    if (modo === "sopra") { await p.mouse.move(b.x, b.y); await Bun.sleep(400); return this.dopo(chi, p, `Passato sopra «${b.nome}»`); }
+    await this.onda(p, b.x, b.y);
+    await this.eNavigazione(p, () => p.mouse.click(b.x, b.y, { button: modo === "destro" ? "right" : "left", clickCount: modo === "doppio" ? 2 : 1 }));
+    return this.dopo(chi, p, `${modo === "clic" ? "Cliccato" : modo === "doppio" ? "Doppio clic su" : "Clic destro su"} «${b.nome}»`);
+  }
+
+  async scrivi(chi: string, a: Bersaglio & { testo?: string; scrivi: string; invio: boolean }): Promise<string> {
+    const p = await this.scheda(chi);
+    const testo = a.scrivi;
+    let nome = "campo attivo";
+    let campo = await p.evaluate(() => {
+      let e = document.activeElement;
+      while (e instanceof HTMLIFrameElement && e.contentDocument?.activeElement) e = e.contentDocument.activeElement;
+      return { tipo: (e as HTMLInputElement | null)?.type ?? "", auto: e?.getAttribute("autocomplete") ?? "" };
+    }).catch(() => ({ tipo: "", auto: "" }));
+    let el: Locator | undefined;
+    if (a.ref !== undefined || (typeof a.x === "number" && typeof a.y === "number")) {
+      const b = await this.bersaglio(p, { ref: a.ref, x: a.x, y: a.y });
+      nome = b.nome; el = b.el; campo = b.campo ?? campo;
+      if (!this.campoVietato(campo)) {
+        await this.cursore(p, b.x, b.y, `scrive in «${nome}»`);
+        await this.ancoraLi(b);
+        await p.mouse.click(b.x, b.y);
+        campo = await p.evaluate(() => ({ tipo: (document.activeElement as HTMLInputElement | null)?.type ?? "", auto: document.activeElement?.getAttribute("autocomplete") ?? "" })).catch(() => campo);
+      }
     }
-    const nome = await this.descrivi(el);
-    const { x, y } = await this.punta(p, el, `scrive in «${nome}»`);
-    await p.mouse.click(x, y);
-    await el.fill("").catch(() => {});
+    if (this.campoVietato(campo)) {
+      await this.inVista(chi);
+      return "È un campo password o di pagamento: Jarvis non li scrive mai. Ho messo la finestra del browser davanti all'utente: chiedigli di fare l'accesso lì e di dirtelo quando ha finito.";
+    }
+    if (el) await el.fill("").catch(() => {});
     await this.fumetto(p, `scrive «${testo.slice(0, 40)}${testo.length > 40 ? "…" : ""}»`);
     await p.keyboard.type(testo, { delay: 35 }); // lettera per lettera, si vede
-    if (invio) await this.eNavigazione(p, () => p.keyboard.press("Enter"));
-    return `Scritto in «${nome}»${invio ? " e premuto Invio" : ""}. Usa browser_leggi per vedere la pagina.`;
+    if (a.invio) await this.eNavigazione(p, () => p.keyboard.press("Enter"));
+    return this.dopo(chi, p, `Scritto in «${nome}»${a.invio ? " e premuto Invio" : ""}`);
   }
 
-  async scarica(chi: string, n?: number, testo?: string): Promise<string> {
+  private campoVietato(c: { tipo: string; auto: string }) { return c.tipo === "password" || /password|one-time-code|cc-/.test(c.auto); }
+
+  /** Tasti, come Playwright: "Escape", "Tab", "PageDown", "Control+a", "Meta+Shift+T"; più tasti separati da spazi. */
+  async tasto(chi: string, tasti: string, volte = 1): Promise<string> {
     const p = await this.scheda(chi);
-    const el = await this.elemento(p, n, testo);
-    const nome = await this.descrivi(el);
-    if (!this.ev.liberi?.()) await this.fumetto(p, `chiede il permesso per scaricare «${nome}»`);
-    if (!this.ev.liberi?.() && !(await this.ev.permesso(`${this.chiede(chi)}scaricare «${nome}» da ${new URL(p.url()).hostname}`))) {
-      await this.fumetto(p, "");
-      return "L'utente non ha dato il permesso di scaricare. Non farlo.";
+    const lista = tasti.trim().split(/\s+/).filter(Boolean);
+    if (!lista.length) throw new Error("quale tasto?");
+    if (!lista.every((t) => /^[\w+\-=[\];',./`\\]{1,40}$/.test(t))) throw new Error(`tasto non valido: ${tasti}`);
+    await this.fumetto(p, `preme ${lista.join(" ")}`);
+    const n = Math.min(Math.max(1, Math.floor(volte) || 1), 50);
+    await this.eNavigazione(p, async () => { for (let i = 0; i < n; i++) for (const t of lista) await p.keyboard.press(t); });
+    return this.dopo(chi, p, `Premuto ${lista.join(" ")}${n > 1 ? ` ${n} volte` : ""}`);
+  }
+
+  /** Scorre la pagina (o il riquadro sotto il punto o l'elemento) di `quanto` scatti da 100 pixel; con solo il ref, porta l'elemento in vista. */
+  async scorri(chi: string, a: Bersaglio & { direzione?: string; quanto?: number }): Promise<string> {
+    const p = await this.scheda(chi);
+    if (!a.direzione && a.ref !== undefined) {
+      const b = await this.bersaglio(p, a);
+      return this.dopo(chi, p, `Portato in vista «${b.nome}»`);
     }
-    const { x, y } = await this.punta(p, el, `scarica «${nome}»`);
+    const v = p.viewportSize() ?? await p.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    let x = v.width / 2, y = v.height / 2;
+    if (a.ref !== undefined || (typeof a.x === "number" && typeof a.y === "number")) ({ x, y } = await this.bersaglio(p, a));
+    const passi = Math.min(Math.max(1, Math.floor(a.quanto ?? 5)), 30) * 100;
+    const d = a.direzione ?? "giu";
+    const [dx, dy] = d === "su" ? [0, -passi] : d === "sinistra" ? [-passi, 0] : d === "destra" ? [passi, 0] : [0, passi];
+    await this.cursore(p, x, y, "scorre la pagina");
+    await p.mouse.move(x, y);
+    await p.mouse.wheel(dx, dy);
+    await Bun.sleep(400);
+    return this.dopo(chi, p, `Scorso ${d === "giu" ? "giù" : d} di ${passi} pixel`);
+  }
+
+  /** Sceglie una o più voci in un menu a tendina (<select>), per testo o valore. */
+  async scegli(chi: string, a: Bersaglio & { valori: string[] }): Promise<string> {
+    const p = await this.scheda(chi);
+    const b = await this.bersaglio(p, a);
+    if (!b.el) throw new Error("serve il ref del menu (da browser_leggi)");
+    await this.onda(p, b.x, b.y);
+    const scelti = await b.el.selectOption(a.valori.map((v) => ({ label: v }))).catch(() => b.el!.selectOption(a.valori));
+    return this.dopo(chi, p, `Scelto ${scelti.join(", ")} in «${b.nome}»`);
+  }
+
+  async naviga(chi: string, verso: string): Promise<string> {
+    const p = await this.scheda(chi);
+    await this.fumetto(p, verso === "avanti" ? "va avanti" : verso === "ricarica" ? "ricarica" : "torna indietro");
+    if (verso === "avanti") await p.goForward({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => null);
+    else if (verso === "ricarica") await p.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
+    else await p.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => null);
+    return this.dopo(chi, p, verso === "avanti" ? "Avanti" : verso === "ricarica" ? "Ricaricata" : "Indietro");
+  }
+
+  /** Aspetta che compaia un testo (fino a 30 s) o un certo numero di secondi (fino a 30). */
+  async attendi(chi: string, testo?: string, secondi?: number): Promise<string> {
+    const p = await this.scheda(chi);
+    if (testo) {
+      const ok = await p.getByText(testo, { exact: false }).first().waitFor({ state: "visible", timeout: 30000 }).then(() => true, () => false);
+      return ok ? this.dopo(chi, p, `Comparso «${testo}»`) : `«${testo}» non è comparso in 30 secondi.`;
+    }
+    await Bun.sleep(Math.min(Math.max(0.2, secondi ?? 2), 30) * 1000);
+    return this.dopo(chi, p, "Atteso");
+  }
+
+  async scarica(chi: string, a: Bersaglio): Promise<string> {
+    const p = await this.scheda(chi);
+    const b = await this.bersaglio(p, a);
+    if (!this.ev.liberi?.()) {
+      await this.fumetto(p, `chiede il permesso per scaricare «${b.nome}»`);
+      if (!(await this.ev.permesso(`${this.chiede(chi)}scaricare «${b.nome}» da ${new URL(p.url()).hostname}`))) {
+        await this.fumetto(p, "");
+        return "L'utente non ha dato il permesso di scaricare. Non farlo.";
+      }
+    }
+    await this.cursore(p, b.x, b.y, `scarica «${b.nome}»`);
+    await this.ancoraLi(b);
     const attesa = p.waitForEvent("download", { timeout: 30000 });
-    await this.onda(p, x, y);
-    await p.mouse.click(x, y);
+    await this.onda(p, b.x, b.y);
+    await p.mouse.click(b.x, b.y);
     const d = await attesa;
     mkdirSync(this.cartellaDownload, { recursive: true });
     const file = join(this.cartellaDownload, basename(d.suggestedFilename()) || "download");
@@ -363,7 +490,32 @@ export class Browser {
     return `Scaricato in download/${basename(file)}.`;
   }
 
+  /**
+   * Mette le finestre davanti all'utente. Se Chrome gira senza finestre, lo riapre con le
+   * finestre sulle stesse pagine (stesso profilo: accessi e cookie restano) finché non si chiude.
+   */
+  async inVista(chi: string): Promise<string> {
+    if (this.ctx && this.nascosto) {
+      const dove = [...this.schede.entries()].map(([c, p]) => [c, p.url()] as const);
+      this.inVistaFinoAllaChiusura = true;
+      this.riapre = true;
+      try { await this.ctx.close().catch(() => {}); } finally { this.riapre = false; }
+      for (const [c, url] of dove) {
+        const p = await this.scheda(c);
+        if (/^https?:/.test(url)) await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
+      }
+    } else if (!this.ctx) this.inVistaFinoAllaChiusura = true;
+    const p = await this.scheda(chi);
+    this.ev.mostra();
+    await this.sistemaFinestre();
+    await p.bringToFront().catch(() => {});
+    return "La finestra del browser è davanti all'utente.";
+  }
+
   aperto() { return this.ctx !== null; }
+
+  /** Ci sono finestre di Chrome sullo schermo (non dietro le quinte). */
+  visibile() { return this.ctx !== null && !this.nascosto; }
 
   /** Chi ha una finestra aperta adesso. */
   finestre() { return [...this.schede.keys()]; }
@@ -377,4 +529,14 @@ export class Browser {
     }
     await this.ctx?.close().catch(() => {});
   }
+}
+
+/** Dove agire: il ref dell'albero (browser_leggi), il testo visibile, o un punto della foto (browser_guarda). */
+export interface Bersaglio { ref?: string | number; testo?: string; x?: number; y?: number }
+
+const INTERATTIVI = /^\s*- (link|button|textbox|searchbox|combobox|checkbox|radio|switch|tab|menuitem|menuitemcheckbox|menuitemradio|option|slider|spinbutton|listbox|heading|dialog|alertdialog|iframe)\b/;
+
+/** Dall'albero, solo le righe su cui si agisce (più titoli e dialoghi per orientarsi), senza rientri. */
+export function soloInterattivi(albero: string): string {
+  return albero.split("\n").filter((r) => INTERATTIVI.test(r) || /^\s*- \/url:/.test(r)).map((r) => r.trimStart()).join("\n");
 }
