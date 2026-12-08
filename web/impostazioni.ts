@@ -7,7 +7,7 @@ type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
   nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; meteo: string;
   hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
-  kokoro: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
+  kokoro: { voce: string }; supertonic: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -90,6 +90,34 @@ function mostraAgenti(i: Info, scelto: string) {
 
 const NOMI_KOKORO: Record<string, string> = { im_nicola: "Nicola", if_sara: "Sara" };
 let campione: HTMLAudioElement | null = null;
+const VOCI_MOTORI = ["sistema", "kokoro", "supertonic", "elevenlabs"];
+const nomeSupertonic = (v: string) => `${v.startsWith("F") ? "Donna" : "Uomo"} ${v.slice(1)}`;
+
+/** Una griglia di voci: nome, campione da ascoltare, "usa". */
+function mostraVoci(id: string, voci: readonly string[], scelta: string, nome: (v: string) => string, url: (v: string) => string, usa: (v: string) => void) {
+  $(id).replaceChildren(...voci.map((v) => {
+    const div = document.createElement("div");
+    div.className = `voce${v === scelta ? " scelta" : ""}`;
+    const n = document.createElement("span");
+    n.textContent = nome(v);
+    n.title = v;
+    const ascolta = document.createElement("button");
+    ascolta.textContent = "▶";
+    ascolta.title = "Ascolta il campione";
+    ascolta.onclick = () => {
+      campione?.pause();
+      campione = new Audio(url(v));
+      campione.play().catch(() => { ascolta.disabled = true; ascolta.title = "Nessun campione per questa voce"; });
+    };
+    const b = document.createElement("button");
+    b.className = "usa";
+    b.textContent = v === scelta ? "scelta" : "usa";
+    b.disabled = v === scelta;
+    b.onclick = () => usa(v);
+    div.append(n, ascolta, b);
+    return div;
+  }));
+}
 
 function mostra(i: Info) {
   info = i;
@@ -97,7 +125,7 @@ function mostra(i: Info) {
   $("cartella").textContent = i.cartella;
   $("marchio").textContent = c.nome;
   document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) => { r.checked = r.value === c.voce; });
-  for (const m of ["sistema", "kokoro", "elevenlabs"]) $(`blocco-${m}`).hidden = c.voce !== m;
+  for (const m of VOCI_MOTORI) $(`blocco-${m}`).hidden = c.voce !== m;
   $("stato-elevenlabs").textContent = i.elevenlabs ? "chiave trovata" : "serve una chiave";
   $("nota-elevenlabs").textContent = i.elevenlabs
     ? "Dalla tua libreria di ElevenLabs."
@@ -110,31 +138,13 @@ function mostra(i: Info) {
     sel.value = c.sistema.voce ?? "";
   }
 
-  const kokoroPronto = i.modelli.find((m) => m.id === "kokoro")?.installato;
-  $("voci-kokoro").replaceChildren(...i.vociKokoro.map((v) => {
-    const div = document.createElement("div");
-    div.className = `voce${v === c.kokoro.voce ? " scelta" : ""}`;
-    const nome = document.createElement("span");
-    nome.textContent = NOMI_KOKORO[v] ?? v;
-    nome.title = v;
-    const ascolta = document.createElement("button");
-    ascolta.textContent = "▶";
-    ascolta.title = "Ascolta il campione";
-    ascolta.onclick = () => {
-      campione?.pause();
-      campione = new Audio(`/campioni/kokoro-${v}.mp3`);
-      campione.play().catch(() => { ascolta.disabled = true; ascolta.title = "Nessun campione per questa voce"; });
-    };
-    const usa = document.createElement("button");
-    usa.className = "usa";
-    usa.textContent = v === c.kokoro.voce ? "scelta" : "usa";
-    usa.disabled = v === c.kokoro.voce;
-    usa.onclick = () => salva({ voceKokoro: v });
-    div.append(nome, ascolta, usa);
-    return div;
-  }));
-  if (!kokoroPronto && c.voce === "kokoro") {
-    $("blocco-kokoro").querySelector(".nota-kokoro")!.textContent = "Il modello Kokoro non è installato: scaricalo qui sotto. Intanto parla la voce di sistema.";
+  mostraVoci("voci-kokoro", i.vociKokoro, c.kokoro.voce, (v) => NOMI_KOKORO[v] ?? v, (v) => `/campioni/kokoro-${v}.mp3`, (v) => salva({ voceKokoro: v }));
+  mostraVoci("voci-supertonic", i.vociSupertonic, c.supertonic.voce, nomeSupertonic, (v) => `/campioni/supertonic-${v}.mp3`, (v) => salva({ voceSupertonic: v }));
+  for (const [id, nome] of [["kokoro", "Kokoro"], ["supertonic", "Supertonic"]] as const) {
+    const pronto = i.modelli.find((m) => m.id === id)?.installato;
+    $(`blocco-${id}`).querySelector(".nota-voci")!.textContent = pronto || c.voce !== id
+      ? "Ascolta i campioni prima di scaricare il modello."
+      : `Il modello ${nome} non è installato: scaricalo in Modelli. Intanto parla la voce di sistema.`;
   }
 
   $<HTMLInputElement>("velocita").value = String(c.velocita);
@@ -217,7 +227,7 @@ function mostraModelli(modelli: InfoModello[]) {
 
 document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) => {
   r.onchange = () => {
-    for (const m of ["sistema", "kokoro", "elevenlabs"]) $(`blocco-${m}`).hidden = r.value !== m;
+    for (const m of VOCI_MOTORI) $(`blocco-${m}`).hidden = r.value !== m;
     salva({ voce: r.value });
   };
 });

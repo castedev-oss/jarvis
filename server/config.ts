@@ -13,7 +13,7 @@ import { $ } from "bun";
 import type { Cervello } from "./agenti.ts";
 import { siNo } from "./aspetto.ts";
 
-export type Voce = "kokoro" | "elevenlabs" | "sistema";
+export type Voce = "kokoro" | "supertonic" | "elevenlabs" | "sistema";
 
 export interface Config {
   nome: string;
@@ -30,6 +30,7 @@ export interface Config {
   /** secondi di silenzio che chiudono una frase: più lunga = puoi fare pause, risponde un po' dopo */
   pausa: number;
   kokoro: { voce: string };
+  supertonic: { voce: string };
   sistema: { voce: string };
   elevenlabs: { voce: string; modello: string };
   cortesia: string[];
@@ -63,6 +64,7 @@ export const DEFAULT: Config = {
   velocita: 1.0,
   pausa: 1.2,
   kokoro: { voce: "im_nicola" },
+  supertonic: { voce: "M2" },
   sistema: { voce: "" },
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
   elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
@@ -142,11 +144,13 @@ aspetto: ${c.aspetto}            # overlay | schermo_intero
 cervello: ${c.cervello}            # claude | codex | grok | opencode
 modello: ""
 operai_max: ${c.operai_max}
-voce: ${c.voce}               # sistema | kokoro | elevenlabs
+voce: ${c.voce}               # sistema | kokoro | supertonic | elevenlabs
 velocita: ${c.velocita}               # velocità della voce, da 0.7 a 1.5 (1 = normale)
 pausa: ${c.pausa}                # secondi di silenzio prima di rispondere, da 0.5 a 3
 kokoro:
   voce: ${c.kokoro.voce}         # della stessa lingua: italiano im_nicola, if_sara
+supertonic:
+  voce: ${c.supertonic.voce}                  # F1..F5 femminili, M1..M5 maschili
 sistema:
   voce: ""                  # vuoto = voce di sistema per la lingua
 elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'app

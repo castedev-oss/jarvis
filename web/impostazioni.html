@@ -48,7 +48,8 @@
       <h2>Voce</h2>
       <div class="segmenti" role="radiogroup">
         <label><input type="radio" name="voce" value="sistema"><span><b>Sistema</b><small>nessun download</small></span></label>
-        <label><input type="radio" name="voce" value="kokoro"><span><b>Kokoro</b><small>locale, più naturale</small></span></label>
+        <label><input type="radio" name="voce" value="kokoro"><span><b>Kokoro</b><small>locale, naturale</small></span></label>
+        <label><input type="radio" name="voce" value="supertonic"><span><b>Supertonic</b><small>locale, veloce</small></span></label>
         <label><input type="radio" name="voce" value="elevenlabs"><span><b>ElevenLabs</b><small id="stato-elevenlabs"></small></span></label>
       </div>
       <div class="scheda">
@@ -57,8 +58,12 @@
           <div class="controllo"><select id="voce-sistema"></select></div>
         </div>
         <div id="blocco-kokoro" class="riga colonna">
-          <div class="testo"><b>Voce di Kokoro</b><p class="nota-kokoro">Ascolta i campioni prima di scaricare il modello.</p></div>
+          <div class="testo"><b>Voce di Kokoro</b><p class="nota-voci">Ascolta i campioni prima di scaricare il modello.</p></div>
           <div id="voci-kokoro" class="voci"></div>
+        </div>
+        <div id="blocco-supertonic" class="riga colonna">
+          <div class="testo"><b>Voce di Supertonic</b><p class="nota-voci">Ascolta i campioni prima di scaricare il modello.</p></div>
+          <div id="voci-supertonic" class="voci"></div>
         </div>
         <div id="blocco-elevenlabs" class="riga">
           <div class="testo"><b>ID della voce</b><p id="nota-elevenlabs">Dalla tua libreria di ElevenLabs.</p></div>

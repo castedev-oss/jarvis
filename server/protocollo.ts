@@ -90,7 +90,7 @@ export interface InfoProfilo {
   nome: string;
   frase: string;
   whisper: "tiny" | "base" | "small" | "turbo";
-  voce: "sistema" | "kokoro" | "elevenlabs";
+  voce: "sistema" | "kokoro" | "supertonic" | "elevenlabs";
   cervello?: string;
   /** da 1 a 5 */
   misure: { capisce: number; voce: number; veloce: number };
@@ -134,7 +134,7 @@ export type Messaggio =
   | { t: "consumi" } & InfoConsumi
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
-  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
+  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
   | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; cervelli: StatoCervello[]; modelli: InfoModello[];
       aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)

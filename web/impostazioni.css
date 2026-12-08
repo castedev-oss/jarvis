@@ -89,8 +89,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .agente b { font-weight: 500; display: block; }
 .agente small { color: var(--tenue); font-size: 12px; }
 
-/* voce: tre segmenti */
-.segmenti { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+/* voce: un segmento per motore */
+.segmenti { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .segmenti label { cursor: pointer; }
 .segmenti input { position: absolute; opacity: 0; pointer-events: none; }
 .segmenti span { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--bordo); background: var(--pannello); border-radius: 12px; padding: 12px 14px; transition: border-color .25s, box-shadow .25s; }

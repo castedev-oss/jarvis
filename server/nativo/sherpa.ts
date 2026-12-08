@@ -42,6 +42,7 @@ interface Addon {
   decodeOfflineStreamAsync(r: Handle, s: Handle): Promise<void>;
   getOfflineStreamResultAsJson(s: Handle): string;
   createOfflineTtsAsync(config: unknown): Promise<Handle>;
+  offlineTtsGenerateAsyncWithConfig(h: Handle, req: { text: string; enableExternalBuffer?: boolean; generationConfig: Record<string, unknown> }): Promise<{ samples: Float32Array; sampleRate: number }>;
   getOfflineTtsSampleRate(h: Handle): number;
   getOfflineTtsNumSpeakers(h: Handle): number;
   offlineTtsGenerateAsync(h: Handle, req: { text: string; sid: number; speed: number; enableExternalBuffer?: boolean }): Promise<{ samples: Float32Array; sampleRate: number }>;
@@ -174,6 +175,41 @@ export class Kokoro {
   }
   async genera(testo: string, voce: string, velocita: number) {
     const r = await sherpa().offlineTtsGenerateAsync(this.h, { text: testo, sid: Kokoro.idVoce(voce), speed: velocita, enableExternalBuffer: false });
+    return { samples: new Float32Array(r.samples), rate: r.sampleRate };
+  }
+}
+
+/** Cartella di Supertonic 3 (Supertone, OpenRAIL-M) dentro la cartella dei modelli. */
+export const CARTELLA_SUPERTONIC = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11";
+/** Le 10 voci di Supertonic 3, nell'ordine del file voice.bin (id 0-9): prima le femminili. */
+export const VOCI_SUPERTONIC = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"] as const;
+
+/** Supertonic 3: 31 lingue, 10 voci fisse, niente clonazione. */
+export class Supertonic {
+  private constructor(private h: Handle, private lingua: string) {}
+  static async crea(cartella: string, lingua: string) {
+    const d = join(cartella, CARTELLA_SUPERTONIC);
+    const h = await sherpa().createOfflineTtsAsync({
+      model: {
+        supertonic: {
+          durationPredictor: join(d, "duration_predictor.int8.onnx"), textEncoder: join(d, "text_encoder.int8.onnx"),
+          vectorEstimator: join(d, "vector_estimator.int8.onnx"), vocoder: join(d, "vocoder.int8.onnx"),
+          ttsJson: join(d, "tts.json"), unicodeIndexer: join(d, "unicode_indexer.bin"), voiceStyle: join(d, "voice.bin"),
+        },
+        numThreads: 4,
+        provider: "cpu",
+        debug: 0,
+      },
+      maxNumSentences: 1,
+    });
+    return new Supertonic(h, lingua.slice(0, 2));
+  }
+  async genera(testo: string, voce: string, velocita: number) {
+    const sid = Math.max(0, (VOCI_SUPERTONIC as readonly string[]).indexOf(voce));
+    const r = await sherpa().offlineTtsGenerateAsyncWithConfig(this.h, {
+      text: testo, enableExternalBuffer: false,
+      generationConfig: { sid, speed: velocita, numSteps: 8, extra: { lang: this.lingua } },
+    });
     return { samples: new Float32Array(r.samples), rate: r.sampleRate };
   }
 }

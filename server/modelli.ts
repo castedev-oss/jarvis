@@ -1,14 +1,15 @@
-// Modelli locali (VAD, Whisper, Kokoro). Non si scarica mai niente da solo:
+// Modelli locali (VAD, Whisper, Kokoro, Supertonic). Non si scarica mai niente da solo:
 // è l'utente a scegliere dalle Impostazioni, che mostrano cosa serve e quanto pesa.
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { invia } from "./bus.ts";
+import { CARTELLA_SUPERTONIC } from "./nativo/sherpa.ts";
 
 const HF = "https://huggingface.co/csukuangfj";
 const GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 
-export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro";
+export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro" | "supertonic";
 
 interface Voce {
   id: IdModello;
@@ -16,7 +17,7 @@ interface Voce {
   descrizione: string;
   mb: number; // download approssimativo
   file?: { url: string; dest: string }[];
-  archivio?: { url: string; cartella: string }; // tar.bz2 che contiene `cartella`
+  archivio?: { url: string; cartella: string; controllo?: string }; // tar.bz2 che contiene `cartella`; `controllo` dice se è completo
 }
 
 const whisper = (m: string, mb: number, descrizione: string): Voce => ({
@@ -39,6 +40,8 @@ export const CATALOGO: Voce[] = [
   whisper("turbo", 1000, "Più preciso, circa il doppio più lento di small."),
   { id: "kokoro", nome: "Voce Kokoro", descrizione: "Voce locale di qualità, molte voci (ascoltale prima). ~0,5 s per secondo di audio.", mb: 333,
     archivio: { url: `${GH}/tts-models/kokoro-multi-lang-v1_0.tar.bz2`, cartella: "kokoro-multi-lang-v1_0" } },
+  { id: "supertonic", nome: "Voce Supertonic", descrizione: "Voce locale, 10 voci (5 maschili, 5 femminili), 31 lingue. Veloce anche sui PC senza scheda video.", mb: 129,
+    archivio: { url: `${GH}/tts-models/${CARTELLA_SUPERTONIC}.tar.bz2`, cartella: CARTELLA_SUPERTONIC, controllo: "vocoder.int8.onnx" } },
 ];
 
 let cartellaModelli = "";
@@ -48,7 +51,7 @@ export function percorsoModello(rel: string) { return join(cartellaModelli, rel)
 export function installato(id: IdModello) {
   const v = CATALOGO.find((m) => m.id === id)!;
   if (v.file) return v.file.every((f) => existsSync(join(cartellaModelli, f.dest)));
-  return existsSync(join(cartellaModelli, v.archivio!.cartella, "model.onnx"));
+  return existsSync(join(cartellaModelli, v.archivio!.cartella, v.archivio!.controllo ?? "model.onnx"));
 }
 
 export function elenco() {

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chiave, type Config } from "../config.ts";
-import { Kokoro } from "../nativo/sherpa.ts";
+import { Kokoro, Supertonic } from "../nativo/sherpa.ts";
 import { leggiWav, type Clip } from "./audio.ts";
 
 export interface Motore {
@@ -101,6 +101,16 @@ export async function motoreKokoro(c: Config, cartellaModelli: string): Promise<
   return {
     nome: `kokoro (${c.kokoro.voce})`,
     genera: (testo) => k.genera(testo, c.kokoro.voce, c.velocita),
+  };
+}
+
+// ---------- Supertonic: locale, va scaricato, gira ovunque ----------
+
+export async function motoreSupertonic(c: Config, cartellaModelli: string): Promise<Motore> {
+  const s = await Supertonic.crea(cartellaModelli, c.lingua);
+  return {
+    nome: `supertonic (${c.supertonic.voce})`,
+    genera: (testo) => s.genera(testo, c.supertonic.voce, c.velocita),
   };
 }
 
