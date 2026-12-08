@@ -310,14 +310,17 @@ $<HTMLInputElement>("nome").oninput = (e) => {
   $("errore-nome").hidden = ok || !v;
   if (ok) mostraNome(maiuscolo(v));
 };
-$("fine").onclick = () => {
+/** Fine della configurazione: salva il nome e chiude; con `impostazioni` apre anche le Impostazioni. */
+function fine(impostazioni: boolean) {
   const v = $<HTMLInputElement>("nome").value.replace(/\s+/g, " ").trim();
   if (!valido(v)) { $("errore-nome").hidden = false; return; }
   if (maiuscolo(v) !== dati?.config.nome) invia({ t: "salva", modifiche: { nome: maiuscolo(v) } });
-  invia({ t: "benvenuto-fine" });
+  invia({ t: "benvenuto-fine", impostazioni });
   document.body.style.transition = "opacity .8s";
   document.body.style.opacity = "0";
-};
+}
+$("fine").onclick = () => fine(false);
+$("fine-impostazioni").onclick = () => fine(true);
 
 // ---------------- server ----------------
 
@@ -328,6 +331,9 @@ function connetti() {
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data)) as Messaggio;
     switch (m.t) {
+      case "vai":
+        location.href = m.dove;
+        break;
       case "benvenuto":
         dati = m;
         modelli = m.modelli;

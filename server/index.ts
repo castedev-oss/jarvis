@@ -425,6 +425,10 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       break;
     case "benvenuto-fine":
       guscio({ t: "mostra", vista: "benvenuto-via" });
+      // "Apri le Impostazioni": nell'app le apre il guscio; in un browser normale la pagina ci va da sola
+      if (c.impostazioni) {
+        if (process.env.JARVIS_SIDECAR === "1") guscio({ t: "mostra", vista: "impostazioni" }); else rispondi({ t: "vai", dove: "/impostazioni" });
+      }
       setTimeout(() => void voce.dici(`Sono pronto, signore. Quando le serve, mi chiami: ${config.nome}.`).catch(() => {}), 600);
       break;
     case "apri-benvenuto":

@@ -137,7 +137,7 @@ export type Messaggio =
       aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; whisper: string; voce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)
   /** solo in sviluppo: la pagina apre un'altra pagina */
-  | { t: "vai"; dove: "/benvenuto" }
+  | { t: "vai"; dove: "/benvenuto" | "/impostazioni" }
   | { t: "pong" };
 
 /** HUD -> server */
@@ -156,5 +156,5 @@ export type Comando =
   | { t: "benvenuto" }
   | { t: "benvenuto-prova" }
   | { t: "benvenuto-nome" }
-  | { t: "benvenuto-fine" }
+  | { t: "benvenuto-fine"; impostazioni?: boolean }
   | { t: "apri-benvenuto" }; // comando scritto al posto della voce (Impostazioni / sviluppo)
