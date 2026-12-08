@@ -5,7 +5,7 @@ import type { InfoConnettore, InfoConsumi, InfoModello, Messaggio, PresetConnett
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; browser: string; operai_max: number; modo: string; meteo: string;
+  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; browser: string; schermo: string; operai_max: number; modo: string; meteo: string;
   hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
   kokoro: { voce: string }; supertonic: { voce: string }; qwen: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
@@ -40,6 +40,25 @@ function mostraModelliCervello(c: ConfigVista, m: Extract<Messaggio, { t: "impos
   if (c.modello && !mio?.valori.includes(c.modello)) parti.push(new Option(c.modello, c.modello));
   sel.replaceChildren(...parti);
   sel.value = c.modello ?? "";
+}
+
+/** I monitor collegati, da sinistra a destra; il primo valore è "quello dove sta il puntatore". */
+function mostraSchermi(scelto: string, schermi: Info["schermi"]) {
+  const posti = schermi.length === 2 ? ["a sinistra", "a destra"] : schermi.length === 3 ? ["a sinistra", "al centro", "a destra"] : schermi.map((_, i) => `numero ${i + 1}`);
+  const opzioni = [new Option("dove sta il puntatore", "")];
+  schermi.forEach((s, i) => {
+    const dove = schermi.length > 1 ? `${posti[i]}: ` : "";
+    opzioni.push(new Option(`${dove}${s.nome || "schermo"}, ${s.w} × ${s.h}${s.principale ? " (principale)" : ""}`, s.id));
+  });
+  const collegato = !scelto || schermi.some((s) => s.id === scelto);
+  if (!collegato) opzioni.push(new Option("quello scelto (non collegato)", scelto));
+  $<HTMLSelectElement>("schermo").replaceChildren(...opzioni);
+  $<HTMLSelectElement>("schermo").value = scelto;
+  $("nota-schermo").textContent = !schermi.length
+    ? "Su quale schermo compare Jarvis. L'elenco degli schermi arriva dall'app di Jarvis."
+    : collegato
+      ? "Su quale schermo compare Jarvis, con l'overlay, lo schermo intero e il browser."
+      : "Lo schermo scelto adesso non è collegato: Jarvis compare dove sta il puntatore finché non torna.";
 }
 
 /** Le modalità dei permessi dell'agente acceso (Claude: Manual, Accept edits, Plan, Auto, Bypass permissions). */
@@ -191,6 +210,7 @@ function mostra(i: Info) {
   mostraModelliCervello(c, i.modelliCervello);
   $<HTMLSelectElement>("aspetto-vista").value = c.aspetto;
   $<HTMLSelectElement>("browser").value = c.browser ?? "dietro";
+  mostraSchermi(c.schermo ?? "", i.schermi ?? []);
   $<HTMLInputElement>("operai").value = String(c.operai_max);
   mostraModi(c, i.modiCervello);
   $<HTMLInputElement>("meteo").value = c.meteo ?? "";
@@ -337,6 +357,7 @@ $<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${
 $<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
 $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("aspetto-vista").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
+$<HTMLSelectElement>("schermo").onchange = (e) => salva({ schermo: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("browser").onchange = (e) => salva({ browser: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("permessi").onchange = (e) => {
   const v = (e.target as HTMLSelectElement).value;

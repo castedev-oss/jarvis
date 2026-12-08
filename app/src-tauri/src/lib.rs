@@ -23,6 +23,8 @@ struct Stato {
     mic_spento: Mutex<bool>,
     menu_overlay: Mutex<Option<CheckMenuItem<Wry>>>,
     menu_mic: Mutex<Option<CheckMenuItem<Wry>>>,
+    /// lo schermo scelto nelle Impostazioni (id di `id_monitor`); None = quello del puntatore
+    schermo_scelto: Mutex<Option<String>>,
 }
 
 /// Manda una riga JSON al server sullo stdin del sidecar.
@@ -131,9 +133,21 @@ fn crea_finestre(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Il monitor di Jarvis: quello dove sta il puntatore (dove sta lavorando l'utente), se no il principale.
+/// Un id per riconoscere un monitor: nome e posizione (due monitor uguali hanno lo stesso nome).
+fn id_monitor(m: &tauri::Monitor) -> String {
+    format!("{}@{},{}", m.name().cloned().unwrap_or_default(), m.position().x, m.position().y)
+}
+
+/// Il monitor di Jarvis: quello scelto nelle Impostazioni, se è collegato; se no quello dove sta il
+/// puntatore (dove sta lavorando l'utente), se no il principale.
 /// Overlay, schermo intero e browser vanno tutti lì.
 fn monitor_attivo(app: &AppHandle) -> Option<tauri::Monitor> {
+    let scelto = app.state::<Stato>().schermo_scelto.lock().unwrap().clone();
+    if let Some(id) = scelto {
+        if let Some(m) = app.available_monitors().ok().and_then(|v| v.into_iter().find(|m| id_monitor(m) == id)) {
+            return Some(m);
+        }
+    }
     let dal_puntatore = app
         .cursor_position()
         .ok()
@@ -222,9 +236,45 @@ fn apri_schermo(app: &AppHandle) {
     finestre_visibili(app);
 }
 
+/// I monitor collegati, per la scelta nelle Impostazioni (misure in punti, da sinistra a destra).
+fn manda_schermi(app: &AppHandle) {
+    let principale = app.primary_monitor().ok().flatten().map(|m| id_monitor(&m));
+    let mut elenco: Vec<serde_json::Value> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let s = m.scale_factor();
+            let id = id_monitor(m);
+            serde_json::json!({
+                "id": id,
+                "nome": m.name().cloned().unwrap_or_default(),
+                "x": m.position().x as f64 / s,
+                "y": m.position().y as f64 / s,
+                "w": (m.size().width as f64 / s).round(),
+                "h": (m.size().height as f64 / s).round(),
+                "principale": principale.as_deref() == Some(id.as_str()),
+            })
+        })
+        .collect();
+    elenco.sort_by(|a, b| a["x"].as_f64().unwrap_or(0.0).total_cmp(&b["x"].as_f64().unwrap_or(0.0)));
+    al_server(app, serde_json::json!({ "t": "schermi", "elenco": elenco }));
+}
+
 /// Comandi dal server (righe "@@jarvis {json}" sullo stdout del sidecar).
 fn dal_server(app: &AppHandle, m: serde_json::Value) {
     match m["t"].as_str() {
+        Some("chiedi-schermi") => manda_schermi(app),
+        Some("schermo") => {
+            let id = m["id"].as_str().filter(|s| !s.is_empty()).map(String::from);
+            *app.state::<Stato>().schermo_scelto.lock().unwrap() = id;
+            // l'overlay già visibile si sposta subito sul nuovo schermo
+            if let Some(w) = app.get_webview_window("overlay") {
+                if w.is_visible().unwrap_or(false) {
+                    let _ = posiziona_overlay(app, &w);
+                }
+            }
+        }
         Some("mostra") => match m["vista"].as_str() {
             Some("overlay") => mostra_overlay(app, true),
             Some("schermo") => apri_schermo(app),

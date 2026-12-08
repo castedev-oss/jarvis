@@ -104,7 +104,7 @@ You can run the setup again from the settings.
 - **"Jarvis" on its own:** it listens for a few seconds without needing the name again. If you stay silent it answers "Sì, signore?".
 - **"Jarvis, ..."** with the command in the same sentence.
 - **⌥Space** works like saying the name. While Jarvis is talking or working, it stops it.
-- **Full screen:** menu bar, Schermo intero, or say "Jarvis, schermo intero". Press Esc or say "riduciti" to leave. With the "schermo intero" look in the settings it opens like this for every command. The layout:
+- **Full screen:** menu bar, Schermo intero, or say "Jarvis, schermo intero". Press Esc or say "riduciti" to leave. With the "schermo intero" look in the settings it opens like this for every command. With several screens, pick where Jarvis shows up (overlay, full screen and browser) in the settings, under Aspetto, Schermo; by default it is the screen where the pointer is. The layout:
   - at the top, a status bar with the agent, battery, microphone and, if you set a city in the settings, the weather from Open-Meteo;
   - on the left, the workers with the steps of their plan;
   - on the right, the conversation and the activity.

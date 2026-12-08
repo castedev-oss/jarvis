@@ -22,6 +22,8 @@ export interface Config {
   attivazione: "trascrizione";  // "parola" arriva nella v2
   whisper: "tiny" | "base" | "small" | "turbo";
   aspetto: "overlay" | "schermo_intero";
+  /** lo schermo dove compare Jarvis (id dal guscio); vuoto = quello dove sta il puntatore */
+  schermo: string;
   /** il browser di Jarvis: dietro le quinte (si mostra quando serve l'utente) o sempre davanti */
   browser: "dietro" | "davanti";
   cervello: Cervello;
@@ -64,6 +66,7 @@ export const DEFAULT: Config = {
   whisper: "small",
   aspetto: "overlay",
   browser: "dietro",
+  schermo: "",
   cervello: "claude",
   modello: "",
   operai_max: 2,
@@ -172,6 +175,7 @@ attivazione: trascrizione   # trascrizione (parola: in arrivo)
 whisper: ${c.whisper}              # tiny | base | small | turbo
 aspetto: ${c.aspetto}            # overlay | schermo_intero
 browser: ${c.browser}             # dietro (senza finestra finché non serve) | davanti
+schermo: ""                 # dalle Impostazioni; vuoto = quello dove sta il puntatore
 cervello: ${c.cervello}            # claude | codex | grok | opencode
 modello: ""
 operai_max: ${c.operai_max}

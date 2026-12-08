@@ -14,7 +14,7 @@ import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverCo
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
-import { ascoltaGuscio, guscio, inBenvenuto } from "./guscio.ts";
+import { ascoltaGuscio, guscio, inBenvenuto, type Schermo } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
 import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
@@ -379,11 +379,20 @@ console.log(`jarvis: pronto in ${((performance.now() - avvio) / 1000).toFixed(1)
 // ---------------- guscio ----------------
 
 ascoltaGuscio(() => void esci());
+// lo schermo scelto vale da subito; l'elenco dei monitor serve alle Impostazioni
+let schermi: Schermo[] = [];
+guscio({ t: "schermo", id: config.schermo });
+guscio({ t: "chiedi-schermi" });
 if (process.env.JARVIS_DEMO === "1") avviaDemo();
 eventi.on("guscio", (c) => {
   if (c.t === "mic") { microfono(c.acceso); if (!c.acceso) orecchie.svuota(); }
   if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); }
   if (c.t === "area") browser.impostaArea({ x: c.x, y: c.y, w: c.w, h: c.h });
+  if (c.t === "schermi" && Array.isArray(c.elenco)) {
+    const prima = JSON.stringify(schermi);
+    schermi = c.elenco.slice(0, 12);
+    if (JSON.stringify(schermi) !== prima) invia(infoImpostazioni());
+  }
   if (c.t === "scorciatoia") { if (demoAttiva()) fermaDemo(); direttore.scorciatoia(); }
 });
 
@@ -403,6 +412,7 @@ function infoImpostazioni() {
     cervelli: CERVELLI.map((c) => ({ id: c, installato: installato(c) })),
     modelliCervello: direttore.modelli(),
     modiCervello: direttore.modi(),
+    schermi,
     elevenlabs: !!chiave("ELEVENLABS_API_KEY"),
     cartella: p.cartella,
     voceAttiva: voce.nome,
@@ -428,6 +438,7 @@ function applica(mod: Record<string, unknown>): Config {
   if (typeof mod.modello === "string") c.modello = mod.modello.trim().slice(0, 120);
   c.aspetto = (testo(mod.aspetto, ["overlay", "schermo_intero"]) as Config["aspetto"]) ?? c.aspetto;
   c.browser = (testo(mod.browser, ["dietro", "davanti"]) as Config["browser"]) ?? c.browser;
+  if (typeof mod.schermo === "string") c.schermo = mod.schermo.slice(0, 200);
   const nome = nomeValido(mod.nome);
   if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
@@ -527,7 +538,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       break;
     }
     case "scrivi": if (c.testo?.trim()) direttore.scritto(c.testo.trim()); break;
-    case "impostazioni": rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) }); break;
+    case "impostazioni": guscio({ t: "chiedi-schermi" }); rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) }); break;
     case "benvenuto": {
       const m = macchina(p.cartella);
       rispondi({
@@ -610,6 +621,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await avviaOrecchie();
       }
       if (prima.nome !== config.nome) cambiaNome(prima.nome);
+      if (prima.schermo !== config.schermo) guscio({ t: "schermo", id: config.schermo });
       if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome || (prima.modo !== config.modo && config.cervello === "opencode")) direttore.cambiaCervello().then(() => invia(infoImpostazioni()), (e) => invia({ t: "avviso", testo: String(e) }));
       // la modalità dei permessi cambia subito, anche a metà lavoro: capo, operai e squadre
       else if (prima.modo !== config.modo && config.modo) {

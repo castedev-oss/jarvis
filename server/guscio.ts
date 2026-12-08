@@ -8,12 +8,19 @@ export type ComandoGuscio =
   | { t: "scorciatoia" }
   | { t: "vista"; overlay: boolean; schermo: boolean }
   /** area utile (in punti) del monitor dove Jarvis si fa vedere: il browser va lì */
-  | { t: "area"; x: number; y: number; w: number; h: number };
+  | { t: "area"; x: number; y: number; w: number; h: number }
+  /** i monitor collegati, da sinistra a destra (misure in punti) */
+  | { t: "schermi"; elenco: Schermo[] };
+
+export interface Schermo { id: string; nome: string; x: number; y: number; w: number; h: number; principale: boolean }
 
 export type VersoGuscio =
   /** overlay-via: nasconde l'overlay solo se lo schermo intero non è aperto */
   | { t: "mostra"; vista: "overlay" | "schermo" | "nessuna" | "overlay-via" | "impostazioni" | "benvenuto" | "benvenuto-via" }
-  | { t: "mic"; acceso: boolean };
+  | { t: "mic"; acceso: boolean }
+  /** lo schermo di Jarvis scelto nelle Impostazioni; vuoto = quello del puntatore */
+  | { t: "schermo"; id: string }
+  | { t: "chiedi-schermi" };
 
 /**
  * Durante la configurazione guidata l'utente guarda quella finestra: overlay e schermo intero
