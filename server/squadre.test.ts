@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gestisciMcp, STRUMENTI, STRUMENTI_MEMBRO, TOKEN_MCP, type Strumenti } from "./mcp-jarvis.ts";
@@ -59,11 +59,16 @@ test("passa a un collega: non a se stessi, non a chi è sconosciuto", async () =
 
 test("togli: le cartelle vanno in archivio, niente si cancella", async () => {
   const { s } = nuove();
+  const ids = s.info()[0]!.membri.map((m) => m.id);
+  writeFileSync(join(dir, "squadre.json"), JSON.stringify(Object.fromEntries(ids.map((id) => [id, { sid: "x", firma: "f", cervello: "claude" }]))));
   await s.togli("vendite", "Bea");
+  // le sessioni dei tolti si dimenticano: un nuovo membro con lo stesso nome parte da zero
+  expect(Object.keys(JSON.parse(readFileSync(join(dir, "squadre.json"), "utf8")))).toEqual(ids.filter((id) => !id.endsWith("/bea")));
   expect(s.info()[0]!.membri.length).toBe(1);
   expect(readdirSync(join(dir, "squadre/.archivio")).some((f) => f.startsWith("vendite-bea-"))).toBe(true);
   await s.togli("vendite");
   expect(s.info()).toEqual([]);
+  expect(JSON.parse(readFileSync(join(dir, "squadre.json"), "utf8"))).toEqual({});
   expect(existsSync(join(dir, "squadre/vendite"))).toBe(false);
 });
 

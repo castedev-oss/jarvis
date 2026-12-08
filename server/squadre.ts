@@ -176,6 +176,10 @@ export class Squadre {
       this.membri.delete(m.id);
       this.perToken.delete(m.token);
     }
+    // dimentica anche le sessioni: un membro nuovo con lo stesso nome parte da zero
+    const sessioni = this.leggiSessioni();
+    for (const m of via) delete sessioni[m.id];
+    if (existsSync(this.o.fileSessioni)) writeFileSync(this.o.fileSessioni, JSON.stringify(sessioni, null, 2));
     const quando = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
     const archivio = join(this.base, ".archivio");
     mkdirSync(archivio, { recursive: true });
