@@ -4,7 +4,7 @@ import type { InfoModello, Messaggio } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  voce: string; velocita: number; pausa: number; whisper: string; cervello: string; aspetto: string; operai_max: number;
+  voce: string; velocita: number; pausa: number; whisper: string; cervello: string; aspetto: string; operai_max: number; meteo: string;
   kokoro: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
 
@@ -77,6 +77,7 @@ function mostra(i: Info) {
   $<HTMLSelectElement>("cervello").value = c.cervello;
   $<HTMLSelectElement>("aspetto").value = c.aspetto;
   $<HTMLInputElement>("operai").value = String(c.operai_max);
+  $<HTMLInputElement>("meteo").value = c.meteo ?? "";
   mostraModelli(i.modelli);
 }
 
@@ -137,6 +138,7 @@ $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as 
 $<HTMLSelectElement>("cervello").onchange = (e) => salva({ cervello: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("aspetto").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
 $<HTMLInputElement>("operai").onchange = (e) => salva({ operai_max: Number((e.target as HTMLInputElement).value) });
+$<HTMLInputElement>("meteo").onchange = (e) => salva({ meteo: (e.target as HTMLInputElement).value.trim() });
 $("form-comando").onsubmit = (e) => {
   e.preventDefault();
   const campo = $<HTMLInputElement>("comando");

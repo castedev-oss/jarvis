@@ -2,7 +2,7 @@
 // La pagina non chiede mai il microfono e non suona audio: orecchie e voce stanno nel server.
 import { Entita, MODI } from "./scena/entita.ts";
 import { disegnaLavagna } from "./lavagna.ts";
-import { STATI, type InfoOperaio, type Messaggio, type Stato } from "./tipi.ts";
+import { STATI, type InfoOperaio, type InfoSistema, type Messaggio, type Stato } from "./tipi.ts";
 
 type Vista = "overlay" | "schermo" | "sviluppo";
 const vista: Vista = location.pathname.startsWith("/overlay") ? "overlay"
@@ -81,6 +81,7 @@ function mostraFrase(m: Frase, inizio: number) {
   box.replaceChildren(...parole);
   box.scrollTop = 0;
   frase = { m, inizio, parole, accese: 0, pagina: 0 };
+  scriviChat("lui", m.testo);
 }
 
 /** Porta in vista la pagina di righe che contiene la parola appena detta. */
@@ -128,35 +129,100 @@ function zitto() {
 // --- Pannelli dello schermo intero ---
 const COLORI_OPERAI = ["#60A5FA", "#F472B6", "#34D399", "#FBBF24"];
 
+const el = (tag: string, classe?: string, testo?: string) => {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (testo !== undefined) e.textContent = testo;
+  return e;
+};
+
+function durata(da?: number) {
+  if (!da) return "";
+  const s = Math.max(0, Math.round((Date.now() - da) / 1000));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+const STATO_OPERAIO: Record<InfoOperaio["stato"], string> = { lavora: "", finito: "finito", errore: "errore", permesso: "aspetta il permesso" };
+
 function mostraOperai(lista: InfoOperaio[]) {
   const box = $("operai");
-  if (!lista.length) { box.textContent = "nessuno al lavoro"; return; }
-  box.replaceChildren(...lista.slice(-6).map((o) => {
-    const div = document.createElement("div");
-    div.className = `operaio ${o.stato}`;
+  if (!lista.length) { box.replaceChildren(el("div", "vuoto", "nessuno al lavoro")); return; }
+  box.replaceChildren(...lista.slice(-4).map((o) => {
+    const div = el("div", `operaio ${o.stato}`);
     div.style.setProperty("--colore-op", COLORI_OPERAI[(o.id - 1) % COLORI_OPERAI.length]!);
-    const riga = document.createElement("div");
-    riga.className = "riga";
-    const nome = document.createElement("span");
-    nome.textContent = `#${o.id} ${o.nome}`;
-    const stato = document.createElement("span");
-    stato.textContent = o.stato === "lavora" ? (o.ultimo ?? "al lavoro").slice(0, 28) : o.stato;
-    riga.append(nome, stato);
-    const led = document.createElement("div");
-    led.className = "led";
-    const celle = 24;
-    for (let i = 0; i < celle; i++) {
-      const c = document.createElement("i");
-      // ogni passo del piano occupa una porzione delle 24 celle
-      const p = o.passi.length ? o.passi[Math.min(o.passi.length - 1, Math.floor((i * o.passi.length) / celle))] : (o.stato === "finito" ? "fatto" : i === 0 ? "in_corso" : "da_fare");
-      if (p && p !== "da_fare") c.className = p;
-      led.append(c);
+    const riga = el("div", "riga");
+    const tempo = el("span", "tempo", STATO_OPERAIO[o.stato] || durata(o.inizio));
+    tempo.dataset.inizio = o.stato === "lavora" && o.inizio ? String(o.inizio) : "";
+    riga.append(el("span", "nome", o.nome), tempo);
+    const dir = el("div", "dir", `progetti/${o.nome}${o.ultimo ? ` · ${o.ultimo}` : ""}`);
+    dir.title = dir.textContent ?? "";
+    // barra a puntini: quanti passi sono fatti (quello in corso conta mezzo)
+    const fatti = o.passi.filter((p) => p === "fatto").length + o.passi.filter((p) => p === "in_corso").length * 0.5;
+    const quota = o.stato === "finito" ? 1 : o.passi.length ? fatti / o.passi.length : 0.04;
+    const punti = el("div", "puntini");
+    const n = 40;
+    for (let i = 0; i < n; i++) {
+      const c = el("i");
+      if (i < Math.round(quota * n)) c.className = "pieno";
+      else if (i === Math.round(quota * n) && o.stato === "lavora") c.className = "testa";
+      punti.append(c);
     }
-    div.append(riga, led);
+    div.append(riga, dir, punti);
+    if (o.nomiPassi?.length) {
+      const passi = el("div", "passi");
+      // al massimo 6 righe: gli ultimi fatti, quello in corso e i prossimi
+      const corrente = Math.max(0, o.passi.findIndex((p) => p !== "fatto"));
+      const da = Math.max(0, Math.min(corrente - 2, o.nomiPassi.length - 6));
+      o.nomiPassi.slice(da, da + 6).forEach((nome, k) => {
+        const p = o.passi[da + k] ?? "da_fare";
+        passi.append(el("span", p === "fatto" ? "fatto" : p === "in_corso" ? "ora-qui" : "", nome));
+      });
+      div.append(passi);
+    }
     return div;
   }));
 }
 mostraOperai([]);
+// il tempo passa anche senza messaggi
+setInterval(() => {
+  document.querySelectorAll<HTMLElement>(".operaio .tempo").forEach((t) => {
+    if (t.dataset.inizio) t.textContent = durata(Number(t.dataset.inizio));
+  });
+}, 5000);
+
+// --- Conversazione: quello che il capo ha sentito come comando e quello che Jarvis ha detto ---
+let ultimoChat: { chi: "tu" | "lui"; div: HTMLElement } | null = null;
+function scriviChat(chi: "tu" | "lui", testo: string) {
+  const box = $("chat");
+  // le frasi di fila di Jarvis vanno nello stesso fumetto
+  if (chi === "lui" && ultimoChat?.chi === "lui" && ultimoChat.div.isConnected) {
+    ultimoChat.div.textContent = `${ultimoChat.div.textContent} ${testo}`.slice(-400);
+  } else {
+    const div = el("div", chi, testo);
+    box.append(div);
+    ultimoChat = { chi, div };
+  }
+  while (box.children.length > 6) box.firstElementChild?.remove();
+}
+
+// --- Barra di stato ---
+function mostraSistema(s: InfoSistema) {
+  const box = $("stato-sistema");
+  const voci: HTMLElement[] = [];
+  const conPallino = (colore: string, testo: string) => {
+    const span = el("span");
+    const p = el("i", "pallino");
+    p.style.background = colore;
+    span.append(p, testo);
+    return span;
+  };
+  voci.push(conPallino("#5EEAD4", s.cervello));
+  if (s.meteo) voci.push(el("span", "", `${s.meteo.citta} ${s.meteo.gradi}° ${s.meteo.cielo}`));
+  if (s.batteria) voci.push(el("span", s.batteria.percento <= 15 && !s.batteria.carica ? "basso" : "", `${s.batteria.carica ? "⚡" : "▮"} ${s.batteria.percento}%`));
+  voci.push(conPallino(micAcceso ? "#4ADE80" : "#F87171", micAcceso ? (s.eco ? "microfono · eco tolta" : "microfono") : "microfono spento"));
+  box.replaceChildren(...voci);
+}
+let micAcceso = true;
+let ultimoSistema: InfoSistema | null = null;
 
 function aggiungiAttivita(ora: string, tipo: string, testo: string) {
   const li = document.createElement("li");
@@ -182,7 +248,9 @@ function lavagna(widget: Parameters<typeof disegnaLavagna>[1]) {
 }
 
 function orologio() {
-  $("ora").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  const ora = new Date();
+  $("ora").textContent = ora.toLocaleTimeString(document.documentElement.lang || "it-IT", { hour: "2-digit", minute: "2-digit" });
+  $("data").textContent = ora.toLocaleDateString(document.documentElement.lang || "it-IT", { weekday: "long", day: "numeric", month: "long" });
 }
 orologio();
 setInterval(orologio, 10_000);
@@ -220,7 +288,12 @@ function connetti() {
         if (statoOra !== "parla") entita.volume(m.v);
         $("vol")?.replaceChildren(`mic ${(m.v * 100).toFixed(0).padStart(3)}%`);
         break;
-      case "mic": $("mic-spento").hidden = m.acceso; break;
+      case "mic":
+        $("mic-spento").hidden = m.acceso;
+        micAcceso = m.acceso;
+        if (ultimoSistema) mostraSistema(ultimoSistema);
+        break;
+      case "sistema": ultimoSistema = m; mostraSistema(m); break;
       case "nome":
         NOME = m.nome;
         $("nome").textContent = m.nome;
@@ -234,6 +307,7 @@ function connetti() {
         const el = $("sentito");
         el.textContent = `«${m.testo}»`;
         el.classList.toggle("comando", m.comando);
+        if (m.comando) scriviChat("tu", m.testo);
         break;
       }
       case "attivita": aggiungiAttivita(m.ora, m.tipo, m.testo); break;
@@ -300,11 +374,11 @@ if (vista === "sviluppo") {
       if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
-  const lav = (quale: "una" | "tante" | "vuota", testo: string) => {
+  const lav = (quale: "una" | "tante" | "vuota" | "operai", testo: string) => {
     const b = document.createElement("button");
     b.textContent = testo;
     b.onclick = () => invia({ t: "lavagna-demo", quale });
     return b;
   };
-  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), form, vol);
+  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), form, vol);
 }

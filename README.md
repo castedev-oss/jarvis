@@ -29,7 +29,7 @@ Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli
 - "Jarvis" da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?".
 - "Jarvis, ..." con il comando nella stessa frase.
 - ⌥Spazio: come dire il nome. Mentre parla o lavora, lo ferma.
-- Schermo intero: menu della barra → Schermo intero, oppure "Jarvis, schermo intero". Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando.
+- Schermo intero: menu della barra → Schermo intero, oppure "Jarvis, schermo intero". Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando. In alto la barra di stato (cervello, batteria, microfono e, se scrivi una città nelle Impostazioni, il meteo da Open-Meteo); a sinistra gli operai con i passi del loro piano; a destra la conversazione e le attività.
 - Interromperlo: parlagli sopra. Su macOS (con la cancellazione dell'eco) dopo mezzo secondo di voce tace e prende la tua frase come comando nuovo. Ovunque, mentre parla, "stop", "basta", "smetti", "fermo", "aspetta" lo fermano anche senza il nome.
 - Lavagna: chiedi numeri, confronti o grafici ("mettimelo in un grafico") e Jarvis li mostra a schermo intero: grafici, tabelle, note, immagini e file della cartella di lavoro. "Togli" o "pulisci lo schermo" per tornare alla sfera.
 - "stop", "basta": si ferma e la conversazione finisce (poi serve di nuovo il nome). "Chiuditi", "spegniti", "vai via": tace e sparisce. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".

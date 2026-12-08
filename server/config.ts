@@ -33,6 +33,8 @@ export interface Config {
   elevenlabs: { voce: string; modello: string };
   cortesia: string[];
   hud: { densita: "bassa" | "media" | "alta" };
+  /** città per il meteo nella barra di stato dello schermo intero; vuota = niente meteo (nessuna richiesta in rete) */
+  meteo: string;
 }
 
 export const DEFAULT: Config = {
@@ -56,6 +58,7 @@ export const DEFAULT: Config = {
   elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
   cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
   hud: { densita: "media" },
+  meteo: "",
 };
 
 export function limitaPausa(v: unknown) {
@@ -141,6 +144,7 @@ elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'a
   modello: ${c.elevenlabs.modello}
 hud:
   densita: media            # bassa | media | alta
+meteo: ""                   # città per il meteo a schermo intero (es. Bologna); vuoto = niente meteo
 `;
 
 /** Copia il modello di cartella (senza sovrascrivere) e sostituisce il nome. */

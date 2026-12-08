@@ -25,7 +25,7 @@ export class Operai {
   constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi) {}
 
   info(): InfoOperaio[] {
-    return this.lista.map(({ id, nome, stato, passi, ultimo }) => ({ id, nome, stato, passi, ultimo }));
+    return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, inizio }));
   }
 
   private aggiorna() { this.ev.aggiorna(this.info()); }
@@ -42,7 +42,7 @@ export class Operai {
     if (!existsSync(join(dir, ".git"))) await $`git init -q`.cwd(dir).nothrow();
 
     const id = this.prossimo++;
-    const o: Operaio = { id, nome, stato: "lavora", passi: [], testo: "", agente: null as unknown as Agente };
+    const o: Operaio = { id, nome, stato: "lavora", passi: [], testo: "", inizio: Date.now(), agente: null as unknown as Agente };
     o.agente = new Agente({
       cervello: this.cervello(),
       cartella: dir,
@@ -70,6 +70,7 @@ export class Operai {
             break;
           case "plan":
             o.passi = u.entries.map((e) => (e.status === "completed" ? "fatto" : e.status === "in_progress" ? "in_corso" : "da_fare"));
+            o.nomiPassi = u.entries.map((e) => e.content.slice(0, 80));
             this.aggiorna();
             break;
           case "tool_call":

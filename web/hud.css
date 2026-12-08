@@ -46,26 +46,56 @@ body.schermo #etichetta, body.sviluppo #etichetta { font-size: 15px; }
 #sottotitoli span.detta { color: var(--testo); }
 #avviso { margin-top: 6px; font-size: 12px; color: #FBBF24; max-width: 320px; }
 
-#titolo, .pannello, #sentito { display: none; }
+#barra, .pannello, #sentito { display: none; }
 
-/* Schermo intero: nome e ora in alto, operai e attività ai lati, frase sentita in basso */
-body.schermo #titolo, body.sviluppo #titolo { display: flex; position: absolute; top: 5vh; left: 0; right: 0; justify-content: center; gap: 18px;
-  font: 500 13px var(--mono); letter-spacing: 0.3em; text-transform: uppercase; color: var(--tenue); }
-body.schermo .pannello, body.sviluppo .pannello { display: block; position: absolute; top: 18vh; width: 300px; font: 12px var(--mono); color: #C9CDD4; }
-body.schermo #pannello-operai, body.sviluppo #pannello-operai { left: 4vw; }
-body.schermo #pannello-attivita, body.sviluppo #pannello-attivita { right: 4vw; }
+/* Schermo intero: barra di stato in alto, operai a sinistra, conversazione e attività a destra,
+   frase sentita in basso */
+body.schermo #barra, body.sviluppo #barra { display: flex; position: absolute; top: 3.5vh; left: 3vw; right: 3vw; justify-content: space-between; align-items: flex-start; z-index: 2; }
+body.sviluppo #barra { top: 9vh; }
+#nome { font: 500 13px var(--mono); letter-spacing: 0.32em; text-transform: uppercase; }
+#stato-sistema { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 10px; font: 12px var(--mono); color: var(--tenue); }
+#stato-sistema span { display: inline-flex; align-items: center; gap: 7px; }
+#stato-sistema .basso { color: #F87171; }
+.pallino { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+#orologio { text-align: right; }
+#ora { font: 400 40px var(--mono); letter-spacing: 0.04em; line-height: 1.1; }
+#data { font-size: 13px; color: var(--tenue); margin-top: 2px; }
+#data::first-letter { text-transform: uppercase; }
+body.schermo .pannello, body.sviluppo .pannello { display: block; position: absolute; top: 17vh; width: min(330px, 24vw); font: 12px var(--mono); color: #C9CDD4; }
+body.sviluppo .pannello { top: 22vh; }
+body.schermo #pannello-operai, body.sviluppo #pannello-operai { left: 3vw; }
+body.schermo #pannello-attivita, body.sviluppo #pannello-attivita { right: 3vw; }
 .pannello h2 { font: 500 11px var(--mono); letter-spacing: 0.25em; text-transform: uppercase; color: var(--tenue); margin: 0 0 12px; }
+.pannello h2 ~ h2 { margin-top: 26px; }
+.vuoto { color: #5A606B; }
+.operaio { display: flex; flex-direction: column; gap: 7px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid #15171c; }
+.operaio .riga { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.operaio .nome { font: 500 15px system-ui, -apple-system, sans-serif; color: var(--testo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.operaio .tempo, .operaio .dir { color: var(--tenue); white-space: nowrap; }
+.operaio .dir { overflow: hidden; text-overflow: ellipsis; }
+.operaio.errore .tempo { color: #F87171; }
+.operaio.permesso .tempo { color: #FBBF24; }
+.operaio .puntini { display: flex; justify-content: space-between; padding: 6px 0; }
+.operaio .puntini i { width: 3px; height: 3px; border-radius: 50%; background: #2A2E36; }
+.operaio .puntini i.pieno { background: var(--colore-op); box-shadow: 0 0 4px var(--colore-op); }
+.operaio .puntini i.testa { background: var(--colore-op); animation: pulsa 1.2s ease-in-out infinite; }
+.operaio.finito .puntini i { animation: lampo 0.4s ease-in-out 3; }
+.passi { display: flex; flex-direction: column; gap: 4px; font: 13px system-ui, -apple-system, sans-serif; color: #B4B9C2; }
+.passi span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.passi .fatto { color: #6B717C; text-decoration: line-through; text-decoration-color: #3a3f48; }
+.passi .ora-qui { color: var(--testo); }
+.passi .ora-qui::before { content: "▸ "; color: #5EEAD4; }
+#chat { display: flex; flex-direction: column; gap: 12px; font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+#chat:empty::before { content: "ancora niente"; color: #5A606B; font: 12px var(--mono); }
+#chat div { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#chat .tu { color: var(--tenue); }
+#chat .tu::before { content: "tu  "; font: 11px var(--mono); color: #5EEAD4; letter-spacing: 0.1em; }
+#chat .lui { color: var(--testo); }
+#chat .lui::before { content: "jarvis  "; font: 11px var(--mono); color: #C9CDD4; letter-spacing: 0.1em; }
 #attivita { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #attivita li { display: grid; grid-template-columns: 64px 70px 1fr; gap: 6px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #attivita li span:last-child { overflow: hidden; text-overflow: ellipsis; }
 #attivita .tipo { color: var(--accento); }
-.operaio { margin-bottom: 14px; }
-.operaio .riga { display: flex; justify-content: space-between; margin-bottom: 6px; }
-.operaio .led { display: grid; grid-template-columns: repeat(24, 8px); gap: 3px; }
-.operaio .led i { width: 8px; height: 8px; border-radius: 2px; background: #1C1F25; }
-.operaio .led i.fatto { background: var(--colore-op); }
-.operaio .led i.in_corso { background: var(--colore-op); animation: pulsa 1.2s ease-in-out infinite; }
-.operaio.finito .led i { animation: lampo 0.4s ease-in-out 3; }
 @keyframes pulsa { 50% { opacity: 0.3; } }
 @keyframes lampo { 50% { background: #fff; } }
 body.schermo #sentito, body.sviluppo #sentito { display: block; position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%);
@@ -127,6 +157,4 @@ body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
 .carta .legenda i { width: 8px; height: 8px; border-radius: 50%; }
 .carta .legenda b { font: 400 12px var(--mono); color: #C9CDD4; }
 .carta .legenda li.forte span, .carta .legenda li.forte b { color: #5EEAD4; }
-/* con la lavagna il titolo con l'ora va in alto a sinistra: al centro c'è la sfera */
-body.schermo.con-lavagna #titolo, body.sviluppo.con-lavagna #titolo { justify-content: flex-start; left: 3vw; top: 3.5vh; }
-body.sviluppo.con-lavagna #titolo { top: 11vh; }
+#attivita:empty::before { content: "ancora niente"; color: #5A606B; }

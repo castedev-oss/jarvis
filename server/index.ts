@@ -22,6 +22,7 @@ import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
 import { Browser } from "./browser/index.ts";
 import { Lavagna } from "./lavagna.ts";
+import { Sistema } from "./sistema.ts";
 import { voceIO } from "./nativo/voceio.ts";
 
 const HOST = "127.0.0.1";
@@ -167,6 +168,11 @@ const operai = new Operai(p.progetti, () => config.cervello, () => config.operai
 // Browser di Jarvis: profilo nei dati dell'app, fuori dalla cartella di lavoro (gli agenti
 // non devono leggerne cookie e accessi); i download vanno in download/ nella cartella di lavoro.
 const lavagna = new Lavagna(p.cartella, (widget) => invia({ t: "lavagna", widget }));
+const sistema = new Sistema(
+  () => ({ cervello: config.modello ? `${config.cervello} · ${config.modello}` : config.cervello, eco: voceIO() !== null, citta: config.meteo, lingua: config.lingua }),
+  (i) => invia({ t: "sistema", ...i }),
+);
+sistema.avvia();
 const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"), () => config.nome, {
   azione: (t) => direttore.azioneBrowser(t),
   chiuso: (): void => direttore.appChiusa(),
@@ -245,6 +251,7 @@ function applica(mod: Record<string, unknown>): Config {
   c.whisper = (testo(mod.whisper, ["tiny", "base", "small", "turbo"]) as Config["whisper"]) ?? c.whisper;
   c.cervello = (testo(mod.cervello, ["claude", "codex"]) as Config["cervello"]) ?? c.cervello;
   c.aspetto = (testo(mod.aspetto, ["overlay", "schermo_intero"]) as Config["aspetto"]) ?? c.aspetto;
+  if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
   if (typeof mod.operai_max === "number") c.operai_max = Math.max(0, Math.min(4, Math.round(mod.operai_max)));
   return c;
 }
@@ -264,6 +271,18 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
     case "demo": demoAttiva() ? fermaDemo() : avviaDemo(); break;
     case "lavagna-demo": {
       if (process.env.JARVIS_SIDECAR === "1") break; // solo in sviluppo
+      if (c.quale === "operai") {
+        const ora = Date.now();
+        invia({ t: "operai", lista: [
+          { id: 1, nome: "sito-pizzeria", stato: "lavora", inizio: ora - 4 * 60_000, ultimo: "index.html",
+            passi: ["fatto", "fatto", "in_corso", "da_fare", "da_fare"], nomiPassi: ["Leggo il brief", "Creo il progetto", "Scrivo le pagine", "Aggiungo il menu", "Provo nel browser"] },
+          { id: 2, nome: "ricerca-ads", stato: "permesso", inizio: ora - 70_000, ultimo: "note.md",
+            passi: ["fatto", "in_corso", "da_fare"], nomiPassi: ["Apro la libreria", "Leggo le prime 6", "Riassumo"] },
+        ] });
+        invia({ t: "sentito", testo: "Quante impression fanno le prime sei?", comando: true });
+        invia({ t: "frase", testo: "In tutto circa 412 mila, signore. La terza va molto meglio delle altre.", ritardo: 0, durata: 1200, parole: [], analisi: { fps: 30, v: [], b: [] } });
+        break;
+      }
       lavagna.pulisci();
       if (c.quale === "vuota") break;
       const ads = { tipo: "barre", titolo: "Impression delle prime 6 ads «flashcard»", sottotitolo: "migliaia",
@@ -304,6 +323,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await avviaOrecchie();
       }
       if (prima.cervello !== config.cervello) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
+      if (prima.meteo !== config.meteo || prima.cervello !== config.cervello) void sistema.aggiorna();
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });
       break;
     }
@@ -316,6 +336,7 @@ let chiudendo = false;
 async function esci() {
   if (chiudendo) return;
   chiudendo = true;
+  sistema.ferma();
   server.stop(true);
   await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti(), browser.chiudi()]), Bun.sleep(2000)]);
   process.exit(0);
