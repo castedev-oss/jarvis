@@ -15,7 +15,7 @@ import { nomeValido, type Config } from "./config.ts";
 import { guscio } from "./guscio.ts";
 import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
-import { stileDi } from "./personalita.ts";
+import { frasiDi, stileDi } from "./personalita.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
 import type { Voce } from "./voce/index.ts";
@@ -224,6 +224,8 @@ export class Direttore {
   }
 
   private get nome() { return this.d.config().nome; }
+  /** le frasi fisse nello stile della personalità scelta */
+  get frasi() { return frasiDi(this.d.config().personalita); }
 
   private stato(s: Stato, etichetta?: string) {
     const ora = istantanea()[0] as { stato: Stato; etichetta?: string };
@@ -427,7 +429,7 @@ export class Direttore {
       this.finestraFino = Date.now() + FINESTRA_NOME_MS;
       this.aspettaComando = true;
       if (this.timerRisposta) clearTimeout(this.timerRisposta);
-      this.timerRisposta = setTimeout(() => { this.timerRisposta = null; void voce.dici("Sì, signore?"); }, ATTESA_SI_SIGNORE_MS);
+      this.timerRisposta = setTimeout(() => { this.timerRisposta = null; void voce.dici(this.frasi.si); }, ATTESA_SI_SIGNORE_MS);
       return;
     }
     this.annullaSiSignore();
@@ -522,11 +524,11 @@ export class Direttore {
         guscio({ t: "mostra", vista: "nessuna" }); // chiude lo schermo intero...
         guscio({ t: "mostra", vista: "overlay" }); // ...e torna l'overlay
         return true;
-      case "schermo": guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true;
-      case "impostazioni": guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true;
-      case "microfono": void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false)); return true;
-      case "browser": this.d.chiudiApp?.(); void this.d.voce().dici("Chiuso, signore."); return true;
-      case "nuova": void this.d.voce().dici("Ricominciamo da capo, signore."); void this.nuovaConversazione(); return true;
+      case "schermo": guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici(this.frasi.schermo); return true;
+      case "impostazioni": guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici(this.frasi.impostazioni); return true;
+      case "microfono": void this.d.voce().dici(this.frasi.microfono).then(() => this.d.microfono(false)); return true;
+      case "browser": this.d.chiudiApp?.(); void this.d.voce().dici(this.frasi.browserChiuso); return true;
+      case "nuova": void this.d.voce().dici(this.frasi.nuova); void this.nuovaConversazione(); return true;
     }
   }
 
@@ -611,7 +613,7 @@ export class Direttore {
       if (mio !== this.turno) return;
       await parla.fine();
       this.d.diario?.annota("jarvis", detto);
-      if (motivo === "refusal") void voce.dici("Mi dispiace, signore, questo non posso farlo.");
+      if (motivo === "refusal") void voce.dici(this.frasi.rifiuto);
     } catch (e) {
       if (mio !== this.turno) return;
       console.error("capo:", e);
@@ -621,7 +623,7 @@ export class Direttore {
       voce.interrompi(); // via la frase di cortesia ancora in coda
       if (Date.now() - this.erroreDetto > 60000) {
         this.erroreDetto = Date.now();
-        void voce.dici(`Signore, ${this.d.config().cervello === "codex" ? "Codex" : "Claude"} non risponde. Controlli di aver fatto il login.`);
+        void voce.dici(this.frasi.nonRisponde(this.d.config().cervello === "codex" ? "Codex" : "Claude"));
       }
     } finally {
       if (mio === this.turno) {
@@ -717,7 +719,7 @@ export class Direttore {
     this.attivita("permesso", titolo);
     const voce = this.d.voce();
     const puoSempre = req.options.some((o) => o.kind === "allow_always");
-    await voce.dici(`Signore, ${domanda} ${puoSempre ? "Sì, no, o sempre?" : "Sì o no?"}`);
+    await voce.dici(`${this.frasi.domanda(domanda)} ${puoSempre ? "Sì, no, o sempre?" : "Sì o no?"}`);
 
     const r = await new Promise<Risposta>((risolvi) => {
       const timer = setTimeout(() => risolvi(null), ATTESA_PERMESSO_MS);
@@ -730,8 +732,8 @@ export class Direttore {
     const scegli = (tipi: string[]) => tipi.map((k) => req.options.find((o) => o.kind === k)).find(Boolean);
     const opzione = r === "sempre" ? scegli(["allow_always", "allow_once"]) : risposta === true ? scegli(["allow_once", "allow_always"]) : risposta === false ? scegli(["reject_once", "reject_always"]) : undefined;
     this.attivita("permesso", `${titolo}: ${risposta === true ? "sì" : risposta === false ? "no" : "nessuna risposta"}`);
-    if (risposta === null) void voce.dici("Nessuna risposta, lascio stare.");
-    else void voce.dici(r === "sempre" && opzione?.kind === "allow_always" ? "Procedo. Per questo non glielo chiedo più." : risposta ? "Procedo." : "Va bene, non lo faccio.");
+    if (risposta === null) void voce.dici(this.frasi.nessunaRisposta);
+    else void voce.dici(r === "sempre" && opzione?.kind === "allow_always" ? this.frasi.procedoSempre : risposta ? this.frasi.procedo : this.frasi.nonLoFaccio);
     this.stato(risposta ? "ragiona" : "riposo");
     if (!opzione) return { outcome: { outcome: "cancelled" } };
     return { outcome: { outcome: "selected", optionId: opzione.optionId } };
@@ -743,15 +745,13 @@ export class Direttore {
     this.d.diario?.annota("operaio", `${nome} (squadra ${squadra}) ${ok ? "ha finito" : "si è fermato"}: ${riassunto.slice(0, 600)}`);
     const prime = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/).slice(0, 4).join(" ").slice(0, 520);
     this.mostra();
-    void this.d.voce().dici(ok ? `Signore, ${nome} della squadra ${squadra} ha finito. ${prime}` : `Signore, ${nome} della squadra ${squadra} si è fermato. ${prime}`);
+    void this.d.voce().dici(`${this.frasi.membro(nome, squadra, ok)} ${prime}`);
   }
 
   annunciaFine(nome: string, riassunto: string, ok: boolean) {
     this.d.diario?.annota("operaio", `lavoro su progetti/${nome} ${ok ? "finito" : "fermato"}: ${riassunto.slice(0, 600)}`);
     const prima = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/)[0]?.slice(0, 220) ?? "";
     this.mostra();
-    void this.d.voce().dici(ok
-      ? `Signore, il lavoro su ${nome} è finito. ${prima}`
-      : `Signore, l'operaio su ${nome} si è fermato. ${prima}`);
+    void this.d.voce().dici(`${this.frasi.operaio(nome, ok)} ${prima}`);
   }
 }

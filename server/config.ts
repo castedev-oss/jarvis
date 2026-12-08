@@ -281,7 +281,7 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   const modello = cartellaModello();
   if (modello) copiaModello(modello, cartella, config.nome);
   else if (!existsSync(join(cartella, "CLAUDE.md"))) {
-    writeFileSync(join(cartella, "CLAUDE.md"), `# ${config.nome}\n\nTi chiami ${config.nome}. Chiami l'utente "signore". Risposte brevi, da leggere ad alta voce.\n`);
+    writeFileSync(join(cartella, "CLAUDE.md"), `# ${config.nome}\n\nTi chiami ${config.nome}. Risposte brevi, da leggere ad alta voce.\n`);
     copyFileSync(join(cartella, "CLAUDE.md"), join(cartella, "AGENTS.md"));
   }
 

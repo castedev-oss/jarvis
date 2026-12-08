@@ -20,7 +20,7 @@ import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./model
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
 import { motoreQwen, VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 import { chiOperaio, Operai } from "./operai.ts";
-import { cortesiaDi, PERSONALITA } from "./personalita.ts";
+import { cortesiaDi, frasiDi, PERSONALITA } from "./personalita.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
 import type { Comando } from "./protocollo.ts";
@@ -243,7 +243,12 @@ console.log(`jarvis: in ascolto su http://${server.hostname}:${server.port}`);
 let voce = await Voce.crea(config, p.modelli);
 console.log(`voce: ${voce.nome}${voce.avviso ? ` (${voce.avviso})` : ""}`);
 if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
-void voce.prepara([...config.cortesia, "Sì, signore?", "Procedo.", "Va bene, non lo faccio."]).catch(() => {});
+/** Le frasi da avere pronte: cortesia e risposte brevi della personalità. */
+function daPreparare() {
+  const f = frasiDi(config.personalita);
+  return [...config.cortesia, f.si, f.procedo, f.nonLoFaccio];
+}
+void voce.prepara(daPreparare()).catch(() => {});
 
 let orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
 
@@ -594,13 +599,13 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (c.impostazioni) {
         if (process.env.JARVIS_SIDECAR === "1") guscio({ t: "mostra", vista: "impostazioni" }); else rispondi({ t: "vai", dove: "/impostazioni" });
       }
-      setTimeout(() => void voce.dici(`Sono pronto, signore. Quando le serve, mi chiami: ${config.nome}.`).catch(() => {}), 600);
+      setTimeout(() => void voce.dici(frasiDi(config.personalita).pronto(config.nome)).catch(() => {}), 600);
       break;
     case "apri-benvenuto":
       // nell'app la apre il guscio; in sviluppo (browser normale) la pagina ci va da sola
       if (process.env.JARVIS_SIDECAR === "1") guscio({ t: "mostra", vista: "benvenuto" }); else rispondi({ t: "vai", dove: "/benvenuto" });
       break;
-    case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || "Buonasera, signore. Questa è la mia voce."); break;
+    case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || frasiDi(config.personalita).provaVoce); break;
     case "scarica":
       try {
         await scarica(c.id as IdModello);
@@ -641,10 +646,10 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         voce.chiudi();
         voce = await Voce.crea(config, p.modelli);
         if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
-        void voce.prepara(config.cortesia).catch(() => {});
+        void voce.prepara(daPreparare()).catch(() => {});
       }
       // personalità nuova: le frasi di cortesia si preparano subito, lo stile va col prossimo comando
-      if (prima.personalita !== config.personalita) void voce.prepara(config.cortesia).catch(() => {});
+      if (prima.personalita !== config.personalita) void voce.prepara(daPreparare()).catch(() => {});
       if (prima.whisper !== config.whisper || prima.pausa !== config.pausa) {
         orecchie.ferma();
         orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
