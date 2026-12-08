@@ -228,10 +228,11 @@ The code and its comments are in Italian. For development, `bun test` runs the t
 
 ## License
 
-Jarvis's code is under the [PolyForm Noncommercial 1.0.0](LICENSE) license.
+Jarvis's code is under the [PolyForm Shield 1.0.0](LICENSE) license.
 
-- **You can:** use it, study it, change it and share it freely, for yourself, for study, for research or in a nonprofit organization.
-- **You cannot:** use it for commercial purposes. That means selling it, offering it as a paid service or putting it inside a commercial product.
+- **You can:** use it, study it, change it and share it freely, also in your own work and in your company's workflows (orders, messages, invoices).
+- **You cannot:** provide a product that competes with it. That means reselling it, offering it as a service or distributing it as an alternative to Jarvis, even for free.
+- If you share the code, changed or not, pass on the license and its notices. For other uses you can ask for a separate license.
 
 The libraries and models Jarvis uses or downloads keep their own licenses. The full list is in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
 

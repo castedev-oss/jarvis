@@ -1,6 +1,6 @@
 # Jarvis: istruzioni per agenti di codice
 
-Assistente vocale a codice aperto, per uso non commerciale (PolyForm Noncommercial 1.0.0, in `LICENSE`). L'utente parla, il server ascolta in locale, passa il comando a un agente AI via ACP, risponde a voce e mostra un HUD.
+Assistente vocale a codice aperto (PolyForm Shield 1.0.0, in `LICENSE`: ogni uso, anche nel lavoro, tranne offrire un prodotto che gli fa concorrenza). L'utente parla, il server ascolta in locale, passa il comando a un agente AI via ACP, risponde a voce e mostra un HUD.
 
 ## Build e comandi
 

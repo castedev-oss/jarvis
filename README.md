@@ -198,7 +198,7 @@ Per lo sviluppo: `bun test` lancia i test (anche la batteria dei comandi parlati
 
 ## Licenza
 
-Il codice di Jarvis è sotto la [PolyForm Noncommercial 1.0.0](LICENSE). Puoi usarlo, studiarlo, modificarlo e condividerlo come vuoi, per te, per studio, per ricerca o in un'organizzazione senza scopo di lucro. Non puoi usarlo per scopi commerciali: venderlo, offrirlo come servizio a pagamento o metterlo dentro un prodotto commerciale.
+Il codice di Jarvis è sotto la [PolyForm Shield 1.0.0](LICENSE). Puoi usarlo, studiarlo, modificarlo e condividerlo come vuoi, anche nel tuo lavoro e nei flussi della tua azienda (ordini, messaggi, fatture). Non puoi offrire un prodotto che gli fa concorrenza: rivenderlo, offrirlo come servizio o distribuirlo come alternativa a Jarvis, nemmeno gratis. Chi condivide il codice, anche modificato, deve passare la licenza e le sue note. Per usi diversi da questi si può chiedere una licenza a parte.
 
 Le librerie e i modelli che Jarvis usa o scarica restano sotto le loro licenze. L'elenco completo è in [LICENZE-TERZE-PARTI.md](LICENZE-TERZE-PARTI.md).
 

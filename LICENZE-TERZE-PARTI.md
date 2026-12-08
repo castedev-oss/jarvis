@@ -2,9 +2,9 @@
 
 **Italiano** | [English](THIRD-PARTY-LICENSES.md)
 
-Il codice di Jarvis è sotto la [PolyForm Noncommercial 1.0.0](LICENSE): puoi usarlo, modificarlo e condividerlo come vuoi, ma non per scopi commerciali.
+Il codice di Jarvis è sotto la [PolyForm Shield 1.0.0](LICENSE): puoi usarlo, modificarlo e condividerlo come vuoi, anche per lavoro, ma non offrire un prodotto che gli fa concorrenza.
 
-Quella licenza copre solo il codice di Jarvis. Jarvis usa librerie e modelli di altri, che restano sotto le loro licenze. Alcune sono più permissive (MIT, Apache-2.0) e valgono per quei componenti anche se Jarvis è non commerciale. Altre hanno regole d'uso proprie, come la OpenRAIL di Supertonic. Se ridistribuisci Jarvis o un suo pezzo, rispetta anche queste.
+Quella licenza copre solo il codice di Jarvis. Jarvis usa librerie e modelli di altri, che restano sotto le loro licenze. Alcune sono più permissive (MIT, Apache-2.0) e valgono per quei componenti anche se la licenza di Jarvis è più stretta. Altre hanno regole d'uso proprie, come la OpenRAIL di Supertonic. Se ridistribuisci Jarvis o un suo pezzo, rispetta anche queste.
 
 Versioni e dettagli sono nei file di ogni pacchetto (`package.json`, `Cargo.toml`, le schede dei modelli). Questo elenco è una guida, non sostituisce le licenze originali.
 
