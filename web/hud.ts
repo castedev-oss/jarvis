@@ -1,6 +1,7 @@
 // HUD: riceve stati, voce e attività dal server via WebSocket e li mostra.
 // La pagina non chiede mai il microfono e non suona audio: orecchie e voce stanno nel server.
 import { Entita, MODI } from "./scena/entita.ts";
+import { disegnaLavagna } from "./lavagna.ts";
 import { STATI, type InfoOperaio, type Messaggio, type Stato } from "./tipi.ts";
 
 type Vista = "overlay" | "schermo" | "sviluppo";
@@ -168,6 +169,18 @@ function aggiungiAttivita(ora: string, tipo: string, testo: string) {
   while (lista.children.length > 14) lista.lastElementChild?.remove();
 }
 
+// --- Lavagna (solo schermo intero): i widget del capo prendono la scena, la sfera sale piccola ---
+let lavagnaAperta = false;
+function lavagna(widget: Parameters<typeof disegnaLavagna>[1]) {
+  if (vista === "overlay") return;
+  const aperta = disegnaLavagna($("lavagna"), widget);
+  if (aperta === lavagnaAperta) return;
+  lavagnaAperta = aperta;
+  document.body.classList.toggle("con-lavagna", aperta);
+  // piccola in alto al centro: meno punti accesi, se no a quella misura la sfera brucia
+  if (aperta) entita.inquadra(0.44, [0, 0], 0.14); else entita.inquadra(0.3, [0, 0.08], 1);
+}
+
 function orologio() {
   $("ora").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 }
@@ -225,6 +238,7 @@ function connetti() {
       }
       case "attivita": aggiungiAttivita(m.ora, m.tipo, m.testo); break;
       case "operai": mostraOperai(m.lista); break;
+      case "lavagna": lavagna(m.widget); break;
       case "avviso": avviso(m.testo); break;
       case "vista":
         if (vista !== "sviluppo") { visibile = vista === "overlay" ? m.overlay : m.schermo; aggiornaRendering(); }
@@ -286,5 +300,11 @@ if (vista === "sviluppo") {
       if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
-  nav.append(demo, prova, form, vol);
+  const lav = (quale: "una" | "tante" | "vuota", testo: string) => {
+    const b = document.createElement("button");
+    b.textContent = testo;
+    b.onclick = () => invia({ t: "lavagna-demo", quale });
+    return b;
+  };
+  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), form, vol);
 }

@@ -21,6 +21,7 @@ import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
 import { Browser } from "./browser/index.ts";
+import { Lavagna } from "./lavagna.ts";
 import { voceIO } from "./nativo/voceio.ts";
 
 const HOST = "127.0.0.1";
@@ -70,7 +71,21 @@ const server = Bun.serve({
       const f = campione(req.params.nome);
       return f ? new Response(f, { headers: { "content-type": "audio/mpeg" } }) : new Response("non trovato", { status: 404 });
     },
+    "/lavagna/immagine/:id": (req) => {
+      const f = lavagna.immagine(req.params.id);
+      return f ? new Response(Bun.file(f.percorso), { headers: { "content-type": f.tipo, "cache-control": "no-store" } }) : new Response("non trovato", { status: 404 });
+    },
     "/mcp": async (req) => (await pronto, gestisciMcp(req, {
+      lavagna: (azione, a) => {
+        if (azione === "metti") {
+          const id = lavagna.metti(a);
+          guscio({ t: "mostra", vista: "schermo" }); // la lavagna si vede solo a schermo intero
+          direttore.attivita("lavagna", String(a.titolo ?? ""));
+          return `Sulla lavagna (id ${id}).`;
+        }
+        if (azione === "togli") return lavagna.togli(String(a.id ?? "")) ? "Tolto." : "Non c'era.";
+        return lavagna.pulisci() ? "Lavagna pulita." : "Era già vuota.";
+      },
       lanciaTask: (c, i) => operai.lancia(c, i),
       statoTask: () => operai.stato(),
       ricorda: (f) => { const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r; },
@@ -139,6 +154,7 @@ const direttore = new Direttore({
   svuotaOrecchie: () => orecchie.svuota(),
   chiudiApp: () => void browser.chiudi(),
   appAperta: (): boolean => browser.aperto(),
+  pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
 });
 
@@ -150,6 +166,7 @@ const operai = new Operai(p.progetti, () => config.cervello, () => config.operai
 });
 // Browser di Jarvis: profilo nei dati dell'app, fuori dalla cartella di lavoro (gli agenti
 // non devono leggerne cookie e accessi); i download vanno in download/ nella cartella di lavoro.
+const lavagna = new Lavagna(p.cartella, (widget) => invia({ t: "lavagna", widget }));
 const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"), () => config.nome, {
   azione: (t) => direttore.azioneBrowser(t),
   chiuso: (): void => direttore.appChiusa(),
@@ -245,6 +262,21 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (STATI.includes(c.stato)) { if (demoAttiva()) fermaDemo(); invia({ t: "stato", stato: c.stato, etichetta: c.etichetta }); }
       break;
     case "demo": demoAttiva() ? fermaDemo() : avviaDemo(); break;
+    case "lavagna-demo": {
+      if (process.env.JARVIS_SIDECAR === "1") break; // solo in sviluppo
+      lavagna.pulisci();
+      if (c.quale === "vuota") break;
+      const ads = { tipo: "barre", titolo: "Impression delle prime 6 ads «flashcard»", sottotitolo: "migliaia",
+        dati: { etichette: ["Studio A", "Studio B", "Studio C", "Studio D", "Studio E", "Studio F"], valori: [48, 31, 162, 57, 74, 40], unita: "k" } };
+      if (c.quale === "una") { lavagna.metti({ ...ads, larghezza: 8, altezza: 4 }); break; }
+      lavagna.metti({ ...ads, centro: true, larghezza: 6, altezza: 3 });
+      lavagna.metti({ tipo: "numero", titolo: "Impression totali", dati: { valore: "412", unita: "mila", variazione: "+18% sulla settimana", nota: "le prime 6 ads" } });
+      lavagna.metti({ tipo: "nota", titolo: "In breve", dati: { testo: "La **terza** fa da sola il **39%** delle impression.\nUsa un video di 9 secondi." } });
+      lavagna.metti({ tipo: "tabella", titolo: "Dettaglio", larghezza: 5, altezza: 1, dati: { colonne: ["Inserzionista", "Dal", "Impr."], righe: [["Studio C", "1 nov", "162k"], ["Studio E", "25 nov", "74k"]], evidenzia: 0 } });
+      lavagna.metti({ tipo: "torta", titolo: "Formati", larghezza: 4, altezza: 1, dati: { etichette: ["video", "immagine", "carosello"], valori: [5, 3, 2] } });
+      lavagna.metti({ tipo: "linee", titolo: "Impression al giorno", larghezza: 3, altezza: 1, dati: { etichette: ["lun", "mar", "mer", "gio", "ven", "sab", "dom"], serie: [{ nome: "questa settimana", valori: [40, 52, 61, 58, 70, 66, 65] }, { nome: "scorsa", valori: [38, 41, 45, 50, 49, 52, 55] }] } });
+      break;
+    }
     case "scrivi": if (c.testo?.trim()) direttore.scritto(c.testo.trim()); break;
     case "impostazioni": rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) }); break;
     case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || "Buonasera, signore. Questa è la mia voce."); break;

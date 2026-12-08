@@ -56,7 +56,7 @@ attribute float aSeed;
 // tre numeri casuali indipendenti per punto (la forma d'onda: posizione, altezza, profondità)
 attribute vec3 aCaso;
 uniform float uTime, uMix, uRot, uTilt, uVis, uSwirl, uListen, uAmp, uSpeak, uEnv, uScatter;
-uniform float uDpr, uSmall, uGlow, uPunto;
+uniform float uDpr, uSmall, uGlow, uPunto, uDensita;
 uniform vec3 uSpec;
 uniform vec2 uScala, uCentro;
 uniform float uOnde[${MAX_ONDE}];
@@ -151,7 +151,7 @@ void main() {
   gl_Position = vec4(uCentro.x + rx * f2 * uScala.x, uCentro.y - ry * f2 * uScala.y, 0.0, 1.0);
 
   float depth = clamp((rz2 + 1.0) / 2.0, 0.0, 1.0);
-  float visibile = clamp((uVis - s) * 25.0, 0.0, 1.0);
+  float visibile = clamp((uVis * uDensita - s) * 25.0, 0.0, 1.0);
   vAlpha = min(1.0, (0.16 + depth * 0.6) * visibile * uSmall * uGlow * lit);
   gl_PointSize = (0.9 + depth * 1.5) * uDpr * uSmall * uPunto;
 }
@@ -218,6 +218,8 @@ export class Entita {
   private parlaUtenteT = 0;
   private storia: number[] = new Array(STORIA).fill(0);
 
+  private densita = 1;
+  private densitaT = 1;
   private raf = 0;
   private attiva = false;
   private ultimo = 0;
@@ -252,7 +254,7 @@ export class Entita {
       uTime: { value: 0 }, uMix: { value: 0 }, uRot: { value: 0 }, uTilt: { value: 0.32 },
       uVis: { value: 0.45 }, uSwirl: { value: 0 }, uListen: { value: 0 }, uAmp: { value: 0 },
       uSpeak: { value: 0 }, uEnv: { value: 0 }, uScatter: { value: 0 },
-      uDpr: { value: 1 }, uSmall: { value: opz.piccola ? 0.75 : 1 }, uGlow: { value: 1 }, uPunto: { value: 1 },
+      uDpr: { value: 1 }, uSmall: { value: opz.piccola ? 0.75 : 1 }, uGlow: { value: 1 }, uPunto: { value: 1 }, uDensita: { value: 1 },
       uSpec: { value: new THREE.Vector3(0.6, 0.3, 0.15) },
       uScala: { value: new THREE.Vector2(1, 1) },
       uCentro: { value: new THREE.Vector2(...(opz.centro ?? [0, 0])) },
@@ -285,6 +287,17 @@ export class Entita {
     this.u.uDpr!.value = dpr;
     // punti un po' più grossi quando la sfera è grande ma i punti sono pochi
     this.u.uPunto!.value = Math.max(1, Math.min(2.2, Math.sqrt((R * R * 0.094) / this.n) * 0.9));
+  }
+
+  /**
+   * Grandezza e posizione della sfera nel suo riquadro, e quanti punti restano accesi (0..1):
+   * in un riquadro piccolo servono meno punti, se no la luce sommata satura.
+   */
+  inquadra(raggio: number, centro: [number, number], densita = 1) {
+    this.opz.raggio = raggio;
+    (this.u.uCentro!.value as THREE.Vector2).set(centro[0], centro[1]);
+    this.densitaT = densita;
+    this.ridimensiona();
   }
 
   imposta(stato: Stato) {
@@ -379,6 +392,7 @@ export class Entita {
     // circa un secondo per stendersi e per tornare sfera
     this.parlaUtente = ease(this.parlaUtente, this.parlaUtenteT, 3.2);
     if (this.parlaUtente < 0.002 && !this.parlaUtenteT) this.parlaUtente = 0;
+    this.densita = ease(this.densita, this.densitaT, 2.5);
     this.vis = ease(this.vis, Math.max(m.vis, this.parlaUtenteT ? 1 : 0), 2);
     this.swirl = ease(this.swirl, m.vortice ? 1 : 0, 2.5);
     this.listen = ease(this.listen, m.ascolto ? 1 : 0, 2.5);
@@ -421,6 +435,7 @@ export class Entita {
     u.uRot!.value = this.rot;
     u.uTilt!.value = this.tilt;
     u.uVis!.value = this.vis;
+    u.uDensita!.value = this.densita;
     u.uSwirl!.value = this.swirl;
     u.uListen!.value = this.listen;
     u.uParlaUtente!.value = this.parlaUtente;

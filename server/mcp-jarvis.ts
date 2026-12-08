@@ -14,6 +14,7 @@ export interface Strumenti {
   ricorda(fatto: string): string;
   interfaccia(azione: string): string;
   browser(strumento: string, a: Record<string, unknown>): Promise<string>;
+  lavagna(azione: "metti" | "togli" | "pulisci", a: Record<string, unknown>): string;
 }
 
 const elemento = {
@@ -22,6 +23,44 @@ const elemento = {
 };
 
 export const STRUMENTI = [
+  {
+    name: "lavagna_metti",
+    description: "Mette un widget sulla lavagna di Jarvis: lo schermo intero, una griglia di 12 colonne per 4 righe, che si apre da sola. Usala quando una risposta ha numeri, confronti, andamenti, elenchi, immagini o file da far vedere: a voce di' solo il succo, i dettagli vanno qui. Scegli tu tipo e misura in base a cosa serve; più widget insieme si dispongono da soli. Con lo stesso id aggiorni un widget già messo. Il widget più importante mettilo con centro=true: va al centro e la sfera si sposta.\n" +
+      "Tipi e dati:\n" +
+      "- barre: {etichette: [..], valori: [..], unita?, evidenzia?: indice da far risaltare}\n" +
+      "- torta: come barre\n" +
+      "- linee: {etichette: [..], serie: [{nome, valori: [..]}], unita?} (la prima serie è in evidenza, le altre tratteggiate)\n" +
+      "- numero: {valore, unita?, variazione?: es. '+12% da ieri', nota?}\n" +
+      "- tabella: {colonne: [..], righe: [[..], ..], evidenzia?: indice della riga}\n" +
+      "- nota: {testo} (frasi brevi; **grassetto** e a capo vanno bene)\n" +
+      "- immagine: {percorso} di un file nella cartella di lavoro (png, jpg, gif, webp, svg)\n" +
+      "- file: {percorso, righe?: quante (max 80), evidenzia?: [testi delle righe da accendere]}\n" +
+      "- html: {html} libero, per quello che gli altri tipi non fanno. Gira isolato: niente rete, niente file esterni; CSS e JS solo inline. Sfondo scuro (#07080A), testo #E7E9EE, accento #5EEAD4, font di sistema.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "immagine", "file", "html"] },
+        titolo: { type: "string" },
+        sottotitolo: { type: "string", description: "Piccolo, a destra del titolo: unità, fonte, periodo." },
+        dati: { type: "object", description: "Dipende dal tipo: vedi la descrizione dello strumento." },
+        larghezza: { type: "number", description: "Colonne su 12 (2..12). Se manca, una misura adatta al tipo." },
+        altezza: { type: "number", description: "Righe su 4 (1..4)." },
+        id: { type: "string", description: "Per aggiornare o togliere il widget dopo. Se manca, lo sceglie Jarvis." },
+        centro: { type: "boolean", description: "In evidenza: va al centro, grande, e gli altri gli stanno intorno. Un widget da solo sta sempre al centro." },
+      },
+      required: ["tipo", "titolo", "dati"],
+    },
+  },
+  {
+    name: "lavagna_togli",
+    description: "Toglie un widget dalla lavagna.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  },
+  {
+    name: "lavagna_pulisci",
+    description: "Toglie tutti i widget: lo schermo intero torna alla sfera. L'utente può anche dire «togli» o «pulisci lo schermo».",
+    inputSchema: { type: "object", properties: {} },
+  },
   {
     name: "lancia_task",
     description: "Affida un lavoro lungo a un operaio (un altro agente in background) in una cartella di progetto. Usalo per costruire, modificare o analizzare progetti: tu rispondi subito all'utente, l'operaio lavora e alla fine il risultato viene annunciato a voce.",
@@ -141,6 +180,7 @@ async function esegui(m: Rpc, s: Strumenti) {
         if (nome === "ricorda") return testo(s.ricorda(String(a.fatto ?? "")));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
         if (nome.startsWith("browser_")) return testo(await s.browser(nome.slice(8), a));
+        if (nome === "lavagna_metti" || nome === "lavagna_togli" || nome === "lavagna_pulisci") return testo(s.lavagna(nome.slice(8) as "metti", a));
         return testo(`strumento sconosciuto: ${nome}`, true);
       } catch (e) {
         return testo(String(e instanceof Error ? e.message : e), true);

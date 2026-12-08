@@ -52,6 +52,8 @@ interface Dipendenze {
   chiudiApp?: () => void;
   /** Un'app di Jarvis (il browser) è aperta: Jarvis resta piccolo in alto a destra. */
   appAperta?: () => boolean;
+  /** Toglie i widget della lavagna; true se c'era qualcosa. */
+  pulisciLavagna?: () => boolean;
   /** C'è la cancellazione dell'eco: il microfono non sente Jarvis, e se il VAD sente una voce mentre parla è l'utente. */
   eco?: () => boolean;
 }
@@ -68,6 +70,9 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   browser_scrivi: "scrive nella pagina",
   browser_scarica: "scarica un file",
   browser_chiudi: "chiude il browser",
+  lavagna_metti: "lo mette sullo schermo",
+  lavagna_togli: "toglie dallo schermo",
+  lavagna_pulisci: "pulisce lo schermo",
 };
 
 const LINGUE: Record<string, string> = { it: "italiano", en: "inglese", es: "spagnolo", fr: "francese", de: "tedesco", pt: "portoghese" };
@@ -83,6 +88,7 @@ export function istruzioniVoce(nome: string, lingua: string) {
     `Sei ${nome}, un assistente vocale: tutto il testo che scrivi viene letto ad alta voce all'utente.`,
     `Scrivi sempre e solo in ${l}: le risposte, le frasi brevi tra uno strumento e l'altro, i messaggi dopo un errore.${lingua === "en" ? "" : " Mai in inglese, a meno che l'utente non lo chieda."}`,
     `Mentre usi gli strumenti non raccontare i passaggi (che la pagina sta caricando, che riprovi): lavora in silenzio e parla quando hai qualcosa da dire all'utente.`,
+    `Quando una risposta ha numeri, confronti, andamenti, elenchi o file da far vedere, mettili sulla lavagna con lavagna_metti (scegli tu grafico, tabella o altro) e a voce di' solo il succo.`,
   ].join("\n");
 }
 
@@ -375,6 +381,10 @@ export class Direttore {
   private locale(comando: string): boolean {
     const t = normalizza(comando);
     const corta = t.split(" ").length <= 6;
+    // lavagna: "togli", "pulisci lo schermo" (solo come frase intera, è una parola comune)
+    if (/^(togli|togli( tutto| il grafico| i grafici| la lavagna| questo| quello)|pulisci|pulisci( lo schermo| la lavagna| tutto)|via (tutto|il grafico|i grafici))$/.test(t) && this.d.pulisciLavagna?.()) {
+      return true;
+    }
     // congedo: "chiuditi", "spegniti", "vai via", anche dentro una frase corta ("ok ferma, chiuditi")
     if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t))) {
       this.congeda();

@@ -1,0 +1,141 @@
+// Lavagna: i widget che il capo mette sullo schermo intero (grafici, tabelle, note, immagini,
+// file, numeri, html libero). Una griglia di 12 colonne per 4 righe; il capo sceglie tipo e
+// misura, l'HUD li disegna nello stile di Jarvis.
+//
+// Sicurezza: immagini e file solo dalla cartella di lavoro (niente link simbolici che escono);
+// l'html libero gira nell'HUD dentro un iframe sandbox senza rete né accesso alla pagina.
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { extname, relative, resolve, sep } from "node:path";
+import type { Widget } from "./protocollo.ts";
+
+export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "immagine", "file", "html"] as const;
+export type Tipo = (typeof TIPI)[number];
+
+/** Misure di partenza (colonne su 12, righe su 4) se il capo non le dice. */
+const MISURE: Record<Tipo, [number, number]> = {
+  barre: [5, 4], linee: [6, 4], torta: [4, 3], numero: [3, 1], tabella: [4, 4],
+  nota: [3, 2], immagine: [4, 2], file: [4, 2], html: [6, 4],
+};
+const MAX_WIDGET = 12;
+const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
+
+const testo = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
+const numeri = (v: unknown) => (Array.isArray(v) ? v.slice(0, 200).map((x) => Number(x)).map((x) => (Number.isFinite(x) ? x : 0)) : []);
+const stringhe = (v: unknown, max = 60) => (Array.isArray(v) ? v.slice(0, 200).map((x) => testo(x, max)) : []);
+const intero = (v: unknown, min: number, max: number, def: number) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+};
+
+export class Lavagna {
+  private widget: Widget[] = [];
+  /** id -> percorso vero dell'immagine, servita da /lavagna/immagine/<id> */
+  private immagini = new Map<string, string>();
+  private versione = 0;
+
+  constructor(private cartella: string, private cambiata: (w: Widget[]) => void) {}
+
+  elenco() { return this.widget; }
+
+  /** Mette (o sostituisce, se l'id c'è già) un widget. Restituisce l'id. */
+  metti(a: Record<string, unknown>): string {
+    const tipo = String(a.tipo ?? "") as Tipo;
+    if (!TIPI.includes(tipo)) throw new Error(`tipo sconosciuto: ${a.tipo}. Tipi: ${TIPI.join(", ")}`);
+    const dati = (typeof a.dati === "object" && a.dati !== null ? a.dati : {}) as Record<string, unknown>;
+    const id = testo(a.id, 40).replace(/[^\w-]/g, "") || `w${++this.versione}`;
+    const [w0, h0] = MISURE[tipo];
+    const w: Widget = {
+      id, tipo,
+      titolo: testo(a.titolo, 120),
+      sottotitolo: a.sottotitolo ? testo(a.sottotitolo, 60) : undefined,
+      larghezza: intero(a.larghezza, 2, 12, w0),
+      altezza: intero(a.altezza, 1, 4, h0),
+      centro: a.centro === true ? true : undefined,
+      dati: this.datiPer(tipo, dati, id),
+    };
+    const i = this.widget.findIndex((x) => x.id === id);
+    // uno solo in evidenza alla volta
+    if (w.centro) for (const x of this.widget) delete x.centro;
+    if (i >= 0) this.widget[i] = w; else this.widget.push(w);
+    while (this.widget.length > MAX_WIDGET) this.togli(this.widget[0]!.id, false);
+    this.cambiata(this.widget);
+    return id;
+  }
+
+  togli(id: string, avvisa = true) {
+    const prima = this.widget.length;
+    this.widget = this.widget.filter((w) => w.id !== id);
+    this.immagini.delete(id);
+    if (avvisa && prima !== this.widget.length) this.cambiata(this.widget);
+    return prima !== this.widget.length;
+  }
+
+  /** Toglie tutto; true se c'era qualcosa. */
+  pulisci() {
+    const c = this.widget.length > 0;
+    this.widget = [];
+    this.immagini.clear();
+    if (c) this.cambiata(this.widget);
+    return c;
+  }
+
+  /** File di un widget immagine, per la rotta HTTP. */
+  immagine(id: string): { percorso: string; tipo: string } | null {
+    const p = this.immagini.get(id);
+    if (!p || !existsSync(p)) return null;
+    return { percorso: p, tipo: IMMAGINI[extname(p).toLowerCase()] ?? "application/octet-stream" };
+  }
+
+  /** Percorso dentro la cartella di lavoro, seguendo i link simbolici. */
+  private dentro(percorso: string) {
+    const base = realpathSync(this.cartella);
+    const p = resolve(base, percorso.replace(/^\/+/, ""));
+    if (!existsSync(p)) throw new Error(`non trovo ${percorso} nella cartella di lavoro`);
+    const vero = realpathSync(p);
+    if (vero !== base && !vero.startsWith(base + sep)) throw new Error("solo file dentro la cartella di lavoro");
+    if (!statSync(vero).isFile()) throw new Error(`${percorso} non è un file`);
+    return { vero, rel: relative(base, vero) };
+  }
+
+  private datiPer(tipo: Tipo, d: Record<string, unknown>, id: string): Record<string, unknown> {
+    switch (tipo) {
+      case "barre":
+      case "torta": {
+        const etichette = stringhe(d.etichette, 40), valori = numeri(d.valori);
+        if (!valori.length) throw new Error("servono dati.valori (numeri) e dati.etichette");
+        return { etichette, valori, unita: testo(d.unita, 12), evidenzia: d.evidenzia === undefined ? undefined : Number(d.evidenzia) };
+      }
+      case "linee": {
+        const serie = Array.isArray(d.serie) ? d.serie.slice(0, 4).map((s) => {
+          const o = (s ?? {}) as Record<string, unknown>;
+          return { nome: testo(o.nome, 40), valori: numeri(o.valori) };
+        }) : [];
+        if (!serie.length || !serie[0]!.valori.length) throw new Error("servono dati.serie: [{nome, valori}] (la prima è quella in evidenza)");
+        return { etichette: stringhe(d.etichette, 20), serie, unita: testo(d.unita, 12) };
+      }
+      case "numero":
+        return { valore: testo(d.valore, 24), unita: testo(d.unita, 16), variazione: testo(d.variazione, 24), nota: testo(d.nota, 120) };
+      case "tabella": {
+        const colonne = stringhe(d.colonne, 40).slice(0, 8);
+        const righe = Array.isArray(d.righe) ? d.righe.slice(0, 40).map((r) => stringhe(r, 80).slice(0, 8)) : [];
+        return { colonne, righe, evidenzia: d.evidenzia === undefined ? undefined : Number(d.evidenzia) };
+      }
+      case "nota":
+        return { testo: testo(d.testo, 1500) };
+      case "immagine": {
+        const { vero, rel } = this.dentro(testo(d.percorso, 400));
+        if (!IMMAGINI[extname(vero).toLowerCase()]) throw new Error("immagini: png, jpg, gif, webp o svg");
+        this.immagini.set(id, vero);
+        return { src: `/lavagna/immagine/${id}?v=${++this.versione}`, percorso: rel };
+      }
+      case "file": {
+        const { vero, rel } = this.dentro(testo(d.percorso, 400));
+        const righe = intero(d.righe, 1, 80, 30);
+        const contenuto = readFileSync(vero, "utf8").slice(0, 12000).split("\n").slice(0, righe).join("\n");
+        return { percorso: rel, contenuto, evidenzia: stringhe(d.evidenzia, 200).slice(0, 10) };
+      }
+      case "html":
+        return { html: testo(d.html, 60000) };
+    }
+  }
+}

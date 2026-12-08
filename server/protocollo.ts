@@ -10,6 +10,19 @@ export const STATI: readonly Stato[] = [
 ];
 
 export interface InfoModello { id: string; nome: string; descrizione: string; mb: number; installato: boolean; inCorso: boolean }
+/** Un widget della lavagna (schermo intero). Misure in celle della griglia: 12 colonne, 4 righe. */
+export interface Widget {
+  id: string;
+  tipo: "barre" | "linee" | "torta" | "numero" | "tabella" | "nota" | "immagine" | "file" | "html";
+  titolo: string;
+  sottotitolo?: string;
+  larghezza: number;
+  altezza: number;
+  /** in evidenza: al centro, davanti agli altri (da solo lo è sempre) */
+  centro?: boolean;
+  dati: Record<string, unknown>;
+}
+
 export interface InfoOperaio { id: number; nome: string; stato: "lavora" | "finito" | "errore" | "permesso"; passi: ("fatto" | "in_corso" | "da_fare")[]; ultimo?: string }
 
 /** server -> HUD */
@@ -28,6 +41,7 @@ export type Messaggio =
   | { t: "sentito"; testo: string; comando: boolean }
   | { t: "attivita"; ora: string; tipo: string; testo: string }
   | { t: "operai"; lista: InfoOperaio[] }
+  | { t: "lavagna"; widget: Widget[] }
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
   | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: string[]; elevenlabs: boolean; cartella: string; voceAttiva: string }
@@ -37,6 +51,7 @@ export type Messaggio =
 export type Comando =
   | { t: "imposta-stato"; stato: Stato; etichetta?: string }
   | { t: "demo" }
+  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" } // solo nella pagina di sviluppo
   | { t: "log"; testo: string }
   | { t: "ping" }
   | { t: "impostazioni" }

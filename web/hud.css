@@ -73,3 +73,60 @@ body.schermo #sentito, body.sviluppo #sentito { display: block; position: absolu
 #sentito.comando { color: var(--testo); }
 #comandi input { font: 12px var(--mono); color: var(--testo); background: var(--vetro); border: 1px solid var(--bordo);
   border-radius: 6px; padding: 4px 8px; width: 260px; }
+
+/* ---------- Lavagna (schermo intero): griglia 12x4 con i widget del capo ----------
+   Quando c'è qualcosa la sfera sale piccola in alto al centro, la scheda le sta sotto,
+   i pannelli laterali si fanno da parte. Un widget da solo, o quello "centro", sta al centro. */
+#lavagna { display: none; }
+body.schermo #entita, body.sviluppo #entita { inset: auto; top: 0; left: 0; width: 100%; height: 100%;
+  transition: top 0.8s ease, left 0.8s ease, width 0.8s ease, height 0.8s ease; }
+body.schermo.con-lavagna #entita, body.sviluppo.con-lavagna #entita { top: 2vh; left: calc(50% - 11vh); width: 22vh; height: 22vh; }
+body.con-lavagna .pannello, body.con-lavagna #sentito { opacity: 0; pointer-events: none; }
+.pannello, #sentito { transition: opacity 0.5s; }
+body.schermo.con-lavagna #scheda, body.sviluppo.con-lavagna #scheda { bottom: auto; top: 24.5vh; }
+body.con-lavagna #sottotitoli { font-size: 17px; max-width: 70vw; text-align: center; }
+body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
+  display: grid; position: absolute; left: 3vw; right: 3vw; top: 33vh; bottom: 4vh; z-index: 1;
+  grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: dense; gap: 16px; }
+.carta { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px;
+  background: rgba(16, 18, 22, 0.72); border: 1px solid #23262D; border-radius: 16px; overflow: hidden;
+  animation: carta-entra 0.6s ease both; }
+.carta.centro { border-color: #2f4f4a; box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.08), 0 20px 60px rgba(0, 0, 0, 0.4); }
+@keyframes carta-entra { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.carta header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex: none; }
+.carta h3 { margin: 0; font-size: 15px; font-weight: 500; color: var(--testo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.carta .sub { font: 11px var(--mono); color: #6B717C; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.carta .corpo { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.carta canvas { position: absolute; inset: 0; }
+.carta table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.carta th { text-align: left; font: 500 11px var(--mono); letter-spacing: 0.12em; color: #6B717C; padding: 0 8px 8px 0; text-transform: uppercase; }
+.carta td { padding: 7px 8px 7px 0; border-top: 1px solid #1a1d23; color: #C9CDD4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch; }
+.carta .n { text-align: right; font-family: var(--mono); }
+.carta td.n { color: var(--testo); }
+.carta tr.forte td { color: var(--testo); }
+.carta tr.forte td.n { color: #5EEAD4; }
+.carta .nota { font-size: 15px; line-height: 1.55; color: #C9CDD4; overflow: auto; max-height: 100%; }
+.carta .nota b { color: var(--testo); font-weight: 500; }
+.carta .numero { display: flex; align-items: baseline; gap: 8px; }
+.carta .valore { font: 400 clamp(24px, 4.2vh, 56px) var(--mono); color: var(--testo); letter-spacing: 0.02em; }
+.carta .unita { font-size: 15px; color: #9AA0AA; }
+.carta .variazione { font: 13px var(--mono); color: #9AA0AA; margin-top: 2px; }
+.carta .variazione.su { color: #5EEAD4; }
+.carta .variazione.giu { color: #F87171; }
+.carta .piccola { font-size: 13px; color: #9AA0AA; margin-top: 6px; }
+.carta .immagine { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
+.carta .file { margin: 0; height: 100%; overflow: hidden; font: 12.5px/1.6 var(--mono); color: #B4B9C2; background: #0b0c0f;
+  border: 1px solid #16181d; border-radius: 10px; padding: 10px 12px; }
+.carta .file .forte { color: #5EEAD4; }
+.carta .html { width: 100%; height: 100%; border: 0; background: transparent; }
+.carta .torta { display: flex; gap: 16px; height: 100%; align-items: center; }
+.carta .anello { position: relative; flex: 1; height: 100%; min-width: 0; }
+.carta .legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #9AA0AA; max-width: 45%; }
+.carta .legenda li { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: center; }
+.carta .legenda i { width: 8px; height: 8px; border-radius: 50%; }
+.carta .legenda b { font: 400 12px var(--mono); color: #C9CDD4; }
+.carta .legenda li.forte span, .carta .legenda li.forte b { color: #5EEAD4; }
+/* con la lavagna il titolo con l'ora va in alto a sinistra: al centro c'è la sfera */
+body.schermo.con-lavagna #titolo, body.sviluppo.con-lavagna #titolo { justify-content: flex-start; left: 3vw; top: 3.5vh; }
+body.sviluppo.con-lavagna #titolo { top: 11vh; }
