@@ -12,7 +12,7 @@ export type ComandoGuscio =
 
 export type VersoGuscio =
   /** overlay-via: nasconde l'overlay solo se lo schermo intero non è aperto */
-  | { t: "mostra"; vista: "overlay" | "schermo" | "nessuna" | "overlay-via" | "impostazioni" }
+  | { t: "mostra"; vista: "overlay" | "schermo" | "nessuna" | "overlay-via" | "impostazioni" | "benvenuto" | "benvenuto-via" }
   | { t: "mic"; acceso: boolean };
 
 export function guscio(m: VersoGuscio) {

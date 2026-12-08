@@ -29,6 +29,9 @@ import type { ExtraAgente } from "./acp.ts";
 import { CERVELLI, installato } from "./agenti.ts";
 import { apri } from "./apri.ts";
 import { applicaHud, fileLogo, infoAspetto } from "./aspetto.ts";
+import { AIUTO, consigliato, macchina, profili, provaCervello } from "./benvenuto.ts";
+import type { StatoCervello } from "./protocollo.ts";
+import benvenutoHtml from "../web/benvenuto.html";
 import { voceIO } from "./nativo/voceio.ts";
 
 const HOST = "127.0.0.1";
@@ -74,6 +77,7 @@ const server = Bun.serve({
     "/overlay": hud,
     "/schermo": hud,
     "/impostazioni": impostazioniHtml,
+    "/benvenuto": benvenutoHtml,
     "/salute": () => Response.json({ ok: true, pid: process.pid }),
     "/campioni/:nome": (req) => {
       const f = campione(req.params.nome);
@@ -282,8 +286,9 @@ async function avviaOrecchie() {
 // Microfono acceso all'avvio (JARVIS_MIC=0 per lasciarlo spento); il menu lo spegne.
 microfono(process.env.JARVIS_MIC !== "0");
 const orecchiePronte = await avviaOrecchie();
-// Prima volta (mancano i modelli): apriamo le Impostazioni, non scarichiamo niente da soli.
-if (!orecchiePronte) guscio({ t: "mostra", vista: "impostazioni" });
+// Prima volta (o mancano i modelli): la configurazione guidata, che non scarica niente da sola.
+// Il nome lo chiede lei, all'ultimo passo.
+if (!orecchiePronte || primoAvvio) { nomeDaChiedere = false; guscio({ t: "mostra", vista: "benvenuto" }); }
 
 // il capo parte subito: il primo comando non aspetta l'avvio a freddo
 direttore.avviaCapo().catch((e) => {
@@ -403,6 +408,28 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
     }
     case "scrivi": if (c.testo?.trim()) direttore.scritto(c.testo.trim()); break;
     case "impostazioni": rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) }); break;
+    case "benvenuto": {
+      const m = macchina(p.cartella);
+      rispondi({
+        t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), aiuto: AIUTO, modelli: elenco(),
+        cervelli: (provati ?? CERVELLI.map((id) => ({ id, stato: "controllo" as const }))),
+        config: { cervello: config.cervello, whisper: config.whisper, voce: config.voce, nome: config.nome },
+      });
+      if (!provati) void provaCervelli();
+      break;
+    }
+    case "benvenuto-prova": provati = null; void provaCervelli(); break;
+    case "benvenuto-nome":
+      if (orecchie.pronte) direttore.chiediNome();
+      break;
+    case "benvenuto-fine":
+      guscio({ t: "mostra", vista: "benvenuto-via" });
+      setTimeout(() => void voce.dici(`Sono pronto, signore. Quando le serve, mi chiami: ${config.nome}.`).catch(() => {}), 600);
+      break;
+    case "apri-benvenuto":
+      // nell'app la apre il guscio; in sviluppo (browser normale) la pagina ci va da sola
+      if (process.env.JARVIS_SIDECAR === "1") guscio({ t: "mostra", vista: "benvenuto" }); else rispondi({ t: "vai", dove: "/benvenuto" });
+      break;
     case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || "Buonasera, signore. Questa è la mia voce."); break;
     case "scarica":
       try {
@@ -435,6 +462,22 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       break;
     }
   }
+}
+
+// Gli agenti si provano una volta (in parallelo); "ricontrolla" ricomincia.
+let provati: StatoCervello[] | null = null;
+let provando: Promise<void> | null = null;
+function provaCervelli() {
+  provando ??= (async () => {
+    const esiti = await Promise.all(CERVELLI.map(async (c) => {
+      const r = await provaCervello(c, p.cartella);
+      console.log(`benvenuto: ${c} ${r.stato}${r.dettaglio ? ` (${r.dettaglio})` : ""}`);
+      invia({ t: "cervello-provato", ...r });
+      return r;
+    }));
+    provati = esiti;
+  })().finally(() => { provando = null; });
+  return provando;
 }
 
 /** Il nome è cambiato: HUD, istruzioni della cartella di lavoro, squadre (il capo riparte dopo). */

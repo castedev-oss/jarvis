@@ -76,6 +76,39 @@ export interface InfoAspetto {
   densita: "bassa" | "media" | "alta";
 }
 
+/** Configurazione guidata: il computer, i profili, gli agenti. */
+export interface InfoMacchina {
+  sistema: "Mac" | "Windows" | "Linux";
+  processore: string;
+  appleSilicon: boolean;
+  memoriaGb: number;
+  liberoGb?: number;
+  ollama: boolean;
+}
+export interface InfoProfilo {
+  id: "equilibrato" | "migliore" | "leggero" | "locale";
+  nome: string;
+  frase: string;
+  whisper: "tiny" | "base" | "small" | "turbo";
+  voce: "sistema" | "kokoro" | "elevenlabs";
+  cervello?: string;
+  /** da 1 a 5 */
+  misure: { capisce: number; voce: number; veloce: number };
+  colore: string;
+  /** mb -1: si installa a parte */
+  pezzi: { nome: string; mb: number }[];
+  servono: string[];
+  mancano: string[];
+  mb: number;
+  disponibile: boolean;
+  motivo?: string;
+}
+export interface StatoCervello {
+  id: string;
+  stato: "controllo" | "pronto" | "login" | "manca" | "errore";
+  dettaglio?: string;
+}
+
 /** server -> HUD */
 export type Messaggio =
   | { t: "stato"; stato: Stato; etichetta?: string }
@@ -100,6 +133,11 @@ export type Messaggio =
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
   | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { corrente?: string; valori: string[] } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
+  | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; cervelli: StatoCervello[]; modelli: InfoModello[];
+      aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; whisper: string; voce: string; nome: string } }
+  | ({ t: "cervello-provato" } & StatoCervello)
+  /** solo in sviluppo: la pagina apre un'altra pagina */
+  | { t: "vai"; dove: "/benvenuto" }
   | { t: "pong" };
 
 /** HUD -> server */
@@ -113,4 +151,10 @@ export type Comando =
   | { t: "salva"; modifiche: Record<string, unknown> }
   | { t: "scarica"; id: string }
   | { t: "prova-voce"; testo?: string }
-  | { t: "scrivi"; testo: string }; // comando scritto al posto della voce (Impostazioni / sviluppo)
+  | { t: "scrivi"; testo: string }
+  /** configurazione guidata: dati iniziali, ricontrolla gli agenti, chiedi il nome a voce, fine */
+  | { t: "benvenuto" }
+  | { t: "benvenuto-prova" }
+  | { t: "benvenuto-nome" }
+  | { t: "benvenuto-fine" }
+  | { t: "apri-benvenuto" }; // comando scritto al posto della voce (Impostazioni / sviluppo)

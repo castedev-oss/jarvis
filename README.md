@@ -22,7 +22,14 @@ bun run app:build  # bundle .app
 bun run dev        # solo server + HUD su http://127.0.0.1:7777 (con una casella per scrivere i comandi)
 ```
 
-Alla prima esecuzione si aprono le Impostazioni: lì scegli e scarichi i modelli. Jarvis non scarica niente da solo. Appena le orecchie sono pronte si presenta e ti chiede come vuoi chiamarlo ("chiamami Friday", oppure "va bene così" per tenere Jarvis).
+Alla prima esecuzione si apre la configurazione guidata:
+1. controlla quali agenti hai e se hai fatto il login (e ti dice il comando se manca);
+2. propone un profilo adatto al tuo computer (Equilibrato, Il migliore, Leggero, Tutto in locale), o scegli tu ascolto e voce;
+3. scarica i modelli con un solo clic: Jarvis non scarica niente da solo;
+4. prova il microfono;
+5. sceglie il nome, anche a voce ("chiamami Friday").
+
+Si può rifare dalle Impostazioni.
 
 ## Come si usa
 

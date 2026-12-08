@@ -1,0 +1,383 @@
+// Configurazione guidata al primo avvio: cervello, profilo (ascolto e voce), download con un clic,
+// prova del microfono, nome. Non scarica niente da sola: parte tutto dal clic su "Scarica".
+import { aggancia, ingressi, rinasci } from "./scena/sfere2d.ts";
+import type { InfoMacchina, InfoModello, InfoProfilo, Messaggio, StatoCervello } from "./tipi.ts";
+
+type Dati = Extract<Messaggio, { t: "benvenuto" }>;
+type Passo = "inizio" | "cervello" | "profilo" | "download" | "microfono" | "nome";
+const ORDINE: Passo[] = ["inizio", "cervello", "profilo", "download", "microfono", "nome"];
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", html = "") => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html) e.innerHTML = html;
+  return e;
+};
+const testo = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const mb = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(".", ",")} GB` : `${Math.round(n)} MB`);
+
+let ws: WebSocket | null = null;
+let dati: Dati | null = null;
+let modelli: InfoModello[] = [];
+const cervelli = new Map<string, StatoCervello>();
+let cervelloScelto = "";
+let profiloScelto: InfoProfilo["id"] | "personalizzato" = "equilibrato";
+let passo: Passo = "inizio";
+let nome = "Jarvis";
+let nomeChiesto = false;
+let micAcceso = false;
+
+function invia(m: object) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
+
+document.querySelectorAll<HTMLCanvasElement>("canvas.sfera").forEach(aggancia);
+rinasci();
+
+// ---------------- passi ----------------
+
+function vai(p: Passo) {
+  passo = p;
+  document.querySelectorAll<HTMLElement>(".passo").forEach((s) => s.classList.toggle("attivo", s.dataset.passo === p));
+  $("passi").hidden = p === "inizio";
+  const i = ORDINE.indexOf(p);
+  document.querySelectorAll<HTMLElement>("#passi span").forEach((s) => {
+    const j = ORDINE.indexOf(s.dataset.p as Passo);
+    s.className = j < i ? "fatto" : j === i ? "qui" : "";
+  });
+  if (p === "inizio") rinasci();
+  if (p === "nome") {
+    setTimeout(() => $<HTMLInputElement>("nome").focus(), 400);
+    // la prima volta Jarvis chiede il nome anche a voce, se può sentire
+    if (!nomeChiesto && micAcceso) { nomeChiesto = true; invia({ t: "benvenuto-nome" }); }
+  }
+}
+document.querySelectorAll<HTMLElement>("[data-vai]").forEach((b) => { b.onclick = () => vai(b.dataset.vai as Passo); });
+
+// ---------------- 2. cervello ----------------
+
+const NOMI: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok", opencode: "OpenCode" };
+const ICONE: Record<string, string> = {
+  claude: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
+  codex: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+  opencode: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10l3 2-3 2M13 15h3"/>',
+  grok: '<path d="M5 19L19 5M9 5h10v10"/>',
+};
+const ETICHETTE: Record<StatoCervello["stato"], string> = { controllo: "controllo", pronto: "pronto", login: "serve il login", manca: "non installato", errore: "non risponde" };
+
+function mostraAgenti() {
+  if (!dati) return;
+  const box = $("agenti");
+  box.replaceChildren(...["claude", "codex", "opencode", "grok"].map((id) => {
+    const s = cervelli.get(id) ?? { id, stato: "controllo" as const };
+    const a = el("button", `agente ${s.stato === "pronto" ? "" : "no"} ${id === cervelloScelto ? "scelto" : ""}`);
+    const aiuto = dati!.aiuto[id];
+    a.innerHTML = `<div class="icona"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${ICONE[id]}</svg></div>
+      <div><div class="nome">${NOMI[id]}</div><div class="det">${testo(aiuto?.nota ?? "")}</div></div>
+      <span class="stato ${s.stato}">${ETICHETTE[s.stato]}</span>`;
+    // cosa fare: il comando ufficiale da scrivere nel Terminale
+    const cmd = (s.stato === "login" ? aiuto?.login : s.stato === "manca" ? aiuto?.installa : undefined) || undefined;
+    if (cmd || s.stato === "errore") {
+      const riga = el("div", "comando");
+      if (cmd) {
+        riga.innerHTML = `<span>nel Terminale: <b>${testo(cmd)}</b></span>`;
+        const copia = el("span", "copia", "copia");
+        copia.onclick = (e) => { e.stopPropagation(); void navigator.clipboard?.writeText(cmd).then(() => { copia.textContent = "copiato"; }); };
+        riga.append(copia);
+      } else riga.innerHTML = `<span>${testo(s.dettaglio ?? "l'agente non ha risposto")}</span>`;
+      a.append(riga);
+    }
+    a.onclick = () => { if (s.stato === "pronto") { cervelloScelto = id; mostraAgenti(); } };
+    return a;
+  }));
+  $<HTMLButtonElement>("avanti-cervello").disabled = cervelli.get(cervelloScelto)?.stato !== "pronto";
+}
+
+/** Sceglie da solo il cervello: quello della config se risponde, altrimenti il primo pronto. */
+function scegliCervello() {
+  if (cervelli.get(cervelloScelto)?.stato === "pronto") return;
+  const ordine = [dati?.config.cervello ?? "claude", "claude", "codex", "opencode", "grok"];
+  cervelloScelto = ordine.find((c) => cervelli.get(c)?.stato === "pronto") ?? cervelloScelto;
+}
+
+$("ricontrolla").onclick = () => {
+  for (const id of cervelli.keys()) cervelli.set(id, { id, stato: "controllo" });
+  mostraAgenti();
+  invia({ t: "benvenuto-prova" });
+};
+$("avanti-cervello").onclick = () => {
+  invia({ t: "salva", modifiche: { cervello: cervelloScelto } });
+  mostraMacchina();
+  vai("profilo");
+};
+
+// ---------------- 3. profilo ----------------
+
+function mostraMacchina() {
+  const m = dati?.macchina as InfoMacchina | undefined;
+  if (!m) return;
+  const parti = [`${m.sistema} <b>${testo(m.processore)}</b>`, `memoria <b>${m.memoriaGb} GB</b>`];
+  if (m.liberoGb !== undefined) parti.push(`spazio libero <b>${m.liberoGb} GB</b>`);
+  parti.push(`cervello <b>${NOMI[cervelloScelto] ?? cervelloScelto}</b>`);
+  $("macchina").innerHTML = parti.map((p) => `<span>${p}</span>`).join("");
+}
+
+const pallini = (n: number) => `<span class="pallini">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+
+function mostraProfili() {
+  if (!dati) return;
+  const box = $("profili");
+  box.replaceChildren(...dati.profili.map((p) => {
+    const c = el("button", `profilo ${p.id === profiloScelto ? "scelto" : ""} ${p.disponibile ? "" : "spento"}`);
+    const badge = !p.disponibile ? `<span class="badge grigio">${testo(p.motivo ?? "non disponibile")}</span>`
+      : p.id === dati!.consigliato ? '<span class="badge">consigliato</span>' : "";
+    const modo = p.id === "migliore" ? "densa" : p.id === "leggero" ? "rada" : "pulita";
+    c.innerHTML = `${badge}<div class="anteprima"><canvas class="sfera" data-modo="${modo}" data-colore="${p.colore}" style="width:110px;height:110px"></canvas></div>
+      <div class="testa"><div class="nome">${testo(p.nome)}</div><div class="frase">${testo(p.frase)}</div></div>
+      <div class="misure">
+        <div class="misura">capisce${pallini(p.misure.capisce)}</div>
+        <div class="misura">voce${pallini(p.misure.voce)}</div>
+        <div class="misura">veloce${pallini(p.misure.veloce)}</div>
+      </div>
+      <div class="pezzi">${p.pezzi.map((x) => `<div><span>${testo(x.nome)}</span><span>${x.mb < 0 ? "a parte" : x.mb ? mb(x.mb) : "0 MB"}</span></div>`).join("")}</div>
+      <div class="peso"><span>da scaricare</span><b>${p.mb ? mb(p.mb) : "niente"}</b></div>`;
+    c.onclick = () => {
+      if (!p.disponibile) return;
+      profiloScelto = p.id;
+      $<HTMLSelectElement>("p-whisper").value = p.whisper;
+      $<HTMLSelectElement>("p-voce").value = p.voce;
+      mostraProfili();
+    };
+    return c;
+  }));
+  box.querySelectorAll<HTMLCanvasElement>("canvas.sfera").forEach(aggancia);
+  aggiornaBottoneScarica();
+}
+
+/** Ascolto e voce scelti (da un profilo o da "personalizza") e cosa manca da scaricare. */
+function scelta() {
+  const whisper = $<HTMLSelectElement>("p-whisper").value, voce = $<HTMLSelectElement>("p-voce").value;
+  const servono = ["vad", `whisper-${whisper}`, ...(voce === "kokoro" ? ["kokoro"] : [])];
+  const mancano = modelli.filter((m) => servono.includes(m.id) && !m.installato);
+  const profilo = dati?.profili.find((p) => p.id === profiloScelto);
+  return { whisper, voce, cervello: profilo?.cervello, mancano, mb: mancano.reduce((s, m) => s + m.mb, 0) };
+}
+
+function aggiornaBottoneScarica() {
+  const s = scelta();
+  $("avanti-profilo").innerHTML = s.mancano.length ? `Scarica ${mb(s.mb)} <span class="freccia">→</span>` : 'Continua <span class="freccia">→</span>';
+}
+
+$("apri-personalizza").onclick = () => { $("personalizzato").hidden = !$("personalizzato").hidden; };
+for (const id of ["p-whisper", "p-voce"]) {
+  $<HTMLSelectElement>(id).onchange = () => {
+    const s = scelta();
+    const uguale = dati?.profili.find((p) => p.disponibile && p.whisper === s.whisper && p.voce === s.voce);
+    profiloScelto = uguale?.id ?? "personalizzato";
+    mostraProfili();
+  };
+}
+
+$("avanti-profilo").onclick = () => {
+  const s = scelta();
+  invia({ t: "salva", modifiche: { whisper: s.whisper, voce: s.voce, ...(s.cervello ? { cervello: s.cervello } : {}) } });
+  if (!s.mancano.length) { vai("microfono"); return; }
+  vai("download");
+  void scaricaTutto(s.mancano);
+};
+
+// ---------------- 4. download ----------------
+
+let attesa: { id: string; fatto: (ok: boolean, errore?: string) => void } | null = null;
+const avanzamento = new Map<string, number>();
+
+function barra(n = 40) { const b = el("span", "barra"); for (let i = 0; i < n; i++) b.append(el("i")); return b; }
+
+async function scaricaTutto(lista: InfoModello[]) {
+  const totale = lista.reduce((s, m) => s + m.mb, 0);
+  $("errore-download").hidden = true;
+  $("titolo-download").textContent = "Sto scaricando";
+  $<HTMLButtonElement>("avanti-download").disabled = true;
+  const righe = new Map<string, { num: HTMLElement; barra: HTMLElement }>();
+  $("file").replaceChildren(...lista.map((m) => {
+    const r = el("div", "riga");
+    const [n, sotto] = m.nome.includes("(") ? [m.nome.split(" (")[0]!, m.nome.split(" (")[1]!.replace(")", "")] : [m.nome.split(" ")[0] === "Whisper" ? "Ascolto" : m.nome, m.nome.split(" ")[0] === "Whisper" ? m.nome : ""];
+    const nome = el("span", "nome", `${testo(n)}${sotto ? ` <small>${testo(sotto)}</small>` : ""}`);
+    const num = el("span", "num", "in coda");
+    const b = barra();
+    r.append(nome, num, b);
+    righe.set(m.id, { num, barra: b });
+    return r;
+  }));
+  let inizio = performance.now(), fatti = 0;
+  const aggiornaTotale = () => {
+    const ora = lista.reduce((s, m) => s + m.mb * (avanzamento.get(m.id) ?? 0), 0);
+    const p = totale ? ora / totale : 1;
+    ingressi.livello = p;
+    $("perc").textContent = String(Math.floor(p * 100));
+    $("totale").textContent = `${mb(ora)} / ${mb(totale)}`;
+    const secondi = (performance.now() - inizio) / 1000, velocita = (ora - fatti) / Math.max(0.5, secondi);
+    $("resta").textContent = p >= 1 ? "fatto" : velocita > 0.2 ? `circa ${Math.max(1, Math.round((totale - ora) / velocita))} secondi` : "";
+  };
+  progressoModello = (id, prog) => {
+    avanzamento.set(id, prog);
+    const r = righe.get(id);
+    if (r) {
+      const m = lista.find((x) => x.id === id)!;
+      r.num.textContent = prog >= 1 ? "fatto" : `${mb(m.mb * prog)} / ${mb(m.mb)}`;
+      r.num.className = `num ${prog >= 1 ? "ok" : ""}`;
+      r.barra.classList.toggle("fatta", prog >= 1);
+      [...r.barra.children].forEach((t, i, a) => t.classList.toggle("on", i < Math.round(a.length * prog)));
+    }
+    aggiornaTotale();
+  };
+  for (const m of lista) {
+    inizio = performance.now(); fatti = lista.reduce((s, x) => s + x.mb * (avanzamento.get(x.id) ?? 0), 0);
+    const ok = await new Promise<{ ok: boolean; errore?: string }>((fatto) => {
+      attesa = { id: m.id, fatto: (ok, errore) => fatto({ ok, errore }) };
+      invia({ t: "scarica", id: m.id });
+    });
+    attesa = null;
+    if (!ok.ok) {
+      const r = righe.get(m.id);
+      if (r) { r.num.textContent = "errore"; r.num.className = "num ko"; }
+      $("errore-download").textContent = `Non sono riuscito a scaricare ${m.nome}. Controlla la connessione e riprova.`;
+      $("errore-download").hidden = false;
+      const b = $<HTMLButtonElement>("avanti-download");
+      b.disabled = false;
+      b.innerHTML = 'Riprova <span class="freccia">↻</span>';
+      b.onclick = () => { b.onclick = continua; void scaricaTutto(lista.filter((x) => (avanzamento.get(x.id) ?? 0) < 1)); };
+      return;
+    }
+    modelli = modelli.map((x) => (x.id === m.id ? { ...x, installato: true } : x));
+  }
+  ingressi.livello = 1;
+  $("titolo-download").textContent = "Fatto";
+  const b = $<HTMLButtonElement>("avanti-download");
+  b.innerHTML = 'Continua <span class="freccia">→</span>';
+  b.onclick = continua;
+  b.disabled = false;
+  setTimeout(() => { if (passo === "download") vai("microfono"); }, 1400);
+}
+let progressoModello: (id: string, progresso: number) => void = () => {};
+const continua = () => vai("microfono");
+$("avanti-download").onclick = continua;
+
+// ---------------- 5. microfono ----------------
+
+let rumore = 0;
+function mostraMic(m: Extract<Messaggio, { t: "mic" }>) {
+  micAcceso = m.acceso;
+  const c = $("c-mic");
+  c.className = m.acceso ? "v" : m.errore ? "r" : "a";
+  c.textContent = m.acceso ? "● microfono" : m.errore ? "● microfono: non si apre" : "● microfono spento";
+  $("nota-mic").textContent = m.errore
+    ? "Non riesco ad aprire il microfono: controlla il permesso nelle impostazioni di sistema (Privacy, Microfono)."
+    : m.acceso ? "Il sistema può chiederti il permesso per il microfono: serve per sentire quando lo chiami."
+    : "Il microfono è spento: accendilo dal menu di Jarvis nella barra in alto.";
+  $("detto").textContent = m.acceso ? "puoi anche dirlo a voce" : "";
+  const e = $("c-eco");
+  const eco = m.motore === "voiceprocessing";
+  e.className = eco ? "v" : "a";
+  e.textContent = eco ? "● niente eco" : "● senza cancellazione dell'eco: meglio le cuffie";
+}
+function mostraRumore() {
+  const n = Math.min(5, Math.round(rumore * 12));
+  $("rumore").innerHTML = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("");
+}
+mostraRumore();
+$("avanti-microfono").onclick = () => vai("nome");
+
+// ---------------- 6. nome ----------------
+
+const SUGGERITI = ["Jarvis", "Friday", "Edith", "Max", "Ada"];
+const valido = (v: string) => /^\p{L}+(?:['-]\p{L}+)*(?: \p{L}+(?:['-]\p{L}+)*)*$/u.test(v) && v.length >= 2 && v.length <= 30;
+const maiuscolo = (v: string) => v.split(" ").map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+
+function mostraNome(n: string) {
+  nome = n;
+  document.querySelectorAll(".nome-jarvis").forEach((e) => { e.textContent = n; });
+  $("marchio").textContent = n;
+  document.title = n;
+  $("suggeriti").querySelectorAll("button").forEach((b) => b.classList.toggle("su", b.textContent === n));
+}
+$("suggeriti").replaceChildren(...SUGGERITI.map((s) => {
+  const b = el("button", "", s);
+  b.onclick = () => { $<HTMLInputElement>("nome").value = s; mostraNome(s); $("errore-nome").hidden = true; };
+  return b;
+}));
+$<HTMLInputElement>("nome").oninput = (e) => {
+  const v = (e.target as HTMLInputElement).value.replace(/\s+/g, " ").trim();
+  const ok = valido(v);
+  $("errore-nome").hidden = ok || !v;
+  if (ok) mostraNome(maiuscolo(v));
+};
+$("fine").onclick = () => {
+  const v = $<HTMLInputElement>("nome").value.replace(/\s+/g, " ").trim();
+  if (!valido(v)) { $("errore-nome").hidden = false; return; }
+  if (maiuscolo(v) !== dati?.config.nome) invia({ t: "salva", modifiche: { nome: maiuscolo(v) } });
+  invia({ t: "benvenuto-fine" });
+  document.body.style.transition = "opacity .8s";
+  document.body.style.opacity = "0";
+};
+
+// ---------------- server ----------------
+
+function connetti() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => invia({ t: "benvenuto" });
+  ws.onclose = () => setTimeout(connetti, 1000);
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data)) as Messaggio;
+    switch (m.t) {
+      case "benvenuto":
+        dati = m;
+        modelli = m.modelli;
+        for (const c of m.cervelli) cervelli.set(c.id, c);
+        cervelloScelto = m.config.cervello;
+        scegliCervello();
+        profiloScelto = m.consigliato;
+        const consigliato = m.profili.find((x) => x.id === profiloScelto)!;
+        $<HTMLSelectElement>("p-whisper").value = consigliato.whisper;
+        $<HTMLSelectElement>("p-voce").value = consigliato.voce;
+        $<HTMLInputElement>("nome").value = m.config.nome;
+        mostraNome(m.config.nome);
+        mostraAgenti();
+        mostraProfili();
+        mostraMacchina();
+        break;
+      case "cervello-provato":
+        cervelli.set(m.id, m);
+        scegliCervello();
+        mostraAgenti();
+        break;
+      case "modello":
+        if (m.progresso !== undefined) progressoModello(m.id, m.progresso);
+        if (attesa?.id === m.id && (m.stato === "pronto" || m.stato === "errore")) attesa.fatto(m.stato === "pronto", m.errore);
+        break;
+      case "mic": mostraMic(m); break;
+      case "volume":
+        ingressi.volume = m.v;
+        if (!ingressi.parlaUtente) { rumore += (m.v - rumore) * 0.05; if (passo === "microfono") mostraRumore(); }
+        break;
+      case "utente": ingressi.parlaUtente = m.parla; break;
+      case "stato": ingressi.parla = m.stato === "parla"; break;
+      case "sentito":
+        if (passo === "microfono") {
+          $("sentito").innerHTML = `<span>ho sentito:</span> «${testo(m.testo)}» ${m.comando ? '<span class="ok">✓ nome riconosciuto</span>' : `<span>senza il nome: prova a dire «${testo(nome)}» all'inizio</span>`}`;
+        }
+        break;
+      case "frase":
+        if (passo === "nome") $("detto").textContent = `«${m.testo}»`;
+        break;
+      case "nome":
+        // nome detto a voce: lo scriviamo nel campo
+        $<HTMLInputElement>("nome").value = m.nome;
+        mostraNome(m.nome);
+        if (dati) dati.config.nome = m.nome;
+        break;
+    }
+  };
+}
+
+connetti();
+vai("inizio");

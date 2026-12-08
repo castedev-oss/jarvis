@@ -1,0 +1,48 @@
+// Configurazione guidata: profilo consigliato, cosa manca da scaricare, agenti che non ci sono.
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { consigliato, macchina, modelliPer, profili, provaCervello } from "./benvenuto.ts";
+import { impostaCartellaModelli } from "./modelli.ts";
+import type { InfoMacchina } from "./protocollo.ts";
+
+const mac = (x: Partial<InfoMacchina> = {}): InfoMacchina => ({ sistema: "Mac", processore: "Apple M3", appleSilicon: true, memoriaGb: 16, liberoGb: 200, ollama: false, ...x });
+
+test("profilo consigliato: Leggero sui computer piccoli, altrimenti Equilibrato", () => {
+  expect(consigliato(mac())).toBe("equilibrato");
+  expect(consigliato(mac({ memoriaGb: 4 }))).toBe("leggero");
+  expect(consigliato(mac({ appleSilicon: false, processore: "Intel Core i5" }))).toBe("leggero");
+  expect(consigliato(mac({ sistema: "Linux", appleSilicon: false, memoriaGb: 32 }))).toBe("equilibrato");
+});
+
+test("cosa manca da scaricare dipende da quello che c'è già", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jv-benvenuto-"));
+  impostaCartellaModelli(dir);
+  expect(modelliPer("small", "sistema")).toEqual({ servono: ["vad", "whisper-small"], mancano: ["vad", "whisper-small"], mb: 372 });
+  writeFileSync(join(dir, "silero_vad_v5.onnx"), "x");
+  mkdirSync(join(dir, "whisper-small"));
+  for (const f of ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"]) writeFileSync(join(dir, "whisper-small", `small-${f}`), "x");
+  expect(modelliPer("small", "kokoro").mancano).toEqual(["kokoro"]);
+
+  const p = profili(mac());
+  expect(p.map((x) => x.id)).toEqual(["equilibrato", "migliore", "leggero", "locale"]);
+  expect(p.find((x) => x.id === "equilibrato")!.mb).toBe(0);
+  // Tutto in locale solo con Ollama
+  expect(p.find((x) => x.id === "locale")!.disponibile).toBe(false);
+  expect(p.find((x) => x.id === "locale")!.motivo).toBe("serve Ollama");
+});
+
+test("il computer: memoria e spazio libero", () => {
+  const m = macchina(tmpdir());
+  expect(m.memoriaGb).toBeGreaterThan(0);
+  expect(m.processore.length).toBeGreaterThan(0);
+});
+
+test("un agente senza CLI risulta non installato, senza avviare niente", async () => {
+  const prima = process.env.PATH;
+  process.env.PATH = "/nessuna-cartella";
+  try {
+    expect(await provaCervello("grok", tmpdir())).toEqual({ id: "grok", stato: "manca" });
+  } finally { process.env.PATH = prima; }
+});

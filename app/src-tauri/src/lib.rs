@@ -229,6 +229,12 @@ fn dal_server(app: &AppHandle, m: serde_json::Value) {
             Some("overlay") => mostra_overlay(app, true),
             Some("schermo") => apri_schermo(app),
             Some("impostazioni") => apri_impostazioni(app),
+            Some("benvenuto") => apri_benvenuto(app),
+            Some("benvenuto-via") => {
+                if let Some(w) = app.get_webview_window("benvenuto") {
+                    let _ = w.close();
+                }
+            }
             Some("nessuna") => {
                 chiudi_schermo(app.clone());
                 mostra_overlay(app, false);
@@ -252,23 +258,34 @@ fn dal_server(app: &AppHandle, m: serde_json::Value) {
 
 /// Finestra normale con le Impostazioni, creata quando serve.
 fn apri_impostazioni(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("impostazioni") {
+    apri_pagina(app, "impostazioni", "Jarvis: impostazioni", (760.0, 860.0), (520.0, 480.0), true, (11, 12, 15));
+}
+
+/// Configurazione guidata: misura fissa, come nei mock.
+fn apri_benvenuto(app: &AppHandle) {
+    apri_pagina(app, "benvenuto", "Benvenuto", (1100.0, 700.0), (1100.0, 700.0), false, (7, 8, 10));
+}
+
+/// Una finestra normale che carica una pagina del server (`/<etichetta>`).
+fn apri_pagina(app: &AppHandle, etichetta: &str, titolo: &str, misura: (f64, f64), minima: (f64, f64), ridimensiona: bool, sfondo: (u8, u8, u8)) {
+    if let Some(w) = app.get_webview_window(etichetta) {
         let _ = w.show();
         let _ = w.set_focus();
     } else {
-        let url = WebviewUrl::External(format!("{SERVER}/impostazioni").parse().unwrap());
-        match WebviewWindowBuilder::new(app, "impostazioni", url)
-            .title("Jarvis: impostazioni")
-            .inner_size(760.0, 860.0)
-            .min_inner_size(520.0, 480.0)
-            .background_color(tauri::window::Color(11, 12, 15, 255))
+        let url = WebviewUrl::External(format!("{SERVER}/{etichetta}").parse().unwrap());
+        match WebviewWindowBuilder::new(app, etichetta, url)
+            .title(titolo)
+            .inner_size(misura.0, misura.1)
+            .min_inner_size(minima.0, minima.1)
+            .resizable(ridimensiona)
+            .background_color(tauri::window::Color(sfondo.0, sfondo.1, sfondo.2, 255))
             .center()
             .build()
         {
             Ok(w) => {
                 let _ = w.set_focus();
             }
-            Err(e) => eprintln!("jarvis: finestra impostazioni: {e}"),
+            Err(e) => eprintln!("jarvis: finestra {etichetta}: {e}"),
         }
     }
     aggiorna_politica(app);
@@ -280,7 +297,7 @@ fn aggiorna_politica(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     {
         let vis = |l: &str| app.get_webview_window(l).and_then(|w| w.is_visible().ok()).unwrap_or(false);
-        let regular = vis("schermo") || vis("impostazioni");
+        let regular = vis("schermo") || vis("impostazioni") || vis("benvenuto");
         let _ = app.set_activation_policy(if regular { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory });
     }
     #[cfg(not(target_os = "macos"))]
@@ -351,7 +368,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![chiudi_schermo])
         .on_window_event(|w, ev| {
             // chiusa la finestra delle Impostazioni: si torna solo icona nella barra dei menu
-            if w.label() == "impostazioni" && matches!(ev, WindowEvent::Destroyed) {
+            if (w.label() == "impostazioni" || w.label() == "benvenuto") && matches!(ev, WindowEvent::Destroyed) {
                 aggiorna_politica(w.app_handle());
             }
         })
@@ -430,6 +447,7 @@ pub fn run() {
                 }
                 Ok("overlay") => mostra_overlay(app.handle(), true),
                 Ok("impostazioni") => apri_impostazioni(app.handle()),
+                Ok("benvenuto") => apri_benvenuto(app.handle()),
                 Ok(_) => {
                     let h = app.handle().clone();
                     std::thread::spawn(move || prova_menu(h));

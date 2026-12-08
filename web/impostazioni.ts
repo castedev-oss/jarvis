@@ -182,6 +182,8 @@ $<HTMLSelectElement>("densita").onchange = (e) => salva({ hud: { densita: (e.tar
 $<HTMLInputElement>("pannelli").onchange = (e) => salva({ hud: { pannelli: (e.target as HTMLInputElement).checked } });
 $("colori-default").onclick = () => salva({ hud: { colori: Object.fromEntries(COLORI_STATI.map(([k]) => [k, ""])) } });
 $<HTMLInputElement>("meteo").onchange = (e) => salva({ meteo: (e.target as HTMLInputElement).value.trim() });
+// nell'app apre la finestra apposta; in un browser normale basta la pagina
+$("apri-benvenuto").onclick = () => invia({ t: "apri-benvenuto" });
 $("form-comando").onsubmit = (e) => {
   e.preventDefault();
   const campo = $<HTMLInputElement>("comando");
@@ -238,6 +240,7 @@ function connetti() {
     }
     if (m.t === "avviso") { $("salvato").textContent = m.testo; }
     if (m.t === "consumi") mostraConsumi(m);
+    if (m.t === "vai") location.href = m.dove;
   };
   ws.onclose = () => setTimeout(connetti, 800);
 }
