@@ -1,11 +1,11 @@
-// Confronto dei trascrittori (Whisper small, turbo, Parakeet v3) sugli stessi audio.
+// Confronto dei trascrittori (Whisper small e turbo, Parakeet v3, e altri provati a mano) sugli stessi audio.
 //   bun server/prove/trascrittori.ts <cartella modelli> <cartella audio>
 // La cartella audio ha frasi.txt (una frase per riga) e file NN-<voce>.wav (16 kHz mono 16 bit),
 // dove NN è la riga della frase. Ogni audio si prova pulito e con rumore (SNR 10 dB); in più un
 // pezzo di solo rumore, dove la trascrizione giusta è niente.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CARTELLA_PARAKEET, Parakeet, Whisper } from "../nativo/sherpa.ts";
+import { CARTELLA_PARAKEET, Parakeet, sherpa, Whisper } from "../nativo/sherpa.ts";
 import { normalizza, trovaNome } from "../orecchie/nome.ts";
 
 const [modelli, audio] = process.argv.slice(2);
@@ -57,14 +57,38 @@ seme = 11;
 const soloRumore = conRumore(new Float32Array(24000).map(() => 0.02 * caso()), 0);
 
 type Trascrittore = { trascrivi: (s: Float32Array) => Promise<string> };
+
+/** Un riconoscitore sherpa-onnx qualunque, dalla sua modelConfig (solo per questa prova). */
+async function generico(modelConfig: Record<string, unknown>): Promise<Trascrittore> {
+  const a = sherpa();
+  const h = await a.createOfflineRecognizerAsync({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { numThreads: 4, provider: "cpu", debug: 0, ...modelConfig } });
+  return {
+    async trascrivi(samples) {
+      const st = a.createOfflineStream(h);
+      a.acceptWaveformOffline(st, { sampleRate: 16000, samples });
+      await a.decodeOfflineStreamAsync(h, st);
+      return (JSON.parse(a.getOfflineStreamResultAsJson(st)).text as string).trim();
+    },
+  };
+}
+const FC = join(modelli, "sherpa-onnx-nemo-fast-conformer-transducer-be-de-en-es-fr-hr-it-pl-ru-uk-20k-int8");
+const DIT = join(modelli, "whisper-distil-it"), FCIT = join(modelli, "fc-it");
+const OMNI = join(modelli, "sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05");
 const candidati: [string, () => Promise<Trascrittore>][] = [
   ["whisper small", () => Whisper.crea(modelli, "small", "it")],
   ["whisper turbo", () => Whisper.crea(modelli, "turbo", "it")],
   ["parakeet v3", () => Parakeet.crea(modelli)],
+  ["fastconformer", () => generico({ transducer: { encoder: join(FC, "encoder.int8.onnx"), decoder: join(FC, "decoder.int8.onnx"), joiner: join(FC, "joiner.int8.onnx") }, modelType: "nemo_transducer", tokens: join(FC, "tokens.txt") })],
+  ["whisper distil-it", () => generico({ whisper: { encoder: join(DIT, "distil-large-v3-it-encoder.int8.onnx"), decoder: join(DIT, "distil-large-v3-it-decoder.int8.onnx"), language: "it", task: "transcribe", tailPaddings: -1 }, tokens: join(DIT, "distil-large-v3-it-tokens.txt") })],
+  ["fc-it", () => generico({ nemoCtc: { model: join(FCIT, "model.meta.int8.onnx") }, tokens: join(FCIT, "tokens.txt") })],
+  ["omnilingual", () => generico({ omnilingual: { model: join(OMNI, "model.int8.onnx") }, tokens: join(OMNI, "tokens.txt") })],
 ];
+// SOLO=nome1,nome2 prova solo quelli (inizio del nome)
+const SOLO = process.env.SOLO?.split(",");
 
 for (const [nome, crea] of candidati) {
-  if (nome.startsWith("parakeet") ? !existsSync(join(modelli, CARTELLA_PARAKEET)) : !existsSync(join(modelli, `whisper-${nome.split(" ")[1]}`))) continue;
+  if (SOLO && !SOLO.some((x) => nome.startsWith(x))) continue;
+  if (nome === "whisper distil-it" ? !existsSync(DIT) : nome === "fc-it" ? !existsSync(FCIT) : nome === "fastconformer" ? !existsSync(FC) : nome === "omnilingual" ? !existsSync(OMNI) : nome.startsWith("parakeet") ? !existsSync(join(modelli, CARTELLA_PARAKEET)) : !existsSync(join(modelli, `whisper-${nome.split(" ")[1]}`))) continue;
   const t = await crea();
   await t.trascrivi(casi[0]!.pulito); // riscaldamento
   for (const tipo of ["pulito", "rumore"] as const) {
