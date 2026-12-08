@@ -107,6 +107,7 @@ Puoi rifare la configurazione dalle Impostazioni.
 - Lavagna: chiedi numeri, confronti o grafici ("mettimelo in un grafico") e Jarvis li mostra a schermo intero: grafici, tabelle, note, immagini e file della cartella di lavoro. "Togli" o "pulisci lo schermo" per tornare alla sfera.
 - Squadre: "crea un team vendite: uno controlla le mie ads, uno scrive i post". I membri restano, ognuno con la sua memoria e la sua finestra di Chrome, e lavorano in parallelo; "chiedi a quello delle ads com'è andata la settimana". Possono passarsi il lavoro. Quanti lavorano insieme (operai compresi) si sceglie nelle Impostazioni.
 - Consumi: "quanto ho consumato oggi?". Per Claude e Codex Jarvis sa quanta parte dell'abbonamento hai usato (finestra di 5 ore e settimana) e quando si azzera; per tutti conta token e costo ai prezzi delle API. Nella barra di stato dello schermo intero c'è un indicatore, i dettagli nelle Impostazioni.
+- **"Ricordati come si fa":** dopo un lavoro riuscito Jarvis si segna i passi in `procedure/` e la volta dopo lo rifà uguale, con qualsiasi agente (con Claude diventa anche una skill). Può proportelo lui dopo un lavoro lungo. "Togli la procedura ..." la archivia.
 - "Aprimelo nel Finder": Jarvis apre il Finder con il file selezionato (solo file della cartella di lavoro).
 - "stop", "basta": si ferma e la conversazione finisce (poi serve di nuovo il nome). "Chiuditi", "spegniti", "vai via": tace e sparisce. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
 - Su Mac Jarvis non si sente da solo: il microfono usa la cancellazione dell'eco del sistema, come nelle chiamate. Su Windows e Linux per ora meglio le cuffie.
@@ -148,7 +149,7 @@ Tutto finisce in `.jarvis/config.yaml` nella cartella di lavoro, che si può anc
 
 Gli agenti lavorano solo lì, mai nella home. Di default è `~/jarvis-workspace`; per cambiarla scrivi il percorso nel file `cartella` dei dati dell'app (macOS `~/Library/Application Support/jarvis/`, Windows `%APPDATA%\jarvis\`, Linux `~/.config/jarvis/`) oppure usa la variabile `JARVIS_CARTELLA`.
 
-Dentro: `CLAUDE.md`/`AGENTS.md` (istruzioni dell'agente), `memoria/` (un fatto per file), `progetti/` (il lavoro degli operai), `.jarvis/` (config, sessioni, modelli).
+Dentro: `CLAUDE.md`/`AGENTS.md` (istruzioni dell'agente), `memoria/` (un fatto per file), `procedure/` (come si fanno i lavori che tornano), `progetti/` (il lavoro degli operai), `.jarvis/` (config, sessioni, modelli).
 
 ### Connettori
 

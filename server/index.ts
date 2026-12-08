@@ -6,6 +6,7 @@ import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
 import { collega, invia, istantanea, STATI } from "./bus.ts";
 import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido, rinominaIstruzioni, salvaChiave, type Config } from "./config.ts";
+import { salvaProcedura, togliProcedura } from "./procedure.ts";
 import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
@@ -137,6 +138,13 @@ const server = Bun.serve({
           return "Aggiunto a memoria.md.";
         }
         const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r;
+      },
+      procedura: (azione, a) => {
+        const r = azione === "salva"
+          ? salvaProcedura(p.cartella, { titolo: String(a.titolo ?? ""), quando: String(a.quando ?? ""), passi: String(a.passi ?? "") })
+          : togliProcedura(p.cartella, String(a.nome ?? ""));
+        direttore.attivita("procedura", r);
+        return r;
       },
       interfaccia: (azione) => {
         const vista = ({ impostazioni: "impostazioni", schermo_intero: "schermo", overlay: "overlay", nascondi: "nessuna" } as const)[azione as "overlay"];

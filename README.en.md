@@ -118,6 +118,7 @@ You can run the setup again from the settings.
   - For Claude and Codex, Jarvis knows how much of your subscription you have used (5 hour window and week) and when it resets.
   - For every agent it counts tokens and cost at API prices.
   - The full screen status bar has an indicator; the details are in the settings.
+- **"Ricordati come si fa"** (remember how to do it): after a job that went well Jarvis writes the steps down in `procedure/` and does it the same way next time, with any agent (with Claude it also becomes a skill). It may offer to do this after a long job. "Togli la procedura ..." archives it.
 - **"Aprimelo nel Finder"** (open it in Finder): Jarvis opens Finder with the file selected (only files in the working folder).
 - **Other commands:**
   - "stop", "basta": it stops and the conversation ends (after that you need the name again);
@@ -174,6 +175,7 @@ Inside the working folder:
 
 - `CLAUDE.md` and `AGENTS.md`: the agent instructions;
 - `memoria/`: memory, one fact per file;
+- `procedure/`: how to do the jobs that come back;
 - `progetti/`: the workers' projects;
 - `.jarvis/`: config, sessions, models.
 
