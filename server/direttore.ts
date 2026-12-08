@@ -54,6 +54,18 @@ export function estraiNome(testo: string): string | null {
   return nomeValido(cand);
 }
 
+/**
+ * "Chiuditi" detto da solo: è una parola rara e i trascrittori la spezzano ("chiodi ti", "chiude ti",
+ * "chiudesi", "QDT"). Tolti gli spazi, basta che suoni come chi/ci/q + vocale + d/t + vocale + t/s.
+ * Valgono anche "chiudi" ed "esci" da soli, più facili da sentire.
+ */
+export function congedoSentitoMale(t: string) {
+  const s = t.replace(/[^a-z ]/g, "").replace(/^((ok|okay|dai|va bene|allora)\s+)+/, "").trim();
+  if (s.split(" ").length > 3) return false;
+  if (/^(chiudi|esci|chiudi tutto|vattene)$/.test(s)) return true;
+  return /^(chi|ci|c|q|k)h?(u|o|e|eu|io|uo)?[dt](i|e|a)?(t|tt|s)(i|e|y)?$/.test(s.replace(/ /g, ""));
+}
+
 function ora() { return new Date().toTimeString().slice(0, 8); }
 
 interface Dipendenze {
@@ -433,7 +445,7 @@ export class Direttore {
       return true;
     }
     // congedo: "chiuditi", "spegniti", "vai via", anche dentro una frase corta ("ok ferma, chiuditi")
-    if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t))) {
+    if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t)) || congedoSentitoMale(t)) {
       this.congeda();
       return true;
     }

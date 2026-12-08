@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { RequestPermissionRequest } from "./acp.ts";
 import { DEFAULT, type Config } from "./config.ts";
-import { Direttore } from "./direttore.ts";
+import { congedoSentitoMale, Direttore } from "./direttore.ts";
 import type { Voce } from "./voce/index.ts";
 
 function prova() {
@@ -248,4 +248,12 @@ test("alla domanda sul nome, il nome di adesso sentito male non lo cambia", asyn
   d.sentito({ testo: "Gervis", durata: 0.6, ms: 300 });
   await Bun.sleep(50);
   expect(dette.at(-1)).toContain("Allora resto Jarvis");
+});
+
+test("chiuditi sentito male, da solo, è un congedo", () => {
+  const n = (x: string) => x.toLowerCase().replace(/[^a-zàèéìòù ]/g, " ").replace(/\s+/g, " ").trim();
+  for (const x of ["Chiodi ti", "Chi o dette?", "Chiude ti", "Chiudeti.", "Chiudesi", "Ciuditi.", "Chioditi", "Chiudetti", "Cudity", "QDT", "Ceudit", "C'è udite", "Chi ho detti?", "Ciodati", "ok chiuditi", "Chiudi.", "esci"])
+    expect(congedoSentitoMale(n(x))).toBe(true);
+  for (const x of ["chiudi il browser", "chi ha detto che", "cosa ti ha", "ciao", "chiudi la porta di casa", "esci dallo schermo intero", "dici"])
+    expect(congedoSentitoMale(n(x))).toBe(false);
 });

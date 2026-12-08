@@ -22,6 +22,8 @@ Assistente vocale open source. L'utente parla, il server ascolta in locale, pass
 
 Flusso: microfono -> VAD (Silero) -> Whisper -> nome riconosciuto (`orecchie/nome.ts`) -> `direttore.ts` -> capo via ACP -> testo in streaming -> frasi (`voce/frasi.ts`) -> motore della voce -> altoparlante, con stato, sottotitoli e analisi audio verso l'HUD.
 
+Comandi che Jarvis fa da solo (`Direttore.locale`): stop, congedo, schermo intero, impostazioni, microfono, browser. "Chiuditi" detto da solo si riconosce anche spezzato dal trascrittore ("chiodi ti", "chiude ti", "QDT": `congedoSentitoMale`), e valgono anche "chiudi" ed "esci" da soli.
+
 Messaggi WebSocket: tutti i tipi stanno in `server/protocollo.ts` (`Messaggio` server -> pagine, `Comando` pagine -> server); `web/tipi.ts` li reimporta. I tempi di `frase` sono in millisecondi.
 
 Orecchie (`server/orecchie/`): PvRecorder (N-API, Apache-2.0) in un Worker, perché la lettura è bloccante; acceso/spento con un flag condiviso (`Atomics`). Il `.node` è richiesto con percorsi letterali così `bun build --compile` lo include; il worker è un entrypoint a parte. VAD e Whisper con sherpa-onnx in modalità asincrona. Su macOS il permesso del microfono va all'app (Info.plist), il sidecar lo eredita.
