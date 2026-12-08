@@ -79,6 +79,12 @@ export function inventata(testo: string) {
 const SI = ["si", "certo", "vai", "procedi", "ok", "okay", "va bene", "confermo", "fallo", "sicuro", "yes"];
 const NO = ["no", "non", "annulla", "lascia stare", "fermo", "negativo", "nope"];
 
+/** "Sì, sempre": il permesso vale anche le prossime volte (se l'agente lo offre). */
+export function sempre(testo: string): boolean {
+  const t = ` ${normalizza(testo)} `;
+  return siNo(testo) !== false && [" sempre ", " d'ora in poi ", " da ora in poi ", " ogni volta ", " always "].some((p) => t.includes(p));
+}
+
 /** Risposta a una richiesta di permesso: true, false o null se non si capisce. */
 export function siNo(testo: string): boolean | null {
   const t = ` ${normalizza(testo)} `;

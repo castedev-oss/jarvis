@@ -11,7 +11,7 @@ import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest
 import { invia, istantanea, statoAttuale } from "./bus.ts";
 import { nomeValido, type Config } from "./config.ts";
 import { guscio } from "./guscio.ts";
-import { normalizza, siNo, trovaNome } from "./orecchie/nome.ts";
+import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
@@ -25,6 +25,8 @@ const FINESTRA_MS = 3000;
 /** Dopo il nome da solo o ⌥Spazio: il comando può arrivare con calma. */
 const FINESTRA_NOME_MS = 5000;
 const ATTESA_PERMESSO_MS = 45000;
+/** Risposta a un permesso: sì, no, "sempre" (sì anche le prossime volte) o nessuna. */
+type Risposta = boolean | "sempre" | null;
 /** Dopo il nome da solo, quanto aspettare in silenzio prima di dire "Sì, signore?". */
 const ATTESA_SI_SIGNORE_MS = 700;
 /** voce dell'utente sopra quella di Jarvis per tanto così: è un'interruzione, non un rumore */
@@ -119,7 +121,9 @@ export class Direttore {
   private turno = 0;
   private inCorso = false;
   private finestraFino = 0;
-  private attesa: { risolvi: (si: boolean | null) => void; domanda: string } | null = null;
+  private attesa: { risolvi: (si: Risposta) => void; domanda: string } | null = null;
+  /** C'è una domanda sì/no in sospeso (le orecchie tengono anche le parole brevi). */
+  get aspettaRisposta() { return this.attesa !== null; }
   private codaPermessi: Promise<unknown> = Promise.resolve();
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
@@ -309,7 +313,8 @@ export class Direttore {
     }
 
     if (this.attesa) {
-      const r = siNo(nome.trovato ? nome.comando : testo);
+      const frase = nome.trovato ? nome.comando : testo;
+      const r = sempre(frase) ? "sempre" : siNo(frase);
       invia({ t: "sentito", testo, comando: r !== null });
       if (r !== null) this.attesa.risolvi(r);
       return;
@@ -465,7 +470,7 @@ export class Direttore {
   /** Un comando scritto (Impostazioni, pagina di sviluppo): se c'è un permesso in attesa vale come risposta. */
   scritto(testo: string) {
     if (this.attesa) {
-      const r = siNo(testo);
+      const r = sempre(testo) ? "sempre" : siNo(testo);
       invia({ t: "sentito", testo, comando: r !== null });
       if (r !== null) this.attesa.risolvi(r);
       return;
@@ -595,19 +600,22 @@ export class Direttore {
     this.stato("permesso", domanda.charAt(0).toUpperCase() + domanda.slice(1));
     this.attivita("permesso", titolo);
     const voce = this.d.voce();
-    await voce.dici(`Signore, ${domanda} Sì o no?`);
+    const puoSempre = req.options.some((o) => o.kind === "allow_always");
+    await voce.dici(`Signore, ${domanda} ${puoSempre ? "Sì, no, o sempre?" : "Sì o no?"}`);
 
-    const risposta = await new Promise<boolean | null>((risolvi) => {
+    const r = await new Promise<Risposta>((risolvi) => {
       const timer = setTimeout(() => risolvi(null), ATTESA_PERMESSO_MS);
       this.attesa = { domanda, risolvi: (si) => { clearTimeout(timer); risolvi(si); } };
     });
     this.attesa = null;
 
-    const scegli = (tipi: string[]) => req.options.find((o) => tipi.includes(o.kind));
-    let opzione = risposta === true ? scegli(["allow_once", "allow_always"]) : risposta === false ? scegli(["reject_once", "reject_always"]) : undefined;
+    // "sempre": l'agente non lo chiede più per questo tipo di comando (OpenCode, Claude: allow_always)
+    const risposta = r === "sempre" ? true : r;
+    const scegli = (tipi: string[]) => tipi.map((k) => req.options.find((o) => o.kind === k)).find(Boolean);
+    const opzione = r === "sempre" ? scegli(["allow_always", "allow_once"]) : risposta === true ? scegli(["allow_once", "allow_always"]) : risposta === false ? scegli(["reject_once", "reject_always"]) : undefined;
     this.attivita("permesso", `${titolo}: ${risposta === true ? "sì" : risposta === false ? "no" : "nessuna risposta"}`);
     if (risposta === null) void voce.dici("Nessuna risposta, lascio stare.");
-    else void voce.dici(risposta ? "Procedo." : "Va bene, non lo faccio.");
+    else void voce.dici(r === "sempre" && opzione?.kind === "allow_always" ? "Procedo. Per questo non glielo chiedo più." : risposta ? "Procedo." : "Va bene, non lo faccio.");
     this.stato(risposta ? "ragiona" : "riposo");
     if (!opzione) return { outcome: { outcome: "cancelled" } };
     return { outcome: { outcome: "selected", optionId: opzione.optionId } };

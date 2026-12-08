@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { homedir, tmpdir } from "node:os";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { ambientePulito } from "./agenti.ts";
+import { AMBIENTE_EXTRA, ambientePulito } from "./agenti.ts";
 import { controllaCartella } from "./acp.ts";
 
 test("toglie le variabili che forzerebbero le API a pagamento", () => {
@@ -35,4 +35,13 @@ test("open e xdg-open bloccati nel PATH degli agenti", () => {
   const r = Bun.spawnSync(["open", "https://example.com"], { env });
   expect(r.exitCode).toBe(1);
   expect(r.stderr.toString()).toContain("non è permesso");
+});
+
+test("OpenCode: comandi normali liberi, rischiosi a voce", () => {
+  const conf = JSON.parse(AMBIENTE_EXTRA.opencode!.OPENCODE_CONFIG_CONTENT!);
+  const bash = conf.permission.bash as Record<string, string>;
+  expect(Object.keys(bash)[0]).toBe("*");
+  expect(bash["*"]).toBe("allow");
+  for (const c of ["rm *", "sudo *", "git push*", "curl *"]) expect(bash[c]).toBe("ask");
+  expect(conf.permission.external_directory).toBe("ask");
 });

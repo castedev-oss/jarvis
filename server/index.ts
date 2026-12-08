@@ -266,6 +266,7 @@ siamoPronti();
 
 async function avviaOrecchie() {
   orecchie.removeAllListeners();
+  orecchie.breve = () => direttore.aspettaRisposta;
   orecchie.on("sentito", (x) => {
     if (process.env.JARVIS_DEBUG) console.log(`orecchie: "${x.testo}" (whisper ${x.ms} ms)`);
     direttore.sentito(x);

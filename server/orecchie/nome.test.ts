@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inventata, siNo, trovaNome } from "./nome.ts";
+import { inventata, sempre, siNo, trovaNome } from "./nome.ts";
 
 test("trova il nome e il comando tutto di fila", () => {
   expect(trovaNome("Jarvis, apri Spotify.", "Jarvis")).toEqual({ trovato: true, comando: "apri Spotify." });
@@ -48,4 +48,12 @@ test("saluti spezzati da Whisper prima del nome", () => {
   expect(trovaNome("e i jarvis", "Jarvis")).toEqual({ trovato: true, comando: "" });
   expect(trovaNome("Oh, ok Jarvis, che ore sono?", "Jarvis")).toEqual({ trovato: true, comando: "che ore sono?" });
   expect(trovaNome("domani Jarvis mi ricordi il latte", "Jarvis")).toEqual({ trovato: true, comando: "domani mi ricordi il latte" });
+});
+
+test("sì, sempre: il permesso vale anche le prossime volte", () => {
+  expect(sempre("Sì, sempre")).toBe(true);
+  expect(sempre("sempre")).toBe(true);
+  expect(sempre("d'ora in poi sì")).toBe(true);
+  expect(sempre("Sì")).toBe(false);
+  expect(sempre("No, sempre no")).toBe(false);
 });

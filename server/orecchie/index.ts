@@ -25,6 +25,8 @@ export class Orecchie extends EventEmitter<Eventi> {
   // ultimi 40 s di audio, per recuperare l'attacco delle frasi
   private storia = new Float32Array(STORIA);
   private totale = 0;
+  /** Vero quando si aspetta un sì o un no: allora valgono anche i pezzi brevi (un "sì" dura 0.2 s). */
+  breve: () => boolean = () => false;
 
   /** pausa: secondi di silenzio che chiudono la frase (config.pausa). */
   constructor(private modello: string, private lingua: string, private pausa = 1.2) { super(); }
@@ -36,7 +38,7 @@ export class Orecchie extends EventEmitter<Eventi> {
 
   async avvia() {
     if (this.mancanti().length) return false;
-    this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: this.pausa, minParlato: 0.25, maxParlato: 20 });
+    this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: this.pausa, minParlato: 0.15, maxParlato: 20 });
     this.whisper = await Whisper.crea(percorsoModello(""), this.modello, this.lingua);
     if (!this.attive) audio.on("pcm", this.frame);
     this.attive = true;
@@ -69,7 +71,7 @@ export class Orecchie extends EventEmitter<Eventi> {
     const voce = this.vad.parla();
     if (voce !== this.inVoce) { this.inVoce = voce; this.emit("voce", voce); }
     for (const { samples, inizio } of this.vad.segmenti()) {
-      if (samples.length < RATE * 0.3) continue;
+      if (samples.length < RATE * (this.breve() ? 0.15 : 0.3)) continue;
       const da = Math.max(0, inizio - PRIMA, this.totale - STORIA);
       const prima = inizio - da;
       const s = new Float32Array(prima + samples.length);

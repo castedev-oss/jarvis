@@ -21,12 +21,32 @@ export const COMANDI: Record<Cervello, string[]> = {
 export const FILE_ISTRUZIONI: Record<Cervello, string> = { claude: "CLAUDE.md", codex: "AGENTS.md", grok: "AGENTS.md", opencode: "AGENTS.md" };
 
 /**
- * Ambiente in più per agente. OpenCode di default esegue i comandi senza chiedere: con Jarvis i
- * comandi nel terminale passano dal permesso a voce, come con Claude e Codex. Le modifiche ai file
- * della cartella di lavoro restano libere; fuori dalla cartella, chiede.
+ * Comandi nel terminale che chiedono sempre il permesso a voce: cancellare, sovrascrivere, cambiare
+ * permessi, pubblicare, installare, scaricare ed eseguire. Tutto il resto (leggere, cercare, `date`,
+ * `ls`, `git status`, i test) parte da solo, come con Claude e Codex.
+ */
+export const COMANDI_RISCHIOSI = [
+  "rm *", "rmdir *", "mv *", "dd *", "truncate *", "shred *", "chmod *", "chown *", "sudo *", "su *",
+  "kill *", "killall *", "pkill *", "shutdown *", "reboot *", "launchctl *", "defaults write *",
+  "git push*", "git reset --hard*", "git clean*", "git checkout -- *", "git rebase*", "git branch -D*",
+  "npm publish*", "npm install -g*", "bun add -g*", "pip install*", "brew *", "curl *", "wget *",
+  "* | sh*", "* | bash*", "* | zsh*", "ssh *", "scp *", "rsync *", "osascript *", "crontab *", "find * -delete*", "find * -exec*",
+];
+
+/**
+ * Ambiente in più per agente. OpenCode di default fa tutto senza chiedere: con Jarvis chiede a voce
+ * per i comandi rischiosi e per tutto quello che sta fuori dalla cartella di lavoro. In OpenCode vince
+ * l'ultima regola che corrisponde, quindi "*" va per primo. "Sì, sempre" vale per il resto della sessione.
  */
 export const AMBIENTE_EXTRA: Partial<Record<Cervello, Record<string, string>>> = {
-  opencode: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { bash: "ask", edit: "allow", webfetch: "allow", external_directory: "ask" } }) },
+  opencode: {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      permission: {
+        bash: { "*": "allow", ...Object.fromEntries(COMANDI_RISCHIOSI.map((c) => [c, "ask"])) },
+        edit: "allow", webfetch: "allow", external_directory: "ask",
+      },
+    }),
+  },
 };
 
 /** Il CLI c'è? (Claude e Codex passano da npx, che scarica l'adattatore ACP ufficiale.) */
