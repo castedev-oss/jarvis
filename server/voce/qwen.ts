@@ -26,10 +26,12 @@ const REPO: Record<"mlx" | "torch", Record<TipoQwen, string>> = {
   mlx: { voci: "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit", descritta: "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit" },
   torch: { voci: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", descritta: "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign" },
 };
-/** MB da scaricare: modello e, la prima volta, il Python con le librerie. */
-export const MB_QWEN = process.platform === "darwin" && process.arch === "arm64" ? { modello: 3080, python: 650 } : { modello: 4520, python: 2600 };
 
-export const motoreQwen = (): "mlx" | "torch" => (process.platform === "darwin" && process.arch === "arm64" ? "mlx" : "torch");
+/** MLX su Mac con Apple Silicon, PyTorch altrove. JARVIS_QWEN_MOTORE=torch forza PyTorch (per provarlo su un Mac). */
+export const motoreQwen = (): "mlx" | "torch" =>
+  process.env.JARVIS_QWEN_MOTORE === "torch" ? "torch" : process.platform === "darwin" && process.arch === "arm64" ? "mlx" : "torch";
+/** MB da scaricare: modello e, la prima volta, il Python con le librerie. */
+export const MB_QWEN = motoreQwen() === "mlx" ? { modello: 3080, python: 650 } : { modello: 4520, python: 2600 };
 
 function cartelle(modelli: string) {
   const base = join(modelli, "qwen");

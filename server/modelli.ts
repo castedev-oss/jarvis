@@ -9,7 +9,9 @@ import { installaQwen, MB_QWEN, motoreQwen, qwenInstallato, type TipoQwen } from
 
 const NOTA_QWEN = motoreQwen() === "mlx"
   ? "Su questo Mac va con MLX: risponde in circa 0,3 s."
-  : "Su questo computer va con PyTorch: in tempo reale solo con una scheda NVIDIA, altrimenti è lenta.";
+  : Bun.which("nvidia-smi")
+    ? "Su questo computer va con PyTorch sulla scheda NVIDIA."
+    : "Attenzione: qui non c'è una scheda NVIDIA, e sul solo processore Qwen impiega circa 6 secondi per ogni secondo di voce. Meglio Supertonic.";
 const HF = "https://huggingface.co/csukuangfj";
 const GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 

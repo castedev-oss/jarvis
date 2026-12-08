@@ -160,7 +160,7 @@ function mostra(i: Info) {
   $("nota-qwen").textContent = (qwenPronto || c.voce !== "qwen"
     ? "Ascolta i campioni. Le voci pronte e la voce descritta sono due modelli diversi, si scaricano a parte in Modelli."
     : `Il modello per ${c.qwen.voce === "descritta" ? "la voce descritta" : "le voci pronte"} non è installato: scaricalo in Modelli. Intanto parla la voce di sistema.`)
-    + (i.motoreQwen === "mlx" ? "" : " Su questo computer Qwen va in tempo reale solo con una scheda NVIDIA.");
+    + (i.motoreQwen === "mlx" ? "" : " Su questo computer Qwen va in tempo reale solo con una scheda NVIDIA: guarda la nota in Modelli.");
 
   for (const [id, nome] of [["kokoro", "Kokoro"], ["supertonic", "Supertonic"]] as const) {
     const pronto = i.modelli.find((m) => m.id === id)?.installato;
