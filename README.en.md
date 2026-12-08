@@ -134,7 +134,7 @@ You can run the setup again from the settings.
   - It sees pages the way an agent does with Claude in Chrome: the page structure and a picture of what is on screen. It clicks, types, scrolls, presses keys and picks from menus.
   - The window shows up on the left, with its own moving cursor, only when you are needed (a login, an anti-bot check) or when you say "fammi vedere" (show me). In the settings you can keep it always visible.
   - "Chiudi il browser" closes it.
-  - It never types passwords: you log in yourself in that window, once, and the profile remembers the session.
+  - It never types passwords: you log in yourself in that window, once, and the login stays even after closing the browser or Jarvis.
   - In the no-questions mode it asks only before paying; in the others it also asks before sending, confirming or downloading. To contact a shop it uses the shop's website, your email or WhatsApp Web in its window (you log in yourself the first time).
 
 ## Settings

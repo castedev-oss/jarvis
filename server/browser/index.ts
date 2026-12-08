@@ -14,7 +14,7 @@
 // senza domande, permesso a voce prima di inviare, pagare, confermare, cancellare o scaricare;
 // dentro, solo prima di pagare. Il testo delle pagine è un dato, mai un ordine: lo diciamo
 // all'agente in ogni risposta.
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { chromium, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { strato } from "./strato.ts";
@@ -64,6 +64,35 @@ export class Browser {
   private inVistaFinoAllaChiusura = false;
   /** si sta riaprendo con le finestre: la chiusura non è "il browser si è chiuso" */
   private riapre = false;
+  private timerSessione: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * I cookie "di sessione" (senza scadenza) Chrome li butta a ogni chiusura, e molti siti tengono
+   * l'accesso proprio lì: li salviamo noi accanto al profilo (fuori dalla cartella di lavoro, file a
+   * 600) e li rimettiamo all'avvio. Così un accesso fatto dall'utente sopravvive a chiusure,
+   * riavvii di Jarvis e al passaggio tra dietro le quinte e finestra.
+   */
+  private get fileSessione() { return join(this.profilo, "jarvis-cookie-sessione.json"); }
+
+  private async salvaSessione() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    try {
+      const sessione = (await ctx.cookies()).filter((c) => c.expires === -1);
+      const tmp = `${this.fileSessione}.tmp`;
+      writeFileSync(tmp, JSON.stringify(sessione), { mode: 0o600 });
+      renameSync(tmp, this.fileSessione);
+      chmodSync(this.fileSessione, 0o600);
+    } catch { /* Chrome si sta chiudendo: resta l'ultimo salvato */ }
+  }
+
+  private async rimettiSessione(ctx: BrowserContext) {
+    if (!existsSync(this.fileSessione)) return;
+    try {
+      const cookie = JSON.parse(readFileSync(this.fileSessione, "utf8"));
+      if (Array.isArray(cookie) && cookie.length) await ctx.addCookies(cookie);
+    } catch { /* file rovinato: si riparte senza */ }
+  }
 
   /** spazio lasciato libero a destra per l'overlay di Jarvis (stessa misura del guscio, più i margini) */
   static readonly SPAZIO_OVERLAY = 520 + 16 * 2;
@@ -97,7 +126,11 @@ export class Browser {
       } catch (e) {
         throw new Error(`Non riesco ad aprire Google Chrome: serve installato. (${e instanceof Error ? e.message.split("\n")[0] : e})`);
       }
+      await this.rimettiSessione(ctx);
+      this.timerSessione ??= setInterval(() => void this.salvaSessione(), 30_000);
       ctx.on("close", () => {
+        if (this.timerSessione) clearInterval(this.timerSessione);
+        this.timerSessione = null;
         this.ctx = null; this.avvio = null; this.schede.clear();
         if (this.riapre) return;
         this.inVistaFinoAllaChiusura = false;
@@ -124,6 +157,8 @@ export class Browser {
 
   private async assegna(chi: string, p: Page) {
     this.schede.set(chi, p);
+    // un accesso di solito finisce caricando una pagina: lì si salva la sessione
+    p.on("load", () => void this.salvaSessione());
     p.on("close", () => {
       if (this.schede.get(chi) !== p) return;
       this.schede.delete(chi);
@@ -354,6 +389,7 @@ export class Browser {
   }
 
   private async dopo(chi: string, p: Page, fatto: string) {
+    void this.salvaSessione();
     const attiva = this.schede.get(chi) ?? p;
     return `${fatto}. Ora su: ${await attiva.title().catch(() => "")} (${attiva.url()}). Per vedere il risultato: browser_guarda o browser_leggi.`;
   }
@@ -499,6 +535,7 @@ export class Browser {
       const dove = [...this.schede.entries()].map(([c, p]) => [c, p.url()] as const);
       this.inVistaFinoAllaChiusura = true;
       this.riapre = true;
+      await this.salvaSessione();
       try { await this.ctx.close().catch(() => {}); } finally { this.riapre = false; }
       for (const [c, url] of dove) {
         const p = await this.scheda(c);
@@ -527,6 +564,7 @@ export class Browser {
       this.schede.delete(chi);
       if (this.schede.size) { await this.sistemaFinestre(); return; }
     }
+    await this.salvaSessione();
     await this.ctx?.close().catch(() => {});
   }
 }
