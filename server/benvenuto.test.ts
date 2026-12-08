@@ -47,9 +47,9 @@ test("Qwen solo dove va veloce: Mac Apple Silicon o scheda NVIDIA", () => {
 
 test("voci da ascoltare: ogni voce con un campione ha il suo file", () => {
   const voci = vociBenvenuto(mac());
-  expect(voci.map((v) => v.id)).toEqual(["sistema", "kokoro", "supertonic", "qwen"]);
+  expect(voci.map((v) => v.id)).toEqual(["kokoro", "supertonic", "qwen"]);
   const campioni = voci.flatMap((m) => m.voci).filter((v) => v.campione);
-  expect(campioni.length).toBe(2 + 10 + 2 + 9);
+  expect(campioni.map((v) => v.nome)).toEqual(["Nicola", "Donna", "Maggiordomo", "Assistente", "Aiden", "Dylan", "Eric", "Serena", "Uncle Fu"]);
   for (const v of campioni) expect(existsSync(join(import.meta.dir, "../web/campioni", v.campione!))).toBe(true);
   // le voci pronte di Qwen usano il modello "voci", quelle descritte l'altro
   const qwen = voci.find((m) => m.id === "qwen")!.voci;

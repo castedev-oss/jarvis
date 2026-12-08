@@ -66,7 +66,7 @@ export const DEFAULT: Config = {
   velocita: 1.2,
   pausa: 1.2,
   kokoro: { voce: "im_nicola" },
-  supertonic: { voce: "M2" },
+  supertonic: { voce: "F2" },
   qwen: { voce: "descritta", descrizione: "" },
   sistema: { voce: "" },
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo

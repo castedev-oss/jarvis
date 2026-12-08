@@ -6,7 +6,6 @@ import { Agente } from "./acp.ts";
 import { CERVELLI, installato, type Cervello } from "./agenti.ts";
 import type { Config } from "./config.ts";
 import { CATALOGO, installato as modelloInstallato, mbDi, type IdModello } from "./modelli.ts";
-import { VOCI_SUPERTONIC } from "./nativo/sherpa.ts";
 import type { InfoMacchina, InfoProfilo, InfoVoceBenvenuto, StatoCervello } from "./protocollo.ts";
 import { DESCRIZIONI_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 
@@ -37,23 +36,25 @@ export const qwenVeloce = (m: InfoMacchina) => m.appleSilicon || m.nvidia;
 const MODELLO_VOCE: Partial<Record<Config["voce"], IdModello>> = { kokoro: "kokoro", supertonic: "supertonic", qwen: "qwen-descritta" };
 const NOME_VOCE: Partial<Record<Config["voce"], string>> = { sistema: "Voce del sistema", kokoro: "Voce Kokoro", supertonic: "Voce Supertonic", qwen: "Voce Qwen" };
 
-const SUPERTONIC_NOMI: Record<string, string> = { F: "Donna", M: "Uomo" };
+/**
+ * Le voci della configurazione guidata: solo quelle scelte a orecchio tra i campioni (le altre restano
+ * nelle Impostazioni). Supertonic ha una voce sola, Donna 2; di Qwen le due descritte e cinque pronte.
+ */
+const SCELTE_QWEN = ["Aiden", "Dylan", "Eric", "Serena", "Uncle_Fu"] as const satisfies readonly (typeof VOCI_QWEN)[number][];
 
 /** I motori di voce con le voci da ascoltare (i campioni stanno in web/campioni). Qwen solo dove va veloce. */
 export function vociBenvenuto(m: InfoMacchina): InfoVoceBenvenuto[] {
   const veloce = qwenVeloce(m);
   return [
-    { id: "sistema", nome: "Del sistema", frase: "La voce già presente sul computer. Niente da scaricare, ma suona più robotica.",
-      mb: 0, disponibile: true, voci: [{ id: "", nome: "Voce del sistema" }] },
-    { id: "kokoro", nome: "Kokoro", frase: "Naturale e veloce. Due voci italiane.", modello: "kokoro", mb: mbDi("kokoro"), disponibile: true,
-      voci: [{ id: "im_nicola", nome: "Nicola", campione: "kokoro-im_nicola.mp3", modello: "kokoro" }, { id: "if_sara", nome: "Sara", campione: "kokoro-if_sara.mp3", modello: "kokoro" }] },
+    { id: "kokoro", nome: "Kokoro", frase: "Naturale e veloce.", modello: "kokoro", mb: mbDi("kokoro"), disponibile: true,
+      voci: [{ id: "im_nicola", nome: "Nicola", campione: "kokoro-im_nicola.mp3", modello: "kokoro" }] },
     { id: "supertonic", nome: "Supertonic", frase: "Leggera e rapidissima, anche su computer meno recenti.", modello: "supertonic", mb: mbDi("supertonic"), disponibile: true,
-      voci: VOCI_SUPERTONIC.map((v) => ({ id: v, nome: `${SUPERTONIC_NOMI[v[0]!]} ${v.slice(1)}`, campione: `supertonic-${v}.mp3`, modello: "supertonic" })) },
+      voci: [{ id: "F2", nome: "Donna", campione: "supertonic-F2.mp3", modello: "supertonic" }] },
     { id: "qwen", nome: "Qwen", frase: "La più espressiva. Pesa di più e installa un suo Python.", modello: "qwen-descritta", mb: mbDi("qwen-descritta"),
       disponibile: veloce, motivo: veloce ? undefined : "serve una scheda NVIDIA",
       voci: [
         ...Object.entries(DESCRIZIONI_QWEN).map(([id, descrizione]) => ({ id, nome: id === "maggiordomo" ? "Maggiordomo" : "Assistente", campione: `qwen-descritta-${id}.mp3`, modello: "qwen-descritta", descrizione })),
-        ...VOCI_QWEN.map((v) => ({ id: v, nome: v.replace("_", " "), campione: `qwen-${v}.mp3`, modello: "qwen-voci" })),
+        ...SCELTE_QWEN.map((v) => ({ id: v, nome: v.replace("_", " "), campione: `qwen-${v}.mp3`, modello: "qwen-voci" })),
       ] },
   ];
 }
