@@ -67,6 +67,36 @@ export function congedoSentitoMale(t: string) {
   return /^(chi|ci|c|q|k)h?(u|o|e|eu|io|uo)?[dt](i|e|a)?(t|tt|s)(i|e|y)?$/.test(s.replace(/ /g, ""));
 }
 
+export type Locale = "lavagna" | "congedo" | "stop" | "riduci" | "schermo" | "impostazioni" | "microfono" | "browser" | "nuova";
+
+const PAROLA_STOP = /\b(stop|basta|zitto|zitta|fermati|fermo|ferma|silenzio|smetti|smettila|smettere|aspetta)\b/;
+
+/** Quale comando locale è (senza eseguirlo), o null se va all'agente. */
+export function classifica(comando: string): Locale | null {
+  const t = normalizza(comando);
+  const corta = t.split(" ").length <= 6;
+  // lavagna: "togli", "pulisci lo schermo" (solo come frase intera, è una parola comune)
+  if (/^(togli|togli( tutto| il grafico| i grafici| la lavagna| questo| quello)|pulisci|pulisci( lo schermo| la lavagna| tutto)|via (tutto|il grafico|i grafici))$/.test(t)) return "lavagna";
+  // congedo: "chiuditi", "spegniti", "vai via", anche dentro una frase corta ("ok ferma, chiuditi")
+  if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t)) || congedoSentitoMale(t)) return "congedo";
+  // stop: all'inizio, o in una frase corta ("eto basta!")
+  if (/^((ok|okay|va bene|dai|no)\s+)*(stop|basta|zitto|zitta|fermati|fermo|silenzio|smetti|smettila|puoi smettere|annulla|lascia stare|aspetta)\b/.test(t)
+    || (t.split(" ").length <= 4 && PAROLA_STOP.test(t))) return "stop";
+  // anche sentito male: "riducito", "rimpicciolisci"
+  if (/^(riducit|rimpicciolisc|overlay|esci dallo schermo intero)/.test(t)) return "riduci";
+  // Whisper a volte sente "schermi inter", "schermo inter": basta l'inizio delle due parole
+  if (/\bscherm[oi]? ?inter|\bfull ?screen\b/.test(t)) return "schermo";
+  if (/impostazioni/.test(t) && !/\b(mac|macos|sistema|computer|windows|telefono)\b/.test(t)
+    && /^(apri|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) return "impostazioni";
+  // "spendi il microfon", "stenghi il microfono": Whisper sbaglia il verbo, ma il microfono si sente
+  if (/^(spegn|spend|steng|disattiv)\w* (il |l )?microfon|microfono spento/.test(t)) return "microfono";
+  if (/^(chiudi|chiudere|basta con) (il )?(browser|pagina|sito|web)/.test(t)) return "browser";
+  // "Qdil browser": il chiudi sentito male, in due o tre parole; mai "apri il browser"
+  if (/^(?!(apri|aprire|aprimi|riapri|vai|usa|mostra|mostrami)\b)\S+( il)? browser$/.test(t)) return "browser";
+  if (/^nuova conversazione/.test(t)) return "nuova";
+  return null;
+}
+
 function ora() { return new Date().toTimeString().slice(0, 8); }
 
 interface Dipendenze {
@@ -319,12 +349,12 @@ export class Direttore {
     // eco: Jarvis che si sente parlare. Può succedere solo se la frase cade sopra la sua voce:
     // dopo, una frase con parole in comune ("perché non vedi gli ads?") è dell'utente.
     // Senza tempi si controllano sempre le parole. Lo stop passa sempre.
-    if (!interruzione && (sopra > 0 || !conTempi) && !this.stop(testo) && this.eco(testo, voce.dette)) { console.log(`scartato (eco): "${testo}"`); return; }
+    if (!interruzione && (sopra > 0 || !conTempi) && !PAROLA_STOP.test(normalizza(testo)) && this.eco(testo, voce.dette)) { console.log(`scartato (eco): "${testo}"`); return; }
     // registrata mentre Jarvis parlava (anche se Whisper ha finito dopo): vale solo il nome o lo stop
     if (!interruzione && (sopra > 0.25 || parlando() || Date.now() - this.finePausa < 1200)) {
       // "ok ok, puoi smettere" sopra la sua voce: basta e silenzio, senza disturbare l'agente
-      if (!nome.trovato && this.stop(testo) && !this.attesa) { console.log(`stop: "${testo}"`); this.interrompi(); return; }
-      if (!nome.trovato && !this.stop(testo)) { console.log(`scartato (sopra la voce di Jarvis, senza nome): "${testo}"`); return; }
+      if (!nome.trovato && PAROLA_STOP.test(normalizza(testo)) && !this.attesa) { console.log(`stop: "${testo}"`); this.interrompi(); return; }
+      if (!nome.trovato && !PAROLA_STOP.test(normalizza(testo))) { console.log(`scartato (sopra la voce di Jarvis, senza nome): "${testo}"`); return; }
     }
 
     if (this.chiedeNome) {
@@ -449,48 +479,30 @@ export class Direttore {
     return comuni / p.size >= 0.6;
   }
 
-  private stop(testo: string) {
-    return /\b(stop|basta|zitto|zitta|fermati|fermo|ferma|silenzio|smetti|smettila|smettere|aspetta)\b/.test(normalizza(testo));
-  }
-
   // ---------------- comandi ----------------
 
   /** Comandi che Jarvis esegue da solo, senza disturbare l'agente. */
   private locale(comando: string): boolean {
-    const t = normalizza(comando);
-    const corta = t.split(" ").length <= 6;
-    // lavagna: "togli", "pulisci lo schermo" (solo come frase intera, è una parola comune)
-    if (/^(togli|togli( tutto| il grafico| i grafici| la lavagna| questo| quello)|pulisci|pulisci( lo schermo| la lavagna| tutto)|via (tutto|il grafico|i grafici))$/.test(t) && this.d.pulisciLavagna?.()) {
-      return true;
+    const tipo = classifica(comando);
+    switch (tipo) {
+      case null: return false;
+      // la lavagna si pulisce solo se c'è qualcosa: altrimenti "togli" va all'agente
+      case "lavagna": return this.d.pulisciLavagna?.() ?? false;
+      case "congedo": this.congeda(); return true;
+      case "stop":
+        this.interrompi();
+        this.finestraFino = 0; // ha detto basta: la conversazione è finita, serve di nuovo il nome
+        return true;
+      case "riduci":
+        guscio({ t: "mostra", vista: "nessuna" }); // chiude lo schermo intero...
+        guscio({ t: "mostra", vista: "overlay" }); // ...e torna l'overlay
+        return true;
+      case "schermo": guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true;
+      case "impostazioni": guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true;
+      case "microfono": void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false)); return true;
+      case "browser": this.d.chiudiApp?.(); void this.d.voce().dici("Chiuso, signore."); return true;
+      case "nuova": void this.d.voce().dici("Ricominciamo da capo, signore."); void this.nuovaConversazione(); return true;
     }
-    // congedo: "chiuditi", "spegniti", "vai via", anche dentro una frase corta ("ok ferma, chiuditi")
-    if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t)) || congedoSentitoMale(t)) {
-      this.congeda();
-      return true;
-    }
-    // stop: all'inizio, o in una frase corta ("eto basta!")
-    if (/^((ok|okay|va bene|dai|no)\s+)*(stop|basta|zitto|zitta|fermati|fermo|silenzio|smetti|smettila|puoi smettere|annulla|lascia stare|aspetta)\b/.test(t)
-      || (t.split(" ").length <= 4 && this.stop(t))) {
-      this.interrompi();
-      this.finestraFino = 0; // ha detto basta: la conversazione è finita, serve di nuovo il nome
-      return true;
-    }
-    if (/^(riduciti|rimpicciolisciti|overlay|esci dallo schermo intero)/.test(t)) {
-      guscio({ t: "mostra", vista: "nessuna" }); // chiude lo schermo intero...
-      guscio({ t: "mostra", vista: "overlay" }); // ...e torna l'overlay
-      return true;
-    }
-    // Whisper a volte sente "schermi inter", "schermo inter": basta l'inizio delle due parole
-    if (/\bscherm[oi]? ?inter|\bfull ?screen\b/.test(t)) { guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true; }
-    if (/impostazioni/.test(t) && !/\b(mac|macos|sistema|computer|windows|telefono)\b/.test(t)
-      && /^(apri|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) { guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true; }
-    if (/(spegni|disattiva) (il )?microfono|microfono spento/.test(t)) {
-      void this.d.voce().dici("Microfono spento. Lo riaccende dal menu.").then(() => this.d.microfono(false));
-      return true;
-    }
-    if (/^(chiudi|chiudere|basta con) (il )?(browser|pagina|sito|web)/.test(t)) { this.d.chiudiApp?.(); void this.d.voce().dici("Chiuso, signore."); return true; }
-    if (/^nuova conversazione/.test(t)) { void this.d.voce().dici("Ricominciamo da capo, signore."); void this.nuovaConversazione(); return true; }
-    return false;
   }
 
   interrompi() {

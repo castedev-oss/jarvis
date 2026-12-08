@@ -16,6 +16,7 @@
     "app:build": "bun run --cwd app build",
     "typecheck": "tsc -p server && tsc -p web",
     "test:acp": "bun server/prove/acp.ts",
+    "test:parlato": "bun server/prove/parlato.ts",
     "test": "bun test server"
   },
   "devDependencies": {

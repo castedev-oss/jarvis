@@ -194,7 +194,7 @@ app/                guscio Tauri v2: icona, scorciatoia, finestre, avvio del ser
 modello-workspace/  copiato nella cartella di lavoro alla prima esecuzione
 ```
 
-Per lo sviluppo: `bun test` lancia i test, `bun run typecheck` controlla i tipi. Le regole del progetto sono in `CLAUDE.md` (uguale a `AGENTS.md`).
+Per lo sviluppo: `bun test` lancia i test (anche la batteria dei comandi parlati a livello di testo; `bun run test:parlato <cartella modelli>` la prova con l'audio vero, voce sintetica e rumore), `bun run typecheck` controlla i tipi. Le regole del progetto sono in `CLAUDE.md` (uguale a `AGENTS.md`).
 
 ## Licenza
 

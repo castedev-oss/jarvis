@@ -222,7 +222,7 @@ app/                Tauri v2 shell: icon, shortcut, windows, server start
 modello-workspace/  copied into the working folder on the first run
 ```
 
-The code and its comments are in Italian. For development, `bun test` runs the tests and `bun run typecheck` checks the types. The project rules are in `CLAUDE.md` (same as `AGENTS.md`).
+The code and its comments are in Italian. For development, `bun test` runs the tests (including the spoken command battery at text level; `bun run test:parlato <models folder>` runs it with real audio, a synthetic voice and noise) and `bun run typecheck` checks the types. The project rules are in `CLAUDE.md` (same as `AGENTS.md`).
 
 ## License
 

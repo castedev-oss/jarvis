@@ -11,6 +11,7 @@ Assistente vocale a codice aperto, per uso non commerciale (PolyForm Noncommerci
 - `bun run app`: app Tauri in sviluppo (compila anche il sidecar).
 - `bun run app:build`: bundle `.app`.
 - `bun run test`: test del server (`bun test`).
+- `bun run test:parlato <cartella modelli>`: batteria dei comandi parlati con l'audio vero (`server/prove/parlato.ts`): le frasi di `server/prove/frasi.ts` dette da una voce sintetica (say, SAPI, espeak-ng o Kokoro), con rumore, trascritte da Whisper e passate a nome e comandi locali; esce con errore sotto la soglia. Le stesse frasi, più quelle che Whisper scrive quando sente male, sono un test normale in `server/comandi.test.ts`. I comandi locali si riconoscono con `classifica` (pura) e si eseguono in `Direttore.locale`.
 - `bun run test:acp <claude|codex> <cartella>`: prova ACP minima, manda "ciao" all'agente e stampa lo streaming. La cartella deve essere dedicata (per Codex, una cartella git).
 
 ## Architettura
