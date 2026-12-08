@@ -36,6 +36,13 @@ export class Browser {
   /** spazio lasciato libero a destra per l'overlay di Jarvis (stessa misura del guscio, più i margini) */
   static readonly SPAZIO_OVERLAY = 520 + 16 * 2;
 
+  /** area utile del monitor di Jarvis (dal guscio); senza, quello dove Chrome si apre */
+  private area: { x: number; y: number; w: number; h: number } | null = null;
+
+  impostaArea(a: { x: number; y: number; w: number; h: number }) {
+    if ([a.x, a.y, a.w, a.h].every(Number.isFinite) && a.w > 200 && a.h > 200) this.area = a;
+  }
+
   constructor(private profilo: string, private cartellaDownload: string, private nome: () => string, private ev: EventiBrowser) {}
 
   private async contesto(): Promise<BrowserContext> {
@@ -67,13 +74,13 @@ export class Browser {
     return this.avvio;
   }
 
-  /** Mette la finestra a sinistra dell'overlay, alta quanto lo schermo. */
+  /** Mette la finestra a sinistra dell'overlay, alta quanto lo schermo, sul monitor di Jarvis. */
   private async sistemaFinestra(ctx: BrowserContext) {
     const p = ctx.pages()[0] ?? (await ctx.newPage());
     const cdp = await ctx.newCDPSession(p).catch(() => null);
     if (!cdp) return;
     try {
-      const s = await p.evaluate(() => {
+      const s = this.area ?? await p.evaluate(() => {
         const sc = screen as Screen & { availLeft?: number; availTop?: number };
         return { x: sc.availLeft ?? 0, y: sc.availTop ?? 0, w: sc.availWidth, h: sc.availHeight };
       });

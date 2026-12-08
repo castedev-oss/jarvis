@@ -195,6 +195,7 @@ if (process.env.JARVIS_DEMO === "1") avviaDemo();
 eventi.on("guscio", (c) => {
   if (c.t === "mic") { microfono(c.acceso); if (!c.acceso) orecchie.svuota(); }
   if (c.t === "vista") { invia({ t: "vista", overlay: c.overlay, schermo: c.schermo }); direttore.vista(c.overlay, c.schermo); }
+  if (c.t === "area") browser.impostaArea({ x: c.x, y: c.y, w: c.w, h: c.h });
   if (c.t === "scorciatoia") { if (demoAttiva()) fermaDemo(); direttore.scorciatoia(); }
 });
 

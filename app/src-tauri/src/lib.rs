@@ -120,7 +120,7 @@ fn crea_finestre(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         .build()?;
     overlay.set_ignore_cursor_events(true)?;
-    posiziona_overlay(&overlay)?;
+    posiziona_overlay(app, &overlay)?;
 
     WebviewWindowBuilder::new(app, "schermo", url("/schermo"))
         .title("Jarvis")
@@ -131,14 +131,35 @@ fn crea_finestre(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// In alto a destra del monitor principale, sotto la barra dei menu.
-fn posiziona_overlay(w: &WebviewWindow) -> tauri::Result<()> {
-    if let Some(m) = w.primary_monitor()? {
-        let scala = m.scale_factor();
-        let area = m.work_area();
-        let x = area.position.x as f64 / scala + area.size.width as f64 / scala - OVERLAY_W - MARGINE;
-        let y = area.position.y as f64 / scala + MARGINE;
-        w.set_position(tauri::LogicalPosition::new(x, y))?;
+/// Il monitor di Jarvis: quello dove sta il puntatore (dove sta lavorando l'utente), se no il principale.
+/// Overlay, schermo intero e browser vanno tutti lì.
+fn monitor_attivo(app: &AppHandle) -> Option<tauri::Monitor> {
+    let dal_puntatore = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten());
+    dal_puntatore.or_else(|| app.primary_monitor().ok().flatten())
+}
+
+/// Area utile del monitor in punti (logici), detta anche al server per la finestra del browser.
+fn area_logica(app: &AppHandle, m: &tauri::Monitor) -> (f64, f64, f64, f64) {
+    let scala = m.scale_factor();
+    let a = m.work_area();
+    let area = (
+        a.position.x as f64 / scala,
+        a.position.y as f64 / scala,
+        a.size.width as f64 / scala,
+        a.size.height as f64 / scala,
+    );
+    al_server(app, serde_json::json!({ "t": "area", "x": area.0, "y": area.1, "w": area.2, "h": area.3 }));
+    area
+}
+
+/// In alto a destra del monitor di Jarvis, sotto la barra dei menu.
+fn posiziona_overlay(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
+    if let Some(m) = monitor_attivo(app) {
+        let (x, y, larga, _) = area_logica(app, &m);
+        w.set_position(tauri::LogicalPosition::new(x + larga - OVERLAY_W - MARGINE, y + MARGINE))?;
     }
     Ok(())
 }
@@ -156,7 +177,9 @@ fn mostra_overlay(app: &AppHandle, mostra: bool) {
     // overlay e schermo intero non stanno mai insieme: con lo schermo intero aperto l'overlay resta via
     let mostra = mostra && !schermo_aperto(app);
     if let Some(w) = app.get_webview_window("overlay") {
-        let _ = if mostra { posiziona_overlay(&w).and_then(|_| w.show()) } else { w.hide() };
+        // si sposta sul monitor di Jarvis solo quando compare: già visibile resta dov'è
+        let visibile = w.is_visible().unwrap_or(false);
+        let _ = if !mostra { w.hide() } else if visibile { Ok(()) } else { posiziona_overlay(app, &w).and_then(|_| w.show()) };
     }
     let voce = app.state::<Stato>().menu_overlay.lock().unwrap().clone();
     if let Some(v) = voce {
@@ -179,6 +202,16 @@ fn apri_schermo(app: &AppHandle) {
         // sopra la barra dei menu di un'altra app. Diventiamo "regular" finché è aperto.
         #[cfg(target_os = "macos")]
         let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        // sul monitor di Jarvis: il fullscreen semplice riempie lo schermo dove sta la finestra
+        if !w.is_visible().unwrap_or(false) {
+            if let Some(m) = monitor_attivo(app) {
+                let scala = m.scale_factor();
+                let (p, d) = (m.position(), m.size());
+                let _ = w.set_position(tauri::LogicalPosition::new(p.x as f64 / scala, p.y as f64 / scala));
+                let _ = w.set_size(tauri::LogicalSize::new(d.width as f64 / scala, d.height as f64 / scala));
+                area_logica(app, &m);
+            }
+        }
         let _ = w.show();
         let _ = w.set_focus();
         let _ = w.set_simple_fullscreen(true);

@@ -40,7 +40,7 @@ ACP: `server/acp.ts` avvia l'agente (`server/agenti.ts`: `npx @agentclientprotoc
 
 Browser di Jarvis (`server/browser/`): Chrome installato guidato con `playwright-core`, profilo in `datiApp()/browser` (fuori dalla cartella di lavoro: gli agenti non leggono cookie e accessi). È una finestra vera di Chrome, messa a sinistra dell'overlay: quando si apre lo schermo intero si chiude e Jarvis passa all'overlay in alto a destra, che poi se ne va come al solito. `strato.ts` è iniettato in ogni pagina: cursore con il nome, fumetto, evidenziazione, onda. Strumenti MCP `browser_*`: mai password (l'accesso lo fa l'utente nella finestra), permesso a voce prima di inviare, pagare, confermare, cancellare o scaricare. Mai aggirare captcha o controlli anti-robot.
 
-Canale con il guscio (`server/guscio.ts`): guscio -> server righe JSON sullo stdin (`mic`, `scorciatoia`, `vista`); server -> guscio righe `@@jarvis {json}` sullo stdout (`mostra` overlay/schermo/impostazioni/nessuna/overlay-via, `mic`). Il server esce quando lo stdin si chiude.
+Canale con il guscio (`server/guscio.ts`): guscio -> server righe JSON sullo stdin (`mic`, `scorciatoia`, `vista`, `area`); server -> guscio righe `@@jarvis {json}` sullo stdout (`mostra` overlay/schermo/impostazioni/nessuna/overlay-via, `mic`). Il server esce quando lo stdin si chiude. Monitor di Jarvis: quello del puntatore quando Jarvis compare; overlay, schermo intero e browser vanno lì (`area` dice al server dove mettere Chrome).
 
 Registro: nell'app tutto l'output del server va anche in `jarvis.log` nei dati dell'app (su macOS `~/Library/Application Support/jarvis/`), con le frasi scartate e il perché (eco, sopra la voce, HUD nascosto).
 

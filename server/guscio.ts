@@ -6,7 +6,9 @@ import { eventi } from "./eventi.ts";
 export type ComandoGuscio =
   | { t: "mic"; acceso: boolean }
   | { t: "scorciatoia" }
-  | { t: "vista"; overlay: boolean; schermo: boolean };
+  | { t: "vista"; overlay: boolean; schermo: boolean }
+  /** area utile (in punti) del monitor dove Jarvis si fa vedere: il browser va lì */
+  | { t: "area"; x: number; y: number; w: number; h: number };
 
 export type VersoGuscio =
   /** overlay-via: nasconde l'overlay solo se lo schermo intero non è aperto */
