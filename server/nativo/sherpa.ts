@@ -110,6 +110,39 @@ export class Whisper {
   }
 }
 
+/** Cartella di Parakeet TDT v3 (NVIDIA, CC-BY-4.0) dentro la cartella dei modelli. */
+export const CARTELLA_PARAKEET = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8";
+
+/**
+ * Parakeet TDT 0.6B v3: trascrittore a transducer, 25 lingue europee (italiano compreso), riconosce la
+ * lingua da solo. Stessa interfaccia di Whisper, così le orecchie usano l'uno o l'altro.
+ */
+export class Parakeet {
+  private constructor(private h: Handle) {}
+  static async crea(cartella: string) {
+    const d = join(cartella, CARTELLA_PARAKEET);
+    const h = await sherpa().createOfflineRecognizerAsync({
+      featConfig: { sampleRate: 16000, featureDim: 80 },
+      modelConfig: {
+        transducer: { encoder: join(d, "encoder.int8.onnx"), decoder: join(d, "decoder.int8.onnx"), joiner: join(d, "joiner.int8.onnx") },
+        modelType: "nemo_transducer",
+        tokens: join(d, "tokens.txt"),
+        numThreads: 4,
+        provider: "cpu",
+        debug: 0,
+      },
+    });
+    return new Parakeet(h);
+  }
+  async trascrivi(samples: Float32Array, sampleRate = 16000): Promise<string> {
+    const a = sherpa();
+    const s = a.createOfflineStream(this.h);
+    a.acceptWaveformOffline(s, { sampleRate, samples });
+    await a.decodeOfflineStreamAsync(this.h, s);
+    return (JSON.parse(a.getOfflineStreamResultAsJson(s)).text as string).trim();
+  }
+}
+
 // Voci di Kokoro v1.0 (ordine del file voices.bin, id 0-53).
 export const VOCI_KOKORO = [
   "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
