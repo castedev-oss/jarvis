@@ -299,7 +299,9 @@ export class Direttore {
     if (this.chiedeNome) {
       invia({ t: "sentito", testo, comando: true });
       const tieni = /(^| )(va bene (cosi|jarvis|questo)|lascia( stare)?|resta (cosi|jarvis)|tienilo|tieni (questo|quello|jarvis)|mantieni|cosi va bene|questo va bene)( |$)/.test(normalizza(testo));
-      const n = tieni ? null : estraiNome(testo);
+      const detto = tieni ? null : estraiNome(testo);
+      // "Gervis" quando si chiama Jarvis: è il nome di adesso sentito male, non un nome nuovo
+      const n = detto && normalizza(detto) !== normalizza(this.nome) && trovaNome(detto, this.nome).trovato ? this.nome : detto;
       if (!n && !tieni) { void voce.dici("Non ho capito il nome. Me lo ripete? Per esempio: chiamami Friday."); this.finestraFino = Date.now() + 30_000; return; }
       this.chiedeNome = false;
       if (n && n !== this.nome) {
@@ -442,12 +444,13 @@ export class Direttore {
       this.finestraFino = 0; // ha detto basta: la conversazione è finita, serve di nuovo il nome
       return true;
     }
-    if (/schermo intero/.test(t)) { guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true; }
     if (/^(riduciti|rimpicciolisciti|overlay|esci dallo schermo intero)/.test(t)) {
       guscio({ t: "mostra", vista: "nessuna" }); // chiude lo schermo intero...
       guscio({ t: "mostra", vista: "overlay" }); // ...e torna l'overlay
       return true;
     }
+    // Whisper a volte sente "schermi inter", "schermo inter": basta l'inizio delle due parole
+    if (/\bscherm[oi]? ?inter|\bfull ?screen\b/.test(t)) { guscio({ t: "mostra", vista: "schermo" }); void this.d.voce().dici("Ecco, signore."); return true; }
     if (/impostazioni/.test(t) && !/\b(mac|macos|sistema|computer|windows|telefono)\b/.test(t)
       && /^(apri|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) { guscio({ t: "mostra", vista: "impostazioni" }); void this.d.voce().dici("Ecco le impostazioni."); return true; }
     if (/(spegni|disattiva) (il )?microfono|microfono spento/.test(t)) {
@@ -568,6 +571,8 @@ export class Direttore {
 
   /** Primo avvio: Jarvis si presenta e chiede come vuole essere chiamato. */
   private chiedeNome = false;
+  /** La configurazione guidata è finita (nome scelto a mano): la domanda sul nome non vale più. */
+  smettiDiChiedereNome() { this.chiedeNome = false; }
   chiediNome() {
     this.chiedeNome = true;
     this.mostra();

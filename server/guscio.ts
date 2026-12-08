@@ -15,7 +15,15 @@ export type VersoGuscio =
   | { t: "mostra"; vista: "overlay" | "schermo" | "nessuna" | "overlay-via" | "impostazioni" | "benvenuto" | "benvenuto-via" }
   | { t: "mic"; acceso: boolean };
 
+/**
+ * Durante la configurazione guidata l'utente guarda quella finestra: overlay e schermo intero
+ * restano chiusi e la risposta si vede lì (la pagina riceve gli stessi messaggi dell'HUD).
+ */
+let benvenutoAperto = false;
+export function inBenvenuto(aperto: boolean) { benvenutoAperto = aperto; }
+
 export function guscio(m: VersoGuscio) {
+  if (benvenutoAperto && m.t === "mostra" && ["overlay", "schermo", "nessuna", "overlay-via"].includes(m.vista)) return;
   process.stdout.write(`@@jarvis ${JSON.stringify(m)}\n`);
 }
 

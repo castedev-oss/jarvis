@@ -217,3 +217,35 @@ test("dopo il nome da solo: 5 secondi per il comando, anche dopo \"Sì, signore?
   expect(comandi).toEqual(["che ore sono"]);
   expect(x.aspettaComando).toBe(false);
 });
+
+test("configurazione finita con il nome scritto: il prossimo \"Jarvis\" è una chiamata, non un nome", async () => {
+  const { d, dette } = prova();
+  d.chiediNome();
+  d.smettiDiChiedereNome();
+  d.sentito({ testo: "Jarvis", durata: 0.6, ms: 300 });
+  await Bun.sleep(800);
+  expect(dette.some((t) => t.includes("mi chiamo") || t.includes("resto"))).toBe(false);
+  expect(dette).toContain("Sì, signore?");
+});
+
+test("schermo intero anche sentito male; \"esci dallo schermo intero\" esce", () => {
+  const { d } = prova();
+  const locale = (d as unknown as { locale: (c: string) => boolean }).locale.bind(d);
+  const righe: string[] = [];
+  const scrivi = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((x: string) => { righe.push(String(x)); return true; }) as typeof process.stdout.write;
+  try {
+    expect(locale("ok vai a schermi inter")).toBe(true);
+    expect(righe.at(-1)).toContain('"schermo"');
+    expect(locale("esci dallo schermo intero")).toBe(true);
+    expect(righe.at(-1)).toContain('"overlay"');
+  } finally { process.stdout.write = scrivi; }
+});
+
+test("alla domanda sul nome, il nome di adesso sentito male non lo cambia", async () => {
+  const { d, dette } = prova();
+  d.chiediNome();
+  d.sentito({ testo: "Gervis", durata: 0.6, ms: 300 });
+  await Bun.sleep(50);
+  expect(dette.at(-1)).toContain("Allora resto Jarvis");
+});

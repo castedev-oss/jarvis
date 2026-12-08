@@ -54,6 +54,8 @@ function vai(p: Passo) {
     if (!nomeChiesto && micAcceso) { nomeChiesto = true; invia({ t: "benvenuto-nome" }); }
   }
 }
+// sviluppo: /benvenuto#microfono apre direttamente quel passo
+window.addEventListener("load", () => { const h = location.hash.slice(1) as Passo; if (ORDINE.includes(h) && h !== "inizio") vai(h); });
 document.querySelectorAll<HTMLElement>("[data-vai]").forEach((b) => { b.onclick = () => vai(b.dataset.vai as Passo); });
 
 // ---------------- 2. cervello ----------------
@@ -409,14 +411,20 @@ function connetti() {
         if (!ingressi.parlaUtente) { rumore += (m.v - rumore) * 0.05; if (passo === "microfono") mostraRumore(); }
         break;
       case "utente": ingressi.parlaUtente = m.parla; break;
-      case "stato": ingressi.parla = m.stato === "parla"; break;
+      case "stato":
+        ingressi.parla = m.stato === "parla";
+        // un permesso chiesto dall'agente: la domanda si legge qui, l'overlay resta chiuso
+        if (passo === "microfono" && m.stato === "permesso" && m.etichetta) $("risposta").textContent = m.etichetta;
+        break;
       case "sentito":
         if (passo === "microfono") {
+          if (m.comando) $("risposta").textContent = "";
           $("sentito").innerHTML = `<span>ho sentito:</span> «${testo(m.testo)}» ${m.comando ? '<span class="ok">✓ nome riconosciuto</span>' : `<span>senza il nome: prova a dire «${testo(nome)}» all'inizio</span>`}`;
         }
         break;
       case "frase":
         if (passo === "nome") $("detto").textContent = `«${m.testo}»`;
+        if (passo === "microfono") { const r = $("risposta"); r.textContent = `${r.textContent ? `${r.textContent} ` : ""}${m.testo}`.slice(-220); }
         break;
       case "nome":
         // nome detto a voce: lo scriviamo nel campo

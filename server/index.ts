@@ -9,7 +9,7 @@ import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido,
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
-import { ascoltaGuscio, guscio } from "./guscio.ts";
+import { ascoltaGuscio, guscio, inBenvenuto } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
 import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
 import { vociKokoroPer } from "./nativo/sherpa.ts";
@@ -68,6 +68,8 @@ function campione(nome: string) {
 // un HUD che si riconnette durante l'avvio non deve trovarli a metà.
 const { promise: pronto, resolve: siamoPronti } = Promise.withResolvers<void>();
 
+/** Pagine della configurazione guidata aperte: finché ce n'è una, niente overlay. */
+const pagineBenvenuto = new Set<object>();
 const server = Bun.serve({
   hostname: HOST,
   port: PORTA,
@@ -162,6 +164,10 @@ const server = Bun.serve({
   },
   fetch: () => new Response("non trovato", { status: 404 }),
   websocket: {
+    close(ws) {
+      // la finestra della configurazione chiusa con il pulsante rosso: l'overlay torna normale
+      if (pagineBenvenuto.delete(ws) && !pagineBenvenuto.size) inBenvenuto(false);
+    },
     async open(ws) {
       await pronto;
       ws.subscribe("hud");
@@ -176,6 +182,8 @@ const server = Bun.serve({
       let c: Comando;
       try { c = JSON.parse(String(dati)); } catch { return; }
       await pronto;
+      if (c.t === "benvenuto") { pagineBenvenuto.add(ws); inBenvenuto(true); }
+      if (c.t === "benvenuto-fine") { pagineBenvenuto.clear(); inBenvenuto(false); }
       void comando(c, (m) => ws.send(JSON.stringify(m)));
     },
   },
@@ -424,6 +432,8 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (orecchie.pronte) direttore.chiediNome();
       break;
     case "benvenuto-fine":
+      // il nome l'ha scelto nella pagina: il prossimo "Jarvis" è una chiamata, non la risposta alla domanda
+      direttore.smettiDiChiedereNome();
       guscio({ t: "mostra", vista: "benvenuto-via" });
       // "Apri le Impostazioni": nell'app le apre il guscio; in un browser normale la pagina ci va da sola
       if (c.impostazioni) {
