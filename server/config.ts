@@ -139,7 +139,7 @@ lingua: ${c.lingua}
 attivazione: trascrizione   # trascrizione (parola: in arrivo)
 whisper: ${c.whisper}              # tiny | base | small | turbo
 aspetto: ${c.aspetto}            # overlay | schermo_intero
-cervello: ${c.cervello}            # claude | codex
+cervello: ${c.cervello}            # claude | codex | grok | opencode
 modello: ""
 operai_max: ${c.operai_max}
 voce: ${c.voce}               # sistema | kokoro | elevenlabs
