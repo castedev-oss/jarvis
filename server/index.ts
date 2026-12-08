@@ -108,7 +108,11 @@ const server = Bun.serve({
       squadra: async (azione, a) => {
         if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : []);
         if (azione === "assegna") return squadre.assegna(String(a.squadra ?? ""), String(a.membro ?? ""), String(a.compito ?? ""));
-        if (azione === "togli") return squadre.togli(String(a.squadra ?? ""), a.membro ? String(a.membro) : undefined);
+        if (azione === "togli") {
+          const r = await squadre.togli(String(a.squadra ?? ""), a.membro ? String(a.membro) : undefined);
+          const via = agenda.pulisci((s, m) => squadre.esiste(s, m));
+          return via.length ? `${r} Tolti anche dall'agenda: ${via.length} compiti programmati.` : r;
+        }
         return squadre.stato();
       },
       passa: (chi, collega, compito, aspetta) => squadre.passa(chi, collega, compito, aspetta),
@@ -155,7 +159,9 @@ const server = Bun.serve({
         return leggiAppunti();
       },
       agenda: (azione, a) => {
-        const r = azione === "aggiungi" ? agenda.aggiungi(a) : azione === "togli" ? agenda.togli(String(a.id ?? "")) : agenda.testoElenco();
+        // a un membro: i nomi giusti, e solo se c'è
+        const chi = azione === "aggiungi" && typeof a.membro === "string" && a.membro.trim() ? squadre.risolvi(String(a.squadra ?? ""), a.membro) : null;
+        const r = azione === "aggiungi" ? agenda.aggiungi(chi ? { ...a, ...chi } : a) : azione === "togli" ? agenda.togli(String(a.id ?? "")) : agenda.testoElenco();
         if (azione !== "elenco") direttore.attivita("agenda", r);
         return r;
       },
@@ -365,9 +371,16 @@ if (!orecchiePronte || primoAvvio) { nomeDaChiedere = false; guscio({ t: "mostra
 
 // il capo parte subito: il primo comando non aspetta l'avvio a freddo
 // abitudini e promemoria: partono da soli, ma aspettano che Jarvis abbia finito di parlare o lavorare
-agenda.avvia(() => !direttore.occupato, (i) => {
-  console.log(`agenda: ${i.tipo} "${i.testo.slice(0, 60)}"`);
-  direttore.proattivo(i);
+agenda.avvia((i) => (i.membro ? squadre.libero(i.squadra!, i.membro) : !direttore.occupato), (i) => {
+  console.log(`agenda: ${i.tipo} "${i.testo.slice(0, 60)}"${i.membro ? ` a ${i.membro}` : ""}`);
+  if (!i.membro) return direttore.proattivo(i);
+  try {
+    squadre.assegna(i.squadra!, i.membro, i.testo, true);
+  } catch (e) {
+    // il membro non c'è più: il compito programmato se ne va con lui
+    console.error("agenda:", e instanceof Error ? e.message : e);
+    agenda.pulisci((s, m) => squadre.esiste(s, m));
+  }
 });
 
 direttore.avviaCapo().catch((e) => {

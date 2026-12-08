@@ -1,15 +1,20 @@
-// Agenda: abitudini (ogni giorno, o certi giorni, a un'ora) e promemoria (una volta).
+// Agenda: abitudini (ogni giorno, o certi giorni, a un'ora), promemoria (una volta) e
+// intervalli (ogni N minuti, magari solo in certe ore e certi giorni).
 // Le crea il capo quando l'utente le chiede ("ogni sera alle sette riassumimi la giornata",
 // "ricordami alle cinque di chiamare il dentista"). Stanno in .jarvis/agenda.json.
 //
 // Due modi: "di" Jarvis dice solo il testo (un promemoria non ha bisogno dell'agente);
 // "fai" lo passa al capo come un comando e dice il risultato.
-// Se il computer dormiva, quello che è passato da più di 30 minuti non parte più.
+// Se il computer dormiva, quello che è passato da più di 30 minuti non parte più; un
+// intervallo saltato parte una volta sola, appena può.
+//
+// Un impegno "fai" può andare a un membro di una squadra invece che al capo ("ogni 10 minuti Ada
+// controlla WhatsApp"): parte quando quel membro è libero, senza aspettare Jarvis.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 export interface Impegno {
   id: string;
-  tipo: "abitudine" | "promemoria";
+  tipo: "abitudine" | "promemoria" | "intervallo";
   azione: "di" | "fai";
   testo: string;
   /** abitudine: "HH:MM" */
@@ -20,7 +25,19 @@ export interface Impegno {
   quando?: string;
   /** abitudine: l'ultimo giorno in cui è partita */
   ultimo?: string;
+  /** intervallo: ogni quanti minuti */
+  ogni?: number;
+  /** intervallo: solo tra queste ore ("HH:MM"; anche a cavallo della mezzanotte) */
+  dalle?: string;
+  alle?: string;
+  /** intervallo: quando è partito l'ultima volta (ms) */
+  ultimaVolta?: number;
+  /** a chi va un "fai": un membro di una squadra (nomi come li conosce Squadre); senza, il capo */
+  squadra?: string;
+  membro?: string;
 }
+
+const OGNI_MIN = 5, OGNI_MAX = 24 * 60;
 
 const RITARDO_MAX = 30 * 60_000;
 const NOMI_GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
@@ -46,10 +63,22 @@ function quando(v: unknown): Date | null {
 const leggibile = (d: Date) => `${NOMI_GIORNI[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} alle ${hm(d)}`;
 
 export function descrivi(i: Impegno): string {
-  const cosa = i.azione === "di" ? `ti dico: "${i.testo}"` : `faccio: "${i.testo}"`;
+  const chi = i.membro ? `${i.membro} (squadra ${i.squadra}) fa` : "faccio";
+  const cosa = i.azione === "di" ? `ti dico: "${i.testo}"` : `${chi}: "${i.testo}"`;
   if (i.tipo === "promemoria") return `[${i.id}] ${leggibile(quando(i.quando)!)} ${cosa}`;
   const giorni = !i.giorni?.length || i.giorni.length === 7 ? "ogni giorno" : i.giorni.map((x) => NOMI_GIORNI[x]).join(", ");
+  if (i.tipo === "intervallo") {
+    const ogni = i.ogni! % 60 === 0 ? (i.ogni === 60 ? "ogni ora" : `ogni ${i.ogni! / 60} ore`) : `ogni ${i.ogni} minuti`;
+    const ore = i.dalle && i.alle ? ` dalle ${i.dalle} alle ${i.alle}` : "";
+    return `[${i.id}] ${ogni}${ore}${giorni === "ogni giorno" ? "" : `, ${giorni}`} ${cosa}`;
+  }
   return `[${i.id}] ${giorni} alle ${i.ora} ${cosa}`;
+}
+
+/** "HH:MM" dentro la finestra dalle..alle (a cavallo della mezzanotte se alle < dalle). */
+function inFinestra(t: string, dalle?: string, alle?: string) {
+  if (!dalle || !alle || dalle === alle) return true;
+  return dalle < alle ? t >= dalle && t < alle : t >= dalle || t < alle;
 }
 
 export class Agenda {
@@ -73,6 +102,11 @@ export class Agenda {
     const testo = typeof a.testo === "string" ? a.testo.replace(/\s+/g, " ").trim().slice(0, 500) : "";
     if (!testo) throw new Error("serve il testo");
     const azione = a.azione === "fai" ? "fai" : "di";
+    const membro = typeof a.membro === "string" && a.membro.trim() ? a.membro.trim().slice(0, 60) : undefined;
+    const squadra = typeof a.squadra === "string" && a.squadra.trim() ? a.squadra.trim().slice(0, 60) : undefined;
+    if (membro && !squadra) throw new Error("con il membro serve anche la squadra");
+    if (membro && azione !== "fai") throw new Error("a un membro si dà un compito: azione 'fai'");
+    const a_chi = membro ? { squadra, membro } : {};
     if (this.lista.length >= 50) throw new Error("l'agenda è piena (50): togli qualcosa prima");
     const id = Math.random().toString(36).slice(2, 7);
     let i: Impegno;
@@ -80,14 +114,23 @@ export class Agenda {
       const d = quando(a.quando);
       if (!d) throw new Error("quando: data e ora locali come AAAA-MM-GGTHH:MM");
       if (d.getTime() < this.ora().getTime() - 60_000) throw new Error(`è già passato: adesso è ${leggibile(this.ora())}`);
-      i = { id, tipo: "promemoria", azione, testo, quando: `${g(d)}T${hm(d)}` };
+      i = { id, tipo: "promemoria", azione, testo, quando: `${g(d)}T${hm(d)}`, ...a_chi };
+    } else if (a.tipo === "intervallo") {
+      const ogni = Math.round(Number(a.ogni));
+      if (!Number.isFinite(ogni) || ogni < OGNI_MIN || ogni > OGNI_MAX) throw new Error(`ogni: minuti, da ${OGNI_MIN} a ${OGNI_MAX}`);
+      const dalle = a.dalle === undefined || a.dalle === "" ? undefined : ora(a.dalle);
+      const alle = a.alle === undefined || a.alle === "" ? undefined : ora(a.alle);
+      if (dalle === null || alle === null || (!dalle !== !alle)) throw new Error("dalle e alle: tutte e due, HH:MM");
+      const giorni = Array.isArray(a.giorni) ? [...new Set(a.giorni.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort() : [];
+      // la prima volta parte subito (se è nella finestra)
+      i = { id, tipo: "intervallo", azione, testo, ogni, ...(dalle ? { dalle, alle: alle! } : {}), giorni, ...a_chi };
     } else {
       const o = ora(a.ora);
       if (!o) throw new Error("ora: HH:MM");
       const giorni = Array.isArray(a.giorni) ? [...new Set(a.giorni.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort() : [];
       // creata dopo l'ora di oggi: parte da domani
       const adesso = this.ora();
-      i = { id, tipo: "abitudine", azione, testo, ora: o, giorni, ...(hm(adesso) >= o ? { ultimo: g(adesso) } : {}) };
+      i = { id, tipo: "abitudine", azione, testo, ora: o, giorni, ...(hm(adesso) >= o ? { ultimo: g(adesso) } : {}), ...a_chi };
     }
     this.lista.push(i);
     this.salva();
@@ -103,15 +146,26 @@ export class Agenda {
   }
 
   /**
-   * Quello che deve partire adesso. `pronto()` falso (Jarvis sta parlando o lavorando):
-   * si riprova al giro dopo, finché non sono passati 30 minuti.
+   * Quello che deve partire adesso. `pronto` falso (Jarvis, o il membro, sta lavorando):
+   * si riprova al giro dopo, finché non sono passati 30 minuti; un intervallo aspetta e basta.
    */
-  scadute(pronto: boolean): Impegno[] {
+  scadute(pronto: boolean | ((i: Impegno) => boolean)): Impegno[] {
     const adesso = this.ora();
     const oggi = g(adesso);
     const out: Impegno[] = [];
     let cambiato = false;
+    const puo = (i: Impegno) => (typeof pronto === "function" ? pronto(i) : pronto);
     for (const i of [...this.lista]) {
+      if (i.tipo === "intervallo") {
+        if (i.giorni?.length && !i.giorni.includes(adesso.getDay())) continue;
+        if (!inFinestra(hm(adesso), i.dalle, i.alle)) continue;
+        if (i.ultimaVolta !== undefined && adesso.getTime() - i.ultimaVolta < i.ogni! * 60_000 - 1000) continue;
+        if (!puo(i)) continue;
+        i.ultimaVolta = adesso.getTime();
+        out.push(i);
+        cambiato = true;
+        continue;
+      }
       let quandoParte: Date;
       if (i.tipo === "promemoria") quandoParte = quando(i.quando)!;
       else {
@@ -122,7 +176,7 @@ export class Agenda {
       const ritardo = adesso.getTime() - quandoParte.getTime();
       if (ritardo < 0) continue;
       const troppoTardi = ritardo > RITARDO_MAX;
-      if (!pronto && !troppoTardi) continue;
+      if (!troppoTardi && !puo(i)) continue;
       if (!troppoTardi) out.push(i);
       if (i.tipo === "promemoria") this.lista = this.lista.filter((x) => x !== i);
       else i.ultimo = oggi;
@@ -133,8 +187,17 @@ export class Agenda {
   }
 
   /** Controlla ogni 20 secondi. */
-  avvia(pronto: () => boolean, parti: (i: Impegno) => void) {
-    this.timer ??= setInterval(() => { for (const i of this.scadute(pronto())) parti(i); }, 20_000);
+  avvia(pronto: (i: Impegno) => boolean, parti: (i: Impegno) => void) {
+    this.timer ??= setInterval(() => { for (const i of this.scadute(pronto)) parti(i); }, 20_000);
+  }
+
+  /** Toglie gli impegni dei membri che non ci sono più. */
+  pulisci(esiste: (squadra: string, membro: string) => boolean): Impegno[] {
+    const via = this.lista.filter((i) => i.membro && !esiste(i.squadra!, i.membro));
+    if (!via.length) return [];
+    this.lista = this.lista.filter((i) => !via.includes(i));
+    this.salva();
+    return via;
   }
 
   ferma() { if (this.timer) clearInterval(this.timer); this.timer = null; }

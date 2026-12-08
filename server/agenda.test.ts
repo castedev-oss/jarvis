@@ -52,3 +52,53 @@ test("abitudine: certi giorni, una volta al giorno; persa da più di mezz'ora no
 test("adesso dice giorno, data e ora", () => {
   expect(adesso(new Date(2026, 11, 8, 9, 5))).toBe("martedì 8 dicembre 2026, 09:05 (2026-12-08T09:05)");
 });
+
+test("intervallo: subito, poi ogni N minuti, solo nella finestra e nei giorni scelti", () => {
+  const { a, file, vai } = conOrologio(new Date(2026, 11, 8, 8, 50)); // martedì
+  expect(() => a.aggiungi({ tipo: "intervallo", azione: "fai", testo: "x", ogni: 2 })).toThrow(/ogni/);
+  expect(() => a.aggiungi({ tipo: "intervallo", azione: "fai", testo: "x", ogni: 10, dalle: "9:00" })).toThrow(/dalle e alle/);
+  expect(a.aggiungi({ tipo: "intervallo", azione: "fai", testo: "Controlla i messaggi", ogni: 10, dalle: "9:00", alle: "19:00", giorni: [1, 2, 3, 4, 5] }))
+    .toContain("ogni 10 minuti dalle 09:00 alle 19:00, lunedì, martedì, mercoledì, giovedì, venerdì faccio");
+  expect(a.scadute(true)).toEqual([]); // prima delle 9
+  vai(new Date(2026, 11, 8, 9, 0, 10));
+  expect(a.scadute(true).length).toBe(1);
+  vai(new Date(2026, 11, 8, 9, 5));
+  expect(a.scadute(true)).toEqual([]);
+  vai(new Date(2026, 11, 8, 9, 10, 10));
+  expect(a.scadute(false)).toEqual([]); // occupato: aspetta, non si perde
+  vai(new Date(2026, 11, 8, 9, 14));
+  expect(a.scadute(true).length).toBe(1);
+  // il computer dormiva per ore: parte una volta sola
+  vai(new Date(2026, 11, 8, 15, 0));
+  expect(a.scadute(true).length).toBe(1);
+  expect(a.scadute(true)).toEqual([]);
+  vai(new Date(2026, 11, 8, 19, 30));
+  expect(a.scadute(true)).toEqual([]); // dopo le 19
+  vai(new Date(2026, 11, 13, 10, 0)); // domenica
+  expect(a.scadute(true)).toEqual([]);
+  expect(new Agenda(file).elenco()[0]!.ultimaVolta).toBe(new Date(2026, 11, 8, 15, 0).getTime());
+});
+
+test("intervallo a cavallo della mezzanotte, e per ore", () => {
+  const { a, vai } = conOrologio(new Date(2026, 11, 8, 23, 0));
+  expect(a.aggiungi({ tipo: "intervallo", azione: "di", testo: "x", ogni: 120, dalle: "22:00", alle: "06:00" })).toContain("ogni 2 ore dalle 22:00 alle 06:00 ti dico");
+  expect(a.scadute(true).length).toBe(1);
+  vai(new Date(2026, 11, 9, 1, 0));
+  expect(a.scadute(true).length).toBe(1);
+  vai(new Date(2026, 11, 9, 7, 0));
+  expect(a.scadute(true)).toEqual([]);
+});
+
+test("compiti per un membro: solo 'fai', partono quando quel membro è libero, si tolgono con lui", () => {
+  const { a } = conOrologio(new Date(2026, 11, 8, 10, 0));
+  expect(() => a.aggiungi({ tipo: "intervallo", azione: "fai", testo: "x", ogni: 10, membro: "Ada" })).toThrow(/squadra/);
+  expect(() => a.aggiungi({ tipo: "intervallo", azione: "di", testo: "x", ogni: 10, squadra: "vendite", membro: "Ada" })).toThrow(/fai/);
+  expect(a.aggiungi({ tipo: "intervallo", azione: "fai", testo: "Controlla WhatsApp", ogni: 10, squadra: "vendite", membro: "Ada" })).toContain("Ada (squadra vendite) fa: \"Controlla WhatsApp\"");
+  a.aggiungi({ tipo: "abitudine", azione: "fai", testo: "Riassunto", ora: "18:00" });
+  const libero = new Map([["Ada", false]]);
+  expect(a.scadute((i) => (i.membro ? libero.get(i.membro)! : true))).toEqual([]);
+  libero.set("Ada", true);
+  expect(a.scadute((i) => (i.membro ? libero.get(i.membro)! : true)).map((i) => i.membro)).toEqual(["Ada"]);
+  expect(a.pulisci((_, m) => m !== "Ada").map((i) => i.testo)).toEqual(["Controlla WhatsApp"]);
+  expect(a.elenco().map((i) => i.testo)).toEqual(["Riassunto"]);
+});

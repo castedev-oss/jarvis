@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gestisciMcp, STRUMENTI, STRUMENTI_MEMBRO, TOKEN_MCP, type Strumenti } from "./mcp-jarvis.ts";
-import { Squadre } from "./squadre.ts";
+import { NIENTE, Squadre } from "./squadre.ts";
 import type { InfoSquadra } from "./protocollo.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-squadre-"));
@@ -48,6 +48,19 @@ test("senza posti il compito aspetta in coda (nessun agente parte)", () => {
   expect(s.assegna("vendite", "post", "Scrivi tre post")).toContain("in coda");
   expect(() => s.assegna("marketing", "Ada", "x")).toThrow(/non c'è una squadra/);
   expect(() => s.assegna("vendite", "Zoe", "x")).toThrow(/non c'è «Zoe»/);
+});
+
+test("compiti programmati: nomi giusti, libero solo senza coda, NIENTE è silenzio", () => {
+  const { s } = nuove(0);
+  expect(s.risolvi("Vendite", "post")).toEqual({ squadra: "Vendite", membro: "Bea" });
+  expect(() => s.risolvi("vendite", "Zoe")).toThrow();
+  expect(s.esiste("vendite", "Bea")).toBe(true);
+  expect(s.libero("vendite", "Bea")).toBe(true);
+  s.assegna("vendite", "Bea", "Controlla i messaggi", true);
+  expect(s.libero("vendite", "Bea")).toBe(false); // in coda: il prossimo giro salta
+  expect(s.libero("vendite", "Zoe")).toBe(false);
+  for (const t of ["NIENTE", "Niente.", " niente "]) expect(NIENTE.test(t)).toBe(true);
+  for (const t of ["Niente di grave, ma un cliente ha scritto", "Due messaggi nuovi"]) expect(NIENTE.test(t)).toBe(false);
 });
 
 test("passa a un collega: non a se stessi, non a chi è sconosciuto", async () => {

@@ -23,7 +23,12 @@ interface Compito {
   da: string;
   /** chi aspetta il risultato (un collega); senza, il risultato si annuncia a voce */
   fatto?: (ok: boolean, testo: string) => void;
+  /** dall'agenda, si ripete: se non c'è niente di nuovo il membro risponde NIENTE e Jarvis tace */
+  programmato?: boolean;
 }
+
+/** La risposta di un compito programmato quando non c'è niente da dire. */
+export const NIENTE = /^\W*niente\W*$/i;
 
 interface Membro extends DefMembro {
   id: string;
@@ -217,11 +222,29 @@ export class Squadre {
 
   // ---------------- lavoro ----------------
 
-  /** Dal capo: un compito a un membro. */
-  assegna(squadra: string, membro: string, compito: string): string {
+  /** Il nome giusto di squadra e membro (per l'agenda); errore se non ci sono. */
+  risolvi(squadra: string, membro: string): { squadra: string; membro: string } {
+    const id = this.trovaSquadra(squadra);
+    return { squadra: this.squadre.get(id)!.nome, membro: this.trovaMembro(id, membro).nome };
+  }
+
+  esiste(squadra: string, membro: string): boolean {
+    try { this.risolvi(squadra, membro); return true; } catch { return false; }
+  }
+
+  /** Il membro non lavora e non ha niente in coda: un compito programmato può partire. */
+  libero(squadra: string, membro: string): boolean {
+    try {
+      const m = this.trovaMembro(this.trovaSquadra(squadra), membro);
+      return !m.agente && !m.coda.length;
+    } catch { return false; }
+  }
+
+  /** Dal capo (o dall'agenda, `programmato`): un compito a un membro. */
+  assegna(squadra: string, membro: string, compito: string, programmato = false): string {
     if (!compito.trim()) throw new Error("serve il compito");
     const m = this.trovaMembro(this.trovaSquadra(squadra), membro);
-    m.coda.push({ testo: compito.trim(), da: "capo" });
+    m.coda.push({ testo: compito.trim(), da: "capo", programmato });
     const subito = this.avanza().includes(m);
     this.aggiorna();
     return subito
@@ -319,7 +342,10 @@ export class Squadre {
       writeFileSync(this.o.fileSessioni, JSON.stringify({ ...this.leggiSessioni(), [m.id]: { sid, firma, cervello } }, null, 2));
       m.sessione = sid;
       const colleghi = this.diSquadra(m.squadra).filter((x) => x.id !== m.id).map((x) => `- ${x.nome}: ${x.ruolo}`).join("\n");
-      const messaggio = `Compito da ${nomeDa}:\n${c.testo}${colleghi ? `\n\nI tuoi colleghi nella squadra:\n${colleghi}` : ""}`;
+      const ripete = c.programmato
+        ? "\n\nÈ un compito programmato che si ripete: guarda solo quello che è cambiato dall'ultima volta (la tua memoria.md e questa conversazione lo dicono). Se non c'è niente di nuovo da dire all'utente, rispondi solo: NIENTE."
+        : "";
+      const messaggio = `${c.programmato ? "Compito programmato" : `Compito da ${nomeDa}`}:\n${c.testo}${ripete}${colleghi ? `\n\nI tuoi colleghi nella squadra:\n${colleghi}` : ""}`;
       const motivo = await agente.prompt(sid, messaggio, (u) => {
         switch (u.sessionUpdate) {
           case "agent_message_chunk":
@@ -349,6 +375,7 @@ export class Squadre {
     Object.assign(m, { stato: ok ? "fermo" : "errore", risultato: testo.slice(0, 400), compito: undefined });
     if (ok) m.passi = m.passi.map(() => "fatto");
     if (c.fatto) c.fatto(ok, testo);
+    else if (c.programmato && ok && NIENTE.test(testo)) this.ev.attivita(m.nome, "niente di nuovo");
     else this.ev.finito(this.info1(m), this.squadre.get(m.squadra)?.nome ?? m.squadra, testo, ok);
     this.avanza();
     this.aggiorna();

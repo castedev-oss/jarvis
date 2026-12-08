@@ -177,23 +177,28 @@ export const STRUMENTI = [
   },
   {
     name: "agenda_aggiungi",
-    description: "Mette nell'agenda di Jarvis un'abitudine (ogni giorno o certi giorni a un'ora: \"ogni sera alle sette riassumimi la giornata\") o un promemoria (una volta: \"ricordami alle cinque di chiamare il dentista\"). Jarvis la fa da solo all'ora giusta, anche se nessuno parla. azione 'di': all'ora giusta Jarvis dice testo così com'è (scrivilo come una frase da dire, es. \"Signore, è ora di chiamare il dentista.\"); azione 'fai': all'ora giusta testo arriva a te come un comando (es. \"Riassumi la giornata dal diario\") e dici il risultato. La data e l'ora di adesso sono nel contesto. Conferma all'utente quando partirà.",
+    description: "Mette nell'agenda di Jarvis un'abitudine (ogni giorno o certi giorni a un'ora: \"ogni sera alle sette riassumimi la giornata\"), un promemoria (una volta: \"ricordami alle cinque di chiamare il dentista\") o un intervallo (ogni N minuti, anche solo in certe ore e giorni: \"ogni 10 minuti, dalle 9 alle 19 nei giorni feriali, controlla i messaggi\"). Jarvis la fa da solo all'ora giusta, anche se nessuno parla. Con squadra e membro il compito ('fai') va a quel membro invece che a te: parte quando è libero, e se non trova niente di nuovo resta in silenzio; altrimenti il risultato si annuncia a voce. Il testo per un membro deve essere completo: non vede questa conversazione. azione 'di': all'ora giusta Jarvis dice testo così com'è (scrivilo come una frase da dire, es. \"Signore, è ora di chiamare il dentista.\"); azione 'fai': all'ora giusta testo arriva a te come un comando (es. \"Riassumi la giornata dal diario\") e dici il risultato. La data e l'ora di adesso sono nel contesto. Conferma all'utente quando partirà.",
     inputSchema: {
       type: "object",
       properties: {
-        tipo: { type: "string", enum: ["abitudine", "promemoria"] },
+        tipo: { type: "string", enum: ["abitudine", "promemoria", "intervallo"] },
         azione: { type: "string", enum: ["di", "fai"] },
         testo: { type: "string" },
         ora: { type: "string", description: "Abitudine: HH:MM." },
-        giorni: { type: "array", items: { type: "number" }, description: "Abitudine: giorni della settimana, 0 domenica, 1 lunedì... 6 sabato. Vuoto: tutti i giorni." },
+        giorni: { type: "array", items: { type: "number" }, description: "Abitudine o intervallo: giorni della settimana, 0 domenica, 1 lunedì... 6 sabato. Vuoto: tutti i giorni." },
         quando: { type: "string", description: "Promemoria: data e ora locali, AAAA-MM-GGTHH:MM." },
+        ogni: { type: "number", description: "Intervallo: ogni quanti minuti (da 5 a 1440). La prima volta parte subito." },
+        dalle: { type: "string", description: "Intervallo: solo da quest'ora, HH:MM (con alle)." },
+        alle: { type: "string", description: "Intervallo: fino a quest'ora, HH:MM (con dalle; può passare la mezzanotte)." },
+        squadra: { type: "string", description: "Per dare il compito a un membro: la sua squadra." },
+        membro: { type: "string", description: "Per dare il compito a un membro: il suo nome (o ruolo). Solo con azione 'fai'." },
       },
       required: ["tipo", "azione", "testo"],
     },
   },
   {
     name: "agenda_elenco",
-    description: "Le abitudini e i promemoria nell'agenda, con il loro id.",
+    description: "Le abitudini, i promemoria e gli intervalli nell'agenda, con il loro id e a chi vanno.",
     inputSchema: { type: "object", properties: {} },
   },
   {
