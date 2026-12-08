@@ -1,11 +1,12 @@
 // Genera i campioni delle voci Kokoro e Supertonic da includere nel repo (web/campioni/), così l'utente
 // le ascolta prima di decidere se scaricare il modello. Serve ffmpeg, solo per chi sviluppa.
 // Uso: bun server/scripts/campioni.ts <cartella modelli> [lingua] [kokoro|supertonic|qwen]
-// Per qwen la cartella dei modelli deve avere qwen/venv, qwen/voci e qwen/descritta, come dopo l'installazione.
+// Per qwen la cartella dei modelli deve avere qwen/venv e qwen/voci, come dopo l'installazione. I campioni di
+// maggiordomo e assistente sono i loro riferimenti (server/voce/riferimenti): non si rigenerano.
 import { $ } from "bun";
 import { Kokoro, Supertonic, VOCI_SUPERTONIC, vociKokoroPer } from "../nativo/sherpa.ts";
 import { aInt16 } from "../voce/audio.ts";
-import { DESCRIZIONI_QWEN, linguaQwen, Qwen, VOCI_QWEN } from "../voce/qwen.ts";
+import { linguaQwen, Qwen, VOCI_QWEN } from "../voce/qwen.ts";
 
 const FRASI: Record<string, string> = {
   it: "Buonasera, signore. Ho finito il lavoro sul sito della pizzeria: vuole che lo apra?",
@@ -31,11 +32,8 @@ async function tutto(g: AsyncGenerator<{ samples: Float32Array; rate: number }>)
 }
 if (quale === "qwen") {
   const v = new Qwen(M, "voci");
-  for (const voce of VOCI_QWEN) await salva(`qwen-${voce}`, await tutto(v.flusso(testo, voce, "", linguaQwen(lingua))));
+  for (const voce of VOCI_QWEN) await salva(`qwen-${voce}`, await tutto(v.flusso(testo, { voce, lingua: linguaQwen(lingua) })));
   v.chiudi();
-  const d = new Qwen(M, "descritta");
-  for (const [nome, descr] of Object.entries(DESCRIZIONI_QWEN)) await salva(`qwen-descritta-${nome}`, await tutto(d.flusso(testo, "", descr, linguaQwen(lingua))));
-  d.chiudi();
   process.exit(0);
 }
 const [motore, voci] = quale === "supertonic"

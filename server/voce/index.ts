@@ -6,7 +6,7 @@ import { stimaParole } from "./audio.ts";
 import type { Clip } from "./audio.ts";
 import { Frasi } from "./frasi.ts";
 import { motoreElevenLabs, motoreKokoro, motoreQwen, motoreSistema, motoreSupertonic, type Motore } from "./motori.ts";
-import { qwenInstallato } from "./qwen.ts";
+import { qwenInstallato, voceCreata } from "./qwen.ts";
 
 export class Voce {
   private coda: Promise<unknown> = Promise.resolve();
@@ -31,7 +31,7 @@ export class Voce {
         avviso = "Supertonic non è scaricato: uso la voce di sistema.";
       }
       if (c.voce === "qwen") {
-        if (qwenInstallato(cartellaModelli, c.qwen.voce === "descritta" ? "descritta" : "voci")) return new Voce(await motoreQwen(c, cartellaModelli));
+        if (qwenInstallato(cartellaModelli, voceCreata(c.qwen.voce) ? "create" : "voci")) return new Voce(await motoreQwen(c, cartellaModelli));
         avviso = "La voce Qwen non è installata: uso la voce di sistema.";
       }
       if (c.voce === "elevenlabs") return new Voce(await motoreElevenLabs(c));

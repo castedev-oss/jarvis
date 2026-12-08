@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { chiave, type Config } from "../config.ts";
 import { Kokoro, Supertonic } from "../nativo/sherpa.ts";
 import { leggiWav, type Clip } from "./audio.ts";
-import { DESCRIZIONI_QWEN, linguaQwen, Qwen, ritmoQwen } from "./qwen.ts";
+import { linguaQwen, Qwen, riferimento, ritmoQwen, voceCreata } from "./qwen.ts";
 
 export interface Motore {
   nome: string;
@@ -121,14 +121,15 @@ export async function motoreSupertonic(c: Config, cartellaModelli: string): Prom
 // ---------- Qwen3-TTS: Python locale, streaming ----------
 
 export async function motoreQwen(c: Config, cartellaModelli: string): Promise<Motore> {
-  const descritta = c.qwen.voce === "descritta";
-  const q = new Qwen(cartellaModelli, descritta ? "descritta" : "voci");
+  const v = c.qwen.voce;
+  const creata = voceCreata(v);
+  const q = new Qwen(cartellaModelli, creata ? "create" : "voci");
   await q.avviato();
-  const voce = descritta ? "" : c.qwen.voce;
-  const istruzione = [descritta ? (c.qwen.descrizione.trim() || DESCRIZIONI_QWEN.maggiordomo!) : "", ritmoQwen(c.velocita)].filter(Boolean).join(" ");
-  const flusso = (testo: string) => q.flusso(testo, voce, istruzione, linguaQwen(c.lingua));
+  const lingua = linguaQwen(c.lingua);
+  // le voci create si rifanno dal loro riferimento; le pronte prendono il ritmo a parole
+  const flusso = (testo: string) => creata ? q.flusso(testo, { lingua, riferimento: riferimento(v) }) : q.flusso(testo, { voce: v, istruzione: ritmoQwen(c.velocita), lingua });
   return {
-    nome: `qwen (${descritta ? "voce descritta" : c.qwen.voce})`,
+    nome: `qwen (${v})`,
     flusso,
     async genera(testo) {
       const pezzi: Float32Array[] = [];

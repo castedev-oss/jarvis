@@ -7,7 +7,7 @@ import { CERVELLI, installato, type Cervello } from "./agenti.ts";
 import type { Config } from "./config.ts";
 import { CATALOGO, installato as modelloInstallato, mbDi, type IdModello } from "./modelli.ts";
 import type { InfoMacchina, InfoProfilo, InfoVoceBenvenuto, StatoCervello } from "./protocollo.ts";
-import { DESCRIZIONI_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
+import { VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 
 /** Il computer: processore, memoria, spazio libero dove finiscono i modelli. */
 export function macchina(cartella: string): InfoMacchina {
@@ -32,8 +32,8 @@ export function macchina(cartella: string): InfoMacchina {
 /** Qwen va in tempo reale solo su un Mac Apple Silicon (MLX) o con una scheda NVIDIA. */
 export const qwenVeloce = (m: InfoMacchina) => m.appleSilicon || m.nvidia;
 
-/** Il modello che serve a ogni voce. Qwen nella configurazione guidata parte con la voce descritta (il maggiordomo). */
-const MODELLO_VOCE: Partial<Record<Config["voce"], IdModello>> = { kokoro: "kokoro", supertonic: "supertonic", qwen: "qwen-descritta" };
+/** Il modello che serve a ogni voce. Qwen nella configurazione guidata parte con il maggiordomo (voci create). */
+const MODELLO_VOCE: Partial<Record<Config["voce"], IdModello>> = { kokoro: "kokoro", supertonic: "supertonic", qwen: "qwen-create" };
 const NOME_VOCE: Partial<Record<Config["voce"], string>> = { sistema: "Voce del sistema", kokoro: "Voce Kokoro", supertonic: "Voce Supertonic", qwen: "Voce Qwen" };
 
 /**
@@ -50,10 +50,10 @@ export function vociBenvenuto(m: InfoMacchina): InfoVoceBenvenuto[] {
       voci: [{ id: "im_nicola", nome: "Nicola", campione: "kokoro-im_nicola.mp3", modello: "kokoro" }] },
     { id: "supertonic", nome: "Supertonic", frase: "Leggera e rapidissima, anche su computer meno recenti.", modello: "supertonic", mb: mbDi("supertonic"), disponibile: true,
       voci: [{ id: "F2", nome: "Donna", campione: "supertonic-F2.mp3", modello: "supertonic" }] },
-    { id: "qwen", nome: "Qwen", frase: "La più espressiva. Pesa di più e installa un suo Python.", modello: "qwen-descritta", mb: mbDi("qwen-descritta"),
+    { id: "qwen", nome: "Qwen", frase: "La più espressiva. Pesa di più e installa un suo Python.", modello: "qwen-create", mb: mbDi("qwen-create"),
       disponibile: veloce, motivo: veloce ? undefined : "serve una scheda NVIDIA",
       voci: [
-        ...Object.entries(DESCRIZIONI_QWEN).map(([id, descrizione]) => ({ id, nome: id === "maggiordomo" ? "Maggiordomo" : "Assistente", campione: `qwen-descritta-${id}.mp3`, modello: "qwen-descritta", descrizione })),
+        ...Object.entries(VOCI_CREATE_QWEN).map(([id, nome]) => ({ id, nome, campione: `qwen-${id}.mp3`, modello: "qwen-create" })),
         ...SCELTE_QWEN.map((v) => ({ id: v, nome: v.replace("_", " "), campione: `qwen-${v}.mp3`, modello: "qwen-voci" })),
       ] },
   ];

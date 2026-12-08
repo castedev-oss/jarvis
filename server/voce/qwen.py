@@ -1,12 +1,14 @@
 # Voce Qwen3-TTS (Apache-2.0) per Jarvis: un processo sempre acceso con il modello caricato.
 # Lo avvia il server con il Python che Jarvis installa in .jarvis/modelli/qwen (mai quello di sistema).
 #
-#   python qwen.py <cartella del modello> <mlx|torch> <voci|descritta>
-# "voci": il modello con le voci preimpostate (voce = Aiden, Serena...); "descritta": la voce nasce
-# dalla descrizione scritta in "istruzione" (una voce inventata, non la copia di qualcuno).
+#   python qwen.py <cartella del modello> <mlx|torch> <voci|create> <riferimento.wav> <testo del riferimento>
+# "voci": il modello con le voci preimpostate (voce = Aiden, Serena...), stile in "istruzione".
+# "create": il modello Base rifà una voce dal suo riferimento (riferimento + testoRiferimento nella
+# richiesta). I riferimenti sono voci inventate con il modello VoiceDesign, mai la voce di una persona.
 #
 # Riga per riga su stdin (JSON):
 #   {"id": 1, "testo": "...", "voce": "Aiden", "istruzione": "", "lingua": "italian"}
+#   {"id": 2, "testo": "...", "riferimento": ".../maggiordomo.wav", "testoRiferimento": "...", "lingua": "italian"}
 #   {"annulla": 1}
 # Su stdout (JSON, una riga per messaggio):
 #   {"pronto": true, "rate": 24000}
@@ -24,6 +26,7 @@ import threading
 import numpy as np
 
 cartella, motore, tipo = sys.argv[1], sys.argv[2], sys.argv[3]
+rif_prova, testo_rif_prova = sys.argv[4], sys.argv[5]
 uscita = sys.stdout
 sys.stdout = sys.stderr  # le librerie che stampano non devono sporcare il canale
 lock = threading.Lock()
@@ -62,14 +65,11 @@ if motore == "mlx":
     rate = modello.sample_rate
 
     def genera(r: dict):
-        for p in modello.generate(
-            text=r["testo"],
-            voice=r.get("voce") or None,
-            instruct=r.get("istruzione") or None,
-            lang_code=r.get("lingua", "italian"),
-            stream=True,
-            streaming_interval=0.4,
-        ):
+        if tipo == "create":
+            k = {"ref_audio": r["riferimento"], "ref_text": r["testoRiferimento"]}
+        else:
+            k = {"voice": r.get("voce") or None, "instruct": r.get("istruzione") or None}
+        for p in modello.generate(text=r["testo"], lang_code=r.get("lingua", "italian"), stream=True, streaming_interval=0.4, **k):
             if r["id"] in annullate:
                 return
             yield p.audio
@@ -85,17 +85,21 @@ else:
         dtype=torch.bfloat16 if cuda else torch.float32,
     )
     rate = 24000
+    prompt: dict = {}  # il riferimento si prepara una volta sola per voce
 
     def genera(r: dict):
         lingua = r.get("lingua", "italian").capitalize()
-        if r.get("voce"):
-            wavs, sr = modello.generate_custom_voice(text=r["testo"], language=lingua, speaker=r["voce"], instruct=r.get("istruzione") or None)
+        if tipo == "create":
+            f = r["riferimento"]
+            if f not in prompt:
+                prompt[f] = modello.create_voice_clone_prompt(ref_audio=f, ref_text=r["testoRiferimento"], x_vector_only_mode=False)
+            wavs, sr = modello.generate_voice_clone(text=r["testo"], language=lingua, voice_clone_prompt=prompt[f])
         else:
-            wavs, sr = modello.generate_voice_design(text=r["testo"], language=lingua, instruct=r.get("istruzione") or "")
+            wavs, sr = modello.generate_custom_voice(text=r["testo"], language=lingua, speaker=r["voce"], instruct=r.get("istruzione") or None)
         yield wavs[0]
 
 # un giro a vuoto: la prima frase vera parte subito
-prova = {"id": -1, "testo": "Pronto.", "voce": "Aiden"} if tipo == "voci" else {"id": -1, "testo": "Pronto.", "istruzione": "Voce calma."}
+prova = {"id": -1, "testo": "Pronto.", "voce": "Aiden"} if tipo == "voci" else {"id": -1, "testo": "Pronto.", "riferimento": rif_prova, "testoRiferimento": testo_rif_prova}
 for _ in genera(prova):
     pass
 scrivi({"pronto": True, "rate": rate})

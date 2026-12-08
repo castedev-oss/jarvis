@@ -33,7 +33,7 @@ let nome = "Jarvis";
 let nomeChiesto = false;
 let micAcceso = false;
 /** La voce scelta nel passo "voce": motore e voce precisa (con il modello che le serve). */
-let voceScelta: { motore: InfoVoceBenvenuto["id"]; id: string; nome: string; modello?: string; descrizione?: string } = { motore: "kokoro", id: "im_nicola", nome: "Nicola", modello: "kokoro" };
+let voceScelta: { motore: InfoVoceBenvenuto["id"]; id: string; nome: string; modello?: string } = { motore: "kokoro", id: "im_nicola", nome: "Nicola", modello: "kokoro" };
 
 function invia(m: object) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
 
@@ -207,7 +207,7 @@ function mostraVoci() {
     const c = el("button", `voce ${scelta ? "scelta" : ""}`, `<span class="suona">▶</span><span><span class="nome">${testo(v.nome)}</span><span class="motore">${testo(sotto)}</span></span>`) as HTMLButtonElement;
     c.disabled = !mo.disponibile;
     c.onclick = () => {
-      voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello, descrizione: v.descrizione };
+      voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello };
       document.querySelectorAll("#voci .voce.scelta").forEach((x) => x.classList.remove("scelta"));
       c.classList.add("scelta");
       if (v.campione) suona(v.campione, c); else ferma();
@@ -228,8 +228,7 @@ $("avanti-voce").onclick = () => {
   const v = voceScelta;
   const modifiche: Record<string, string> = v.motore === "kokoro" ? { voceKokoro: v.id }
     : v.motore === "supertonic" ? { voceSupertonic: v.id }
-    // le voci descritte: il maggiordomo è quella predefinita (descrizione vuota)
-    : v.motore === "qwen" ? (v.descrizione ? { voceQwen: "descritta", descrizioneQwen: v.id === "maggiordomo" ? "" : v.descrizione } : { voceQwen: v.id })
+    : v.motore === "qwen" ? { voceQwen: v.id }
     : {};
   invia({ t: "salva", modifiche });
   mostraMacchina();
@@ -572,7 +571,7 @@ function connetti() {
           // quella del sistema è solo il ripiego della config nuova, non una scelta
           const mo = m.voci.find((x) => x.id === m.config.voce && x.id !== "sistema" && x.disponibile);
           const v = mo?.voci.find((x) => x.id === m.config.dettaglioVoce);
-          if (mo && v) voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello, descrizione: v.descrizione };
+          if (mo && v) voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello };
         }
         $<HTMLSelectElement>("p-whisper").value = m.profili.find((x) => x.id === profiloScelto)!.whisper;
         $<HTMLInputElement>("nome").value = m.config.nome;

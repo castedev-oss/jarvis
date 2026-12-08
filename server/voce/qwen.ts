@@ -1,4 +1,9 @@
-// Voce Qwen3-TTS (Alibaba Qwen, Apache-2.0): voci preimpostate o descritte a parole, in streaming.
+// Voce Qwen3-TTS (Alibaba Qwen, Apache-2.0), in streaming. Due modelli:
+//   "voci": le voci preimpostate (Aiden, Serena...).
+//   "create": il maggiordomo e l'assistente. Sono voci inventate da una descrizione (VoiceDesign) una
+//   volta sola, salvate in riferimenti/; il modello Base le rifà sempre uguali partendo da lì. È il flusso
+//   che Qwen consiglia per un personaggio con una voce costante: la voce descritta, generata a ogni frase,
+//   cambia da una frase all'altra. Si parte solo dai nostri riferimenti, mai da voci caricate dall'utente.
 // Gira in Python: Jarvis installa con uv un Python tutto suo in .jarvis/modelli/qwen (niente di sistema)
 // e tiene acceso un processo (qwen.py) con il modello caricato.
 //   Mac con Apple Silicon: MLX, streaming vero (primo pezzo in ~0,3 s).
@@ -9,22 +14,35 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Clip } from "./audio.ts";
 
-export type TipoQwen = "voci" | "descritta";
+export type TipoQwen = "voci" | "create";
 
 /** Voci preimpostate del modello "voci" (CustomVoice). Parlano tutte italiano, con il loro accento. */
 export const VOCI_QWEN = ["Aiden", "Dylan", "Eric", "Ryan", "Serena", "Vivian", "Uncle_Fu", "Ono_Anna", "Sohee"] as const;
 
-/** Descrizioni pronte per il modello "descritta" (VoiceDesign): voci inventate, non copie di qualcuno. */
-export const DESCRIZIONI_QWEN: Record<string, string> = {
+/**
+ * Le voci del modello "create". Sono nate dal modello VoiceDesign con queste descrizioni (voci inventate,
+ * non copie di qualcuno), dicendo `TESTO_RIFERIMENTO`; l'audio sta in riferimenti/<voce>.wav.
+ */
+export const VOCI_CREATE_QWEN = { maggiordomo: "Maggiordomo", assistente: "Assistente" } as const;
+export type VoceCreata = keyof typeof VOCI_CREATE_QWEN;
+export const DESCRIZIONI_ORIGINE: Record<VoceCreata, string> = {
   maggiordomo: "Voce maschile italiana adulta, calda e profonda, tono calmo e cortese da maggiordomo, accento italiano neutro.",
   assistente: "Voce femminile italiana giovane, chiara e sicura, tono professionale e cordiale, accento italiano neutro.",
 };
+export const TESTO_RIFERIMENTO = "Buonasera, signore. Ho finito il lavoro sul sito della pizzeria: vuole che lo apra?";
+export const voceCreata = (v: string): v is VoceCreata => v in VOCI_CREATE_QWEN;
+
+/** Il file di riferimento di una voce creata: nelle risorse dell'app o accanto a questo file. */
+export function riferimento(v: VoceCreata) {
+  const r = process.env.JARVIS_RISORSE && join(process.env.JARVIS_RISORSE, "riferimenti", `${v}.wav`);
+  return r && existsSync(r) ? r : join(import.meta.dir, "riferimenti", `${v}.wav`);
+}
 
 const UV = "0.13.13";
 const PACCHETTI = { mlx: ["mlx-audio==0.6.10"], torch: ["qwen-tts==0.1.1"] };
 const REPO: Record<"mlx" | "torch", Record<TipoQwen, string>> = {
-  mlx: { voci: "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit", descritta: "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit" },
-  torch: { voci: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", descritta: "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign" },
+  mlx: { voci: "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit", create: "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit" },
+  torch: { voci: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", create: "Qwen/Qwen3-TTS-12Hz-1.7B-Base" },
 };
 
 /** MLX su Mac con Apple Silicon, PyTorch altrove. JARVIS_QWEN_MOTORE=torch forza PyTorch (per provarlo su un Mac). */
@@ -126,7 +144,8 @@ export class Qwen {
 
   constructor(modelli: string, readonly tipo: TipoQwen) {
     const c = cartelle(modelli);
-    const p = Bun.spawn([c.python, "-I", script(), c.modello(tipo), motoreQwen(), tipo], {
+    // il giro a vuoto del modello "create" usa il maggiordomo
+    const p = Bun.spawn([c.python, "-I", script(), c.modello(tipo), motoreQwen(), tipo, riferimento("maggiordomo"), TESTO_RIFERIMENTO], {
       stdin: "pipe", stdout: "pipe", stderr: "pipe", env: c.env,
     });
     this.proc = p;
@@ -164,13 +183,14 @@ export class Qwen {
   avviato() { return this.pronto; }
 
   /** I pezzi di audio della frase, man mano che escono. */
-  async *flusso(testo: string, voce: string, istruzione: string, lingua: string): AsyncGenerator<Clip> {
+  async *flusso(testo: string, o: { voce?: string; istruzione?: string; lingua: string; riferimento?: string }): AsyncGenerator<Clip> {
     await this.pronto;
     const id = ++this.n;
     const a: Attesa = { pezzi: [], fine: false };
     this.attese.set(id, a);
     const stdin = this.proc!.stdin as import("bun").FileSink;
-    stdin.write(JSON.stringify({ id, testo, voce, istruzione, lingua }) + "\n");
+    const rif = o.riferimento ? { riferimento: o.riferimento, testoRiferimento: TESTO_RIFERIMENTO } : {};
+    stdin.write(JSON.stringify({ id, testo, voce: o.voce ?? "", istruzione: o.istruzione ?? "", lingua: o.lingua, ...rif }) + "\n");
     stdin.flush();
     try {
       while (true) {
@@ -189,7 +209,7 @@ export class Qwen {
   chiudi() { this.proc?.kill(); this.proc = null; }
 }
 
-/** Qwen non ha un parametro di velocità: gliela si chiede a parole, insieme allo stile. */
+/** Qwen non ha un parametro di velocità: alle voci pronte gliela si chiede a parole (il modello Base non prende istruzioni). */
 export function ritmoQwen(velocita: number) {
   if (velocita >= 1.3) return "Parla veloce, a ritmo sostenuto.";
   if (velocita >= 1.08) return "Parla un po' più veloce del normale.";

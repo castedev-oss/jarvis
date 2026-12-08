@@ -37,7 +37,7 @@ test("Qwen solo dove va veloce: Mac Apple Silicon o scheda NVIDIA", () => {
   impostaCartellaModelli(mkdtempSync(join(tmpdir(), "jv-voci-")));
   const migliore = (m: InfoMacchina) => profili(m).find((x) => x.id === "migliore")!;
   expect(migliore(mac()).voce).toBe("qwen");
-  expect(migliore(mac()).mancano).toContain("qwen-descritta");
+  expect(migliore(mac()).mancano).toContain("qwen-create");
   const pc = mac({ sistema: "Linux", appleSilicon: false });
   expect(migliore(pc).voce).toBe("kokoro");
   expect(migliore({ ...pc, nvidia: true }).voce).toBe("qwen");
@@ -54,7 +54,7 @@ test("voci da ascoltare: ogni voce con un campione ha il suo file", () => {
   // le voci pronte di Qwen usano il modello "voci", quelle descritte l'altro
   const qwen = voci.find((m) => m.id === "qwen")!.voci;
   expect(qwen.find((v) => v.id === "Aiden")!.modello).toBe("qwen-voci");
-  expect(qwen.find((v) => v.id === "maggiordomo")!.modello).toBe("qwen-descritta");
+  expect(qwen.find((v) => v.id === "maggiordomo")!.modello).toBe("qwen-create");
 });
 
 test("il computer: memoria e spazio libero", () => {

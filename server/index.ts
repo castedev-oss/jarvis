@@ -13,7 +13,7 @@ import { ascoltaGuscio, guscio, inBenvenuto } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
 import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
-import { DESCRIZIONI_QWEN, motoreQwen, VOCI_QWEN } from "./voce/qwen.ts";
+import { motoreQwen, VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 import { Operai } from "./operai.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
@@ -333,7 +333,7 @@ function infoImpostazioni() {
     vociKokoro: vociKokoroPer(config.lingua),
     vociSupertonic: VOCI_SUPERTONIC,
     vociQwen: VOCI_QWEN,
-    descrizioniQwen: DESCRIZIONI_QWEN,
+    vociCreateQwen: VOCI_CREATE_QWEN,
     motoreQwen: motoreQwen(),
     vociSistema: [] as string[],
     cervelli: CERVELLI.map((c) => ({ id: c, installato: installato(c) })),
@@ -353,8 +353,7 @@ function applica(mod: Record<string, unknown>): Config {
   if (mod.pausa !== undefined) c.pausa = limitaPausa(mod.pausa);
   c.kokoro.voce = testo(mod.voceKokoro, vociKokoroPer(c.lingua)) ?? c.kokoro.voce;
   c.supertonic.voce = testo(mod.voceSupertonic, [...VOCI_SUPERTONIC]) ?? c.supertonic.voce;
-  c.qwen.voce = testo(mod.voceQwen, [...VOCI_QWEN, "descritta"]) ?? c.qwen.voce;
-  if (typeof mod.descrizioneQwen === "string") c.qwen.descrizione = mod.descrizioneQwen.replace(/\s+/g, " ").trim().slice(0, 400);
+  c.qwen.voce = testo(mod.voceQwen, [...VOCI_QWEN, ...Object.keys(VOCI_CREATE_QWEN)]) ?? c.qwen.voce;
   c.sistema.voce = typeof mod.voceSistema === "string" ? mod.voceSistema : c.sistema.voce;
   c.elevenlabs.voce = testo(mod.voceElevenlabs) ?? c.elevenlabs.voce;
   c.whisper = (testo(mod.whisper, ["tiny", "base", "small", "turbo"]) as Config["whisper"]) ?? c.whisper;
@@ -439,7 +438,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
           cervello: config.cervello, modello: config.modello, whisper: config.whisper, voce: config.voce, nome: config.nome,
           // la voce precisa del motore scelto, per accendere la carta giusta nel passo "voce"
           dettaglioVoce: config.voce === "kokoro" ? config.kokoro.voce : config.voce === "supertonic" ? config.supertonic.voce
-            : config.voce === "qwen" ? (config.qwen.voce === "descritta" ? (config.qwen.descrizione === DESCRIZIONI_QWEN.assistente ? "assistente" : "maggiordomo") : config.qwen.voce) : "",
+            : config.voce === "qwen" ? config.qwen.voce : "",
         },
       });
       if (!provati) void provaCervelli();
@@ -468,7 +467,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       try {
         await scarica(c.id as IdModello);
         if (!orecchie.pronte && !orecchie.mancanti().length) await avviaOrecchie();
-        const serveA = c.id === "qwen-voci" || c.id === "qwen-descritta" ? "qwen" : c.id;
+        const serveA = c.id === "qwen-voci" || c.id === "qwen-create" ? "qwen" : c.id;
         if (config.voce === serveA) { voce.interrompi(); voce.chiudi(); voce = await Voce.crea(config, p.modelli); }
       } catch (e) { console.error("download:", e); }
       rispondi(infoImpostazioni());
@@ -477,7 +476,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       const prima = config;
       config = applica(c.modifiche ?? {});
       scriviConfig(config);
-      if (prima.voce !== config.voce || prima.velocita !== config.velocita || prima.kokoro.voce !== config.kokoro.voce || prima.supertonic.voce !== config.supertonic.voce || prima.qwen.voce !== config.qwen.voce || prima.qwen.descrizione !== config.qwen.descrizione || prima.sistema.voce !== config.sistema.voce || prima.elevenlabs.voce !== config.elevenlabs.voce) {
+      if (prima.voce !== config.voce || prima.velocita !== config.velocita || prima.kokoro.voce !== config.kokoro.voce || prima.supertonic.voce !== config.supertonic.voce || prima.qwen.voce !== config.qwen.voce || prima.sistema.voce !== config.sistema.voce || prima.elevenlabs.voce !== config.elevenlabs.voce) {
         voce.interrompi();
         voce.chiudi();
         voce = await Voce.crea(config, p.modelli);

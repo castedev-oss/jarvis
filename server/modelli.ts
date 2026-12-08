@@ -15,7 +15,7 @@ const NOTA_QWEN = motoreQwen() === "mlx"
 const HF = "https://huggingface.co/csukuangfj";
 const GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 
-export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-descritta";
+export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-create";
 
 interface Voce {
   id: IdModello;
@@ -51,8 +51,8 @@ export const CATALOGO: Voce[] = [
     archivio: { url: `${GH}/tts-models/${CARTELLA_SUPERTONIC}.tar.bz2`, cartella: CARTELLA_SUPERTONIC, controllo: "vocoder.int8.onnx" } },
   { id: "qwen-voci", nome: "Voce Qwen: voci pronte", qwen: "voci", mb: MB_QWEN.modello,
     descrizione: `Nove voci (Aiden, Serena, Uncle Fu...), in streaming. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
-  { id: "qwen-descritta", nome: "Voce Qwen: voce descritta", qwen: "descritta", mb: MB_QWEN.modello,
-    descrizione: `La voce la descrivi a parole ("un maggiordomo calmo") e la inventa lui. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
+  { id: "qwen-create", nome: "Voce Qwen: maggiordomo e assistente", qwen: "create", mb: MB_QWEN.modello,
+    descrizione: `Due voci inventate per Jarvis, sempre uguali da una frase all'altra, in streaming. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
 ];
 
 let cartellaModelli = "";

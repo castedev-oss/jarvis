@@ -7,7 +7,7 @@ type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
   nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; meteo: string;
   hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
-  kokoro: { voce: string }; supertonic: { voce: string }; qwen: { voce: string; descrizione: string }; sistema: { voce: string }; elevenlabs: { voce: string };
+  kokoro: { voce: string }; supertonic: { voce: string }; qwen: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -91,7 +91,6 @@ function mostraAgenti(i: Info, scelto: string) {
 const NOMI_KOKORO: Record<string, string> = { im_nicola: "Nicola", if_sara: "Sara" };
 let campione: HTMLAudioElement | null = null;
 const VOCI_MOTORI = ["sistema", "kokoro", "supertonic", "qwen", "elevenlabs"];
-const NOMI_DESCRIZIONI: Record<string, string> = { maggiordomo: "Maggiordomo", assistente: "Assistente" };
 const nomeSupertonic = (v: string) => `${v.startsWith("F") ? "Donna" : "Uomo"} ${v.slice(1)}`;
 
 /** Una griglia di voci: nome, campione da ascoltare, "usa". */
@@ -141,25 +140,15 @@ function mostra(i: Info) {
 
   mostraVoci("voci-kokoro", i.vociKokoro, c.kokoro.voce, (v) => NOMI_KOKORO[v] ?? v, (v) => `/campioni/kokoro-${v}.mp3`, (v) => salva({ voceKokoro: v }));
   mostraVoci("voci-supertonic", i.vociSupertonic, c.supertonic.voce, nomeSupertonic, (v) => `/campioni/supertonic-${v}.mp3`, (v) => salva({ voceSupertonic: v }));
-  mostraVoci("voci-qwen", [...i.vociQwen, "descritta"], c.qwen.voce, (v) => v === "descritta" ? "Descritta" : v.replace("_", " "),
-    (v) => v === "descritta" ? "/campioni/qwen-descritta-maggiordomo.mp3" : `/campioni/qwen-${v}.mp3`, (v) => salva({ voceQwen: v }));
-  $("riga-descrizione").hidden = c.qwen.voce !== "descritta";
-  const area = $<HTMLTextAreaElement>("descrizione-qwen");
-  if (document.activeElement !== area) area.value = c.qwen.descrizione;
-  area.placeholder = i.descrizioniQwen.maggiordomo ?? "";
-  $("descrizioni-pronte").replaceChildren(...Object.entries(i.descrizioniQwen).map(([k, d]) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = NOMI_DESCRIZIONI[k] ?? k;
-    b.title = d;
-    b.onclick = () => { area.value = d; salva({ descrizioneQwen: d }); };
-    return b;
-  }));
-  const tipoQwen = c.qwen.voce === "descritta" ? "qwen-descritta" : "qwen-voci";
+  // prima le due voci create per Jarvis, poi quelle pronte di Qwen
+  const create = Object.keys(i.vociCreateQwen);
+  mostraVoci("voci-qwen", [...create, ...i.vociQwen], c.qwen.voce, (v) => i.vociCreateQwen[v] ?? v.replace("_", " "),
+    (v) => `/campioni/qwen-${v}.mp3`, (v) => salva({ voceQwen: v }));
+  const tipoQwen = create.includes(c.qwen.voce) ? "qwen-create" : "qwen-voci";
   const qwenPronto = i.modelli.find((m) => m.id === tipoQwen)?.installato;
   $("nota-qwen").textContent = (qwenPronto || c.voce !== "qwen"
-    ? "Ascolta i campioni. Le voci pronte e la voce descritta sono due modelli diversi, si scaricano a parte in Modelli."
-    : `Il modello per ${c.qwen.voce === "descritta" ? "la voce descritta" : "le voci pronte"} non è installato: scaricalo in Modelli. Intanto parla la voce di sistema.`)
+    ? "Ascolta i campioni. Maggiordomo e Assistente sono un modello, le altre voci un altro: si scaricano a parte in Modelli."
+    : `Il modello per ${tipoQwen === "qwen-create" ? "Maggiordomo e Assistente" : "le voci pronte"} non è installato: scaricalo in Modelli. Intanto parla la voce di sistema.`)
     + (i.motoreQwen === "mlx" ? "" : " Su questo computer Qwen va in tempo reale solo con una scheda NVIDIA: guarda la nota in Modelli.");
 
   for (const [id, nome] of [["kokoro", "Kokoro"], ["supertonic", "Supertonic"]] as const) {
@@ -254,7 +243,6 @@ document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) =>
   };
 });
 $<HTMLSelectElement>("voce-sistema").onchange = (e) => salva({ voceSistema: (e.target as HTMLSelectElement).value });
-$<HTMLTextAreaElement>("descrizione-qwen").onchange = (e) => salva({ descrizioneQwen: (e.target as HTMLTextAreaElement).value });
 $<HTMLInputElement>("voce-elevenlabs").onchange = (e) => salva({ voceElevenlabs: (e.target as HTMLInputElement).value.trim() });
 $<HTMLInputElement>("velocita").oninput = (e) => { $("velocita-val").textContent = `${Number((e.target as HTMLInputElement).value).toFixed(2)}×`; };
 $<HTMLInputElement>("velocita").onchange = (e) => salva({ velocita: Number((e.target as HTMLInputElement).value) });

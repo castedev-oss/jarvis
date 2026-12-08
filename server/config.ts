@@ -31,8 +31,8 @@ export interface Config {
   pausa: number;
   kokoro: { voce: string };
   supertonic: { voce: string };
-  /** voce preimpostata (Aiden, Serena...) o "descritta": la voce nasce da `descrizione` */
-  qwen: { voce: string; descrizione: string };
+  /** voce pronta (Aiden, Serena...) o creata per Jarvis (maggiordomo, assistente) */
+  qwen: { voce: string };
   sistema: { voce: string };
   elevenlabs: { voce: string; modello: string };
   cortesia: string[];
@@ -67,7 +67,7 @@ export const DEFAULT: Config = {
   pausa: 1.2,
   kokoro: { voce: "im_nicola" },
   supertonic: { voce: "F2" },
-  qwen: { voce: "descritta", descrizione: "" },
+  qwen: { voce: "maggiordomo" },
   sistema: { voce: "" },
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
   elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
@@ -155,8 +155,7 @@ kokoro:
 supertonic:
   voce: ${c.supertonic.voce}                  # F1..F5 femminili, M1..M5 maschili
 qwen:
-  voce: ${c.qwen.voce}           # Aiden, Dylan, Eric, Ryan, Serena, Vivian, Uncle_Fu... o descritta
-  descrizione: ""           # per "descritta": com'è la voce, a parole (vuota: un maggiordomo)
+  voce: ${c.qwen.voce}           # maggiordomo, assistente, o una pronta: Aiden, Dylan, Eric, Serena, Uncle_Fu...
 sistema:
   voce: ""                  # vuoto = voce di sistema per la lingua
 elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'app
@@ -244,6 +243,9 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   const attuale = existsSync(gi) ? readFileSync(gi, "utf8") : "";
   if (!attuale.split("\n").includes(".jarvis/")) writeFileSync(gi, attuale + (attuale && !attuale.endsWith("\n") ? "\n" : "") + ".jarvis/\n");
 
+  // la vecchia voce "descritta" (inventata a ogni frase) ora è una delle voci create
+  const q = config.qwen as { voce: string; descrizione?: string };
+  if (q.voce === "descritta") config.qwen = { voce: /femminile/i.test(q.descrizione ?? "") ? "assistente" : "maggiordomo" };
   config.velocita = limitaVelocita(config.velocita);
   config.pausa = limitaPausa(config.pausa);
   return { config, p, nuova };

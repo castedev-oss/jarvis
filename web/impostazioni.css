@@ -109,10 +109,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .voce button:disabled { opacity: .6; cursor: default; }
 .voce.scelta button.usa { color: var(--ascolto); border-color: transparent; }
 
-/* voce descritta di Qwen */
-.descrizione { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-.descrizione textarea { width: 100%; resize: vertical; font: inherit; color: var(--testo); background: var(--pannello2); border: 1px solid var(--bordo2); border-radius: 10px; padding: 10px 12px; }
-.descrizione textarea:focus { outline: none; border-color: var(--ascolto); }
 .pronte { display: flex; flex-wrap: wrap; gap: 8px; }
 .pronte button { border: 1px solid var(--bordo2); background: transparent; border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--tenue); }
 .pronte button:hover { color: var(--testo); border-color: var(--tenue); }
