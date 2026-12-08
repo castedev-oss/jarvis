@@ -2,7 +2,7 @@
 // Convenzione del mock: y verso il basso (come sullo schermo); lo shader la ribalta.
 // Portate dal mock (Orb.dc.html): sfera di Fibonacci, globo, icone rasterizzate da Canvas 2D.
 
-export type NomeForma = "sfera" | "globo" | "terminale" | "documento" | "lente" | "domanda";
+export type NomeForma = "sfera" | "globo" | "terminale" | "documento" | "lente" | "domanda" | "logo";
 
 export function sfera(n: number) {
   const o = new Float32Array(n * 3), g = Math.PI * (3 - Math.sqrt(5));
@@ -51,6 +51,7 @@ function raster(n: number, disegna: Disegno) {
   disegna(x);
   const d = x.getImageData(0, 0, S, S).data, px: number[] = [];
   for (let i = 0; i < S * S; i++) if (d[i * 4 + 3]! > 120) px.push(i);
+  if (!px.length) return sfera(n); // immagine vuota o tutta trasparente
   const o = new Float32Array(n * 3);
   for (let k = 0; k < n; k++) {
     const p = px[(Math.random() * px.length) | 0]!;
@@ -61,6 +62,18 @@ function raster(n: number, disegna: Disegno) {
   return o;
 }
 
+/**
+ * Il logo dell'utente fatto di punti (forma a riposo): l'immagine, centrata e senza deformarla,
+ * campionata sui pixel accesi come le icone. Un SVG senza parti trasparenti diventa un quadrato.
+ */
+export function daImmagine(n: number, img: CanvasImageSource & { width: number; height: number }) {
+  return raster(n, (x) => {
+    const k = Math.min(150 / (img.width || 1), 150 / (img.height || 1));
+    const w = img.width * k, h = img.height * k;
+    x.drawImage(img, (160 - w) / 2, (160 - h) / 2, w, h);
+  });
+}
+
 export function creaForme(n: number): Record<NomeForma, Float32Array> {
   return {
     sfera: sfera(n),
@@ -69,5 +82,6 @@ export function creaForme(n: number): Record<NomeForma, Float32Array> {
     documento: raster(n, (x) => { x.lineWidth = 9; rr(x, 38, 18, 84, 124, 10); x.stroke(); for (let k = 0; k < 4; k++) x.fillRect(56, 48 + k * 22, k === 3 ? 30 : 48, 8); }),
     lente: raster(n, (x) => { x.lineWidth = 13; x.beginPath(); x.arc(66, 66, 38, 0, Math.PI * 2); x.stroke(); x.lineWidth = 18; x.beginPath(); x.moveTo(96, 96); x.lineTo(134, 134); x.stroke(); }),
     domanda: raster(n, (x) => { x.font = "bold 150px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("?", 80, 86); }),
+    logo: sfera(n), // finché l'utente non sceglie un logo
   };
 }

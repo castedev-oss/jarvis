@@ -1,8 +1,9 @@
 // HUD: riceve stati, voce e attività dal server via WebSocket e li mostra.
 // La pagina non chiede mai il microfono e non suona audio: orecchie e voce stanno nel server.
-import { Entita, MODI } from "./scena/entita.ts";
+import { applicaColori, Entita, MODI } from "./scena/entita.ts";
+import { daImmagine } from "./scena/forme.ts";
 import { disegnaLavagna } from "./lavagna.ts";
-import { STATI, type InfoConsumi, type InfoMembro, type InfoOperaio, type InfoSistema, type InfoSquadra, type Messaggio, type Stato } from "./tipi.ts";
+import { STATI, type InfoAspetto, type InfoConsumi, type InfoMembro, type InfoOperaio, type InfoSistema, type InfoSquadra, type Messaggio, type Stato } from "./tipi.ts";
 
 type Vista = "overlay" | "schermo" | "sviluppo";
 const vista: Vista = location.pathname.startsWith("/overlay") ? "overlay"
@@ -27,7 +28,10 @@ function etichette(): Record<Stato, string> {
 }
 
 const parametri = new URLSearchParams(location.search);
-const punti = Number(parametri.get("punti")) || (vista === "overlay" ? 3000 : 30000);
+// Densità dei punti dalle Impostazioni: il numero si sceglie all'avvio, quindi un cambio ricarica la pagina.
+const DENSITA = { bassa: 0.35, media: 1, alta: 1.7 } as const;
+const densitaScelta = (localStorage.getItem("densita") ?? "media") as keyof typeof DENSITA;
+const punti = Number(parametri.get("punti")) || Math.round((vista === "overlay" ? 3000 : 30000) * (DENSITA[densitaScelta] ?? 1));
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const entita = new Entita($("entita"), {
@@ -355,6 +359,27 @@ orologio();
 setInterval(orologio, 10_000);
 
 let nascondiAvviso: ReturnType<typeof setTimeout> | undefined;
+let logoOra: string | undefined;
+/** Colori, forma a riposo, pannelli e densità scelti dall'utente. */
+function aspetto(a: InfoAspetto) {
+  if (!parametri.get("punti") && a.densita !== densitaScelta) {
+    localStorage.setItem("densita", a.densita);
+    location.reload();
+    return;
+  }
+  applicaColori(a.colori);
+  mostraStato(statoOra, $("testo-etichetta").textContent ?? undefined);
+  document.body.classList.toggle("senza-pannelli", !a.pannelli);
+  if (a.logo === logoOra) return;
+  logoOra = a.logo;
+  if (!a.logo) { entita.formaRiposo(null); return; }
+  // come immagine: un SVG caricato così non esegue script
+  const img = new Image();
+  img.onload = () => { if (logoOra === a.logo) entita.formaRiposo(daImmagine(punti, img)); };
+  img.onerror = () => { log(`logo non caricato: ${a.logo}`); entita.formaRiposo(null); };
+  img.src = a.logo;
+}
+
 function avviso(testo: string) {
   const el = $("avviso");
   el.textContent = testo;
@@ -401,6 +426,7 @@ function connetti() {
         document.title = m.nome;
         mostraStato(statoOra);
         break;
+      case "aspetto": aspetto(m); break;
       case "frase": nuovaFrase(m); break;
       case "zitto": zitto(); break;
       case "sentito": {

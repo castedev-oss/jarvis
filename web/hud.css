@@ -120,6 +120,7 @@ body.schermo #entita, body.sviluppo #entita { inset: auto; top: 0; left: 0; widt
   transition: top 0.8s ease, left 0.8s ease, width 0.8s ease, height 0.8s ease; }
 body.schermo.con-lavagna #entita, body.sviluppo.con-lavagna #entita { top: 2vh; left: calc(50% - 11vh); width: 22vh; height: 22vh; }
 body.con-lavagna .pannello, body.con-lavagna #sentito { opacity: 0; pointer-events: none; }
+body.senza-pannelli .pannello { display: none !important; }
 .pannello, #sentito { transition: opacity 0.5s; }
 body.schermo.con-lavagna #scheda, body.sviluppo.con-lavagna #scheda { bottom: auto; top: 24.5vh; }
 body.con-lavagna #sottotitoli { font-size: 17px; max-width: 70vw; text-align: center; }

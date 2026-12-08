@@ -21,16 +21,27 @@ interface Modo {
 
 const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
 
-// Colori di default dal piano (sezione 11.4).
-export const COLORI = {
-  riposo: hex("#E2E8F0"),
-  ascolto: hex("#5EEAD4"),
-  ragiona: hex("#A78BFA"),
-  azione: hex("#60A5FA"),
-  permesso: hex("#FBBF24"),
-  parla: hex("#F1F3F7"),
-  errore: hex("#F87171"),
+// Colori di default dal piano (sezione 11.4); l'utente li cambia nelle Impostazioni.
+export const COLORI_BASE = {
+  riposo: "#E2E8F0",
+  ascolto: "#5EEAD4",
+  ragiona: "#A78BFA",
+  azione: "#60A5FA",
+  permesso: "#FBBF24",
+  parla: "#F1F3F7",
+  errore: "#F87171",
 };
+type NomeColore = keyof typeof COLORI_BASE;
+export const COLORI = Object.fromEntries(Object.entries(COLORI_BASE).map(([k, v]) => [k, hex(v)])) as Record<NomeColore, RGB>;
+
+/** Colori dell'utente: cambiano gli array sul posto, così valgono anche per MODI. Quelli che mancano tornano ai default. */
+export function applicaColori(scelti: Partial<Record<string, string>>) {
+  for (const k of Object.keys(COLORI_BASE) as NomeColore[]) {
+    const c = scelti[k];
+    const v = hex(c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : COLORI_BASE[k]);
+    for (let i = 0; i < 3; i++) COLORI[k][i] = v[i]!;
+  }
+}
 
 export const MODI: Record<Stato, Modo> = {
   riposo: { forma: "sfera", colore: COLORI.riposo, giro: 0.07, vis: 0.45 },
@@ -300,12 +311,27 @@ export class Entita {
     this.ridimensiona();
   }
 
+  /** Forma a riposo: il logo dell'utente (punti già campionati) o, con null, la sfera. */
+  formaRiposo(punti: Float32Array | null) {
+    if (punti) this.forme.logo = punti;
+    const r = MODI.riposo;
+    r.forma = punti ? "logo" : "sfera";
+    r.piatta = !!punti;
+    r.vis = punti ? 0.7 : 0.45;
+    // se è a riposo adesso, cambia forma subito (anche da un logo a un altro)
+    if (this.stato === "riposo") { this.forma = "globo"; this.vaiA(r.forma); }
+  }
+
   imposta(stato: Stato) {
     if (stato === this.stato) return;
     this.stato = stato;
     const m = MODI[stato];
     if (m.errore) this.erroreDa = this.ultimo;
-    if (m.forma !== this.forma) {
+    this.vaiA(m.forma);
+  }
+
+  private vaiA(forma: NomeForma) {
+    if (forma !== this.forma) {
       // le posizioni di adesso diventano il punto di partenza del nuovo morph
       for (let i = 0; i < this.n; i++) {
         let k = Math.min(1, Math.max(0, this.mix * 1.6 - this.seed[i]! * 0.6));
@@ -315,10 +341,10 @@ export class Entita {
           this.da[q] = this.da[q]! + (this.a[q]! - this.da[q]!) * k;
         }
       }
-      this.a.set(this.forme[m.forma]);
+      this.a.set(this.forme[forma]);
       this.geo.attributes.position!.needsUpdate = true;
       this.geo.attributes.aTo!.needsUpdate = true;
-      this.forma = m.forma;
+      this.forma = forma;
       this.mix = 0;
     }
   }

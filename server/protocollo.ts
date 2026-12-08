@@ -66,6 +66,16 @@ export interface InfoSistema {
   meteo?: { gradi: number; cielo: string; citta: string };
 }
 
+/** Aspetto dell'HUD scelto dall'utente (sezione hud della config). */
+export interface InfoAspetto {
+  colori: Partial<Record<"riposo" | "ascolto" | "ragiona" | "azione" | "permesso" | "parla" | "errore", string>>;
+  forma: "sfera" | "logo";
+  /** indirizzo del logo servito dal server, solo con forma "logo" */
+  logo?: string;
+  pannelli: boolean;
+  densita: "bassa" | "media" | "alta";
+}
+
 /** server -> HUD */
 export type Messaggio =
   | { t: "stato"; stato: Stato; etichetta?: string }
@@ -76,6 +86,7 @@ export type Messaggio =
   | { t: "vista"; overlay: boolean; schermo: boolean }
   | { t: "demo"; attiva: boolean }
   | { t: "nome"; nome: string }
+  | ({ t: "aspetto" } & InfoAspetto)
   /** Tempi in millisecondi: `ritardo` da adesso all'inizio dell'audio, `t` di ogni parola dall'inizio della frase. */
   | { t: "frase"; testo: string; ritardo: number; durata: number; parole: { w: string; t: number }[]; analisi: { fps: number; v: number[]; b: [number, number, number][] } }
   | { t: "zitto" }

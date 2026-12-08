@@ -81,6 +81,23 @@
     </section>
 
     <section>
+      <h2>Aspetto dell'HUD</h2>
+      <div class="riga" id="colori"></div>
+      <div class="riga">
+        <label>A riposo
+          <select id="forma-riposo"><option value="sfera">sfera</option><option value="logo">il mio logo</option></select>
+        </label>
+        <label id="riga-logo">File del logo <input id="logo" type="text" placeholder="logo.svg" size="22" maxlength="200"></label>
+        <label>Punti
+          <select id="densita"><option value="bassa">pochi</option><option value="media">normali</option><option value="alta">tanti</option></select>
+        </label>
+        <label><input id="pannelli" type="checkbox"> pannelli a schermo intero</label>
+        <button id="colori-default" type="button">Colori di default</button>
+      </div>
+      <p class="nota">Il logo è un SVG o un PNG nella cartella di lavoro (con le parti vuote trasparenti): a riposo i punti prendono la sua forma. Più punti vuol dire più lavoro per la scheda video.</p>
+    </section>
+
+    <section>
       <h2>Consumi</h2>
       <div id="limiti" class="limiti"></div>
       <table id="tabella-consumi"></table>

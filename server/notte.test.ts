@@ -111,3 +111,33 @@ test("ambiente degli agenti: via tutte le chiavi di API, non il resto", () => {
   expect(env.LANG).toBe("it");
   expect(env.HOME).toBe("/x");
 });
+
+test("aspetto dell'HUD: colori, sì/no, logo solo dentro la cartella", async () => {
+  const { applicaHud, coloriValidi, fileLogo, infoAspetto, siNo } = await import("./aspetto.ts");
+  expect(coloriValidi({ ascolto: "#00ff00", ragiona: "rosso", altro: "#FFFFFF" })).toEqual({ ascolto: "#00FF00" });
+  expect(siNo("si", false)).toBe(true);
+  expect(siNo("no", true)).toBe(false);
+  expect(siNo("boh", true)).toBe(true);
+
+  const dir = mkdtempSync(join(tmpdir(), "jv-aspetto-"));
+  const fuori = mkdtempSync(join(tmpdir(), "jv-fuori-"));
+  writeFileSync(join(dir, "logo.svg"), "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>");
+  writeFileSync(join(dir, "note.txt"), "x");
+  writeFileSync(join(fuori, "altro.svg"), "<svg/>");
+  expect(fileLogo(dir, "logo.svg")?.tipo).toBe("image/svg+xml");
+  expect(fileLogo(dir, "note.txt")).toBeNull();
+  expect(fileLogo(dir, `../${fuori.split("/").pop()}/altro.svg`)).toBeNull();
+  expect(fileLogo(dir, join(fuori, "altro.svg"))).toBeNull();
+
+  let hud = applicaHud(DEFAULT.hud, { colori: { ascolto: "#112233" }, forma_riposo: "logo", logo: "logo.svg", pannelli: false, densita: "alta" });
+  expect(hud).toEqual({ densita: "alta", colori: { ascolto: "#112233" }, forma_riposo: "logo", logo: "logo.svg", pannelli: false });
+  const a = infoAspetto({ ...DEFAULT, hud }, dir);
+  expect(a.forma).toBe("logo");
+  expect(a.logo).toMatch(/^\/hud\/logo\?v=\d+$/);
+  // un colore vuoto torna al default; un logo che non c'è lascia la sfera
+  hud = applicaHud(hud, { colori: { ascolto: "" }, logo: "manca.svg", densita: "enorme" });
+  expect(hud.colori).toEqual({});
+  expect(hud.densita).toBe("alta");
+  expect(infoAspetto({ ...DEFAULT, hud }, dir).forma).toBe("sfera");
+  expect(DEFAULT.hud.colori).toEqual({}); // il default non cambia
+});

@@ -11,6 +11,7 @@ import { homedir, platform } from "node:os";
 import { join, resolve } from "node:path";
 import { $ } from "bun";
 import type { Cervello } from "./agenti.ts";
+import { siNo } from "./aspetto.ts";
 
 export type Voce = "kokoro" | "elevenlabs" | "sistema";
 
@@ -32,7 +33,16 @@ export interface Config {
   sistema: { voce: string };
   elevenlabs: { voce: string; modello: string };
   cortesia: string[];
-  hud: { densita: "bassa" | "media" | "alta" };
+  hud: {
+    densita: "bassa" | "media" | "alta";
+    /** colori "#RRGGBB" per stato (riposo, ascolto, ragiona, azione, permesso, parla, errore); quelli che mancano restano i default */
+    colori: Partial<Record<"riposo" | "ascolto" | "ragiona" | "azione" | "permesso" | "parla" | "errore", string>>;
+    /** forma a riposo: la sfera, o il logo (SVG o PNG nella cartella di lavoro) fatto di punti */
+    forma_riposo: "sfera" | "logo";
+    logo: string;
+    /** pannelli di squadre, operai, conversazione e attività a schermo intero */
+    pannelli: boolean;
+  };
   /** città per il meteo nella barra di stato dello schermo intero; vuota = niente meteo (nessuna richiesta in rete) */
   meteo: string;
 }
@@ -57,7 +67,7 @@ export const DEFAULT: Config = {
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
   elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
   cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
-  hud: { densita: "media" },
+  hud: { densita: "media", colori: {}, forma_riposo: "sfera", logo: "", pannelli: true },
   meteo: "",
 };
 
@@ -144,6 +154,10 @@ elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'a
   modello: ${c.elevenlabs.modello}
 hud:
   densita: media            # bassa | media | alta
+  colori: {}                # per stato, es. { ascolto: "#5EEAD4", ragiona: "#A78BFA" }
+  forma_riposo: sfera       # sfera | logo
+  logo: ""                  # SVG o PNG nella cartella di lavoro, es. logo.svg
+  pannelli: si              # si | no: squadre, operai e attività a schermo intero
 meteo: ""                   # città per il meteo a schermo intero (es. Bologna); vuoto = niente meteo
 `;
 
@@ -201,6 +215,8 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   const nuova = !existsSync(p.config);
   if (!nuova) {
     config = unisci(DEFAULT, Bun.YAML.parse(readFileSync(p.config, "utf8")));
+    // "pannelli: si" nel YAML è una stringa
+    config.hud.pannelli = siNo(config.hud.pannelli, true);
   } else {
     writeFileSync(p.config, CONFIG_INIZIALE(DEFAULT));
   }

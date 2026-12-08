@@ -5,6 +5,7 @@ import type { InfoConsumi, InfoModello, Messaggio } from "./tipi.ts";
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
   nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; meteo: string;
+  hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
   kokoro: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
 
@@ -85,7 +86,31 @@ function mostra(i: Info) {
   $<HTMLSelectElement>("aspetto").value = c.aspetto;
   $<HTMLInputElement>("operai").value = String(c.operai_max);
   $<HTMLInputElement>("meteo").value = c.meteo ?? "";
+  mostraAspetto(c.hud);
   mostraModelli(i.modelli);
+}
+
+// Gli stessi default di web/scena/entita.ts (piano, sezione 11.4).
+const COLORI_STATI: [string, string, string][] = [
+  ["ascolto", "ascolta", "#5EEAD4"], ["ragiona", "ragiona", "#A78BFA"], ["azione", "agisce", "#60A5FA"],
+  ["permesso", "chiede", "#FBBF24"], ["parla", "parla", "#F1F3F7"], ["riposo", "a riposo", "#E2E8F0"],
+];
+
+function mostraAspetto(h: ConfigVista["hud"]) {
+  $("colori").replaceChildren(...COLORI_STATI.map(([k, nome, base]) => {
+    const l = document.createElement("label");
+    const i = document.createElement("input");
+    i.type = "color";
+    i.value = (h.colori?.[k] ?? base).toLowerCase();
+    i.onchange = () => salva({ hud: { colori: { [k]: i.value } } });
+    l.append(i, ` ${nome}`);
+    return l;
+  }));
+  $<HTMLSelectElement>("forma-riposo").value = h.forma_riposo;
+  $<HTMLInputElement>("logo").value = h.logo ?? "";
+  $("riga-logo").hidden = h.forma_riposo !== "logo";
+  $<HTMLSelectElement>("densita").value = h.densita;
+  $<HTMLInputElement>("pannelli").checked = h.pannelli !== false;
 }
 
 function mostraModelli(modelli: InfoModello[]) {
@@ -147,6 +172,15 @@ $<HTMLSelectElement>("aspetto").onchange = (e) => salva({ aspetto: (e.target as 
 $<HTMLInputElement>("operai").onchange = (e) => salva({ operai_max: Number((e.target as HTMLInputElement).value) });
 $<HTMLInputElement>("nome").onchange = (e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) salva({ nome: v }); };
 $<HTMLInputElement>("modello").onchange = (e) => salva({ modello: (e.target as HTMLInputElement).value.trim() });
+$<HTMLSelectElement>("forma-riposo").onchange = (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  $("riga-logo").hidden = v !== "logo";
+  salva({ hud: { forma_riposo: v } });
+};
+$<HTMLInputElement>("logo").onchange = (e) => salva({ hud: { logo: (e.target as HTMLInputElement).value.trim() } });
+$<HTMLSelectElement>("densita").onchange = (e) => salva({ hud: { densita: (e.target as HTMLSelectElement).value } });
+$<HTMLInputElement>("pannelli").onchange = (e) => salva({ hud: { pannelli: (e.target as HTMLInputElement).checked } });
+$("colori-default").onclick = () => salva({ hud: { colori: Object.fromEntries(COLORI_STATI.map(([k]) => [k, ""])) } });
 $<HTMLInputElement>("meteo").onchange = (e) => salva({ meteo: (e.target as HTMLInputElement).value.trim() });
 $("form-comando").onsubmit = (e) => {
   e.preventDefault();

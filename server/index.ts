@@ -28,6 +28,7 @@ import { Consumi } from "./consumi.ts";
 import type { ExtraAgente } from "./acp.ts";
 import { CERVELLI, installato } from "./agenti.ts";
 import { apri } from "./apri.ts";
+import { applicaHud, fileLogo, infoAspetto } from "./aspetto.ts";
 import { voceIO } from "./nativo/voceio.ts";
 
 const HOST = "127.0.0.1";
@@ -77,6 +78,13 @@ const server = Bun.serve({
     "/campioni/:nome": (req) => {
       const f = campione(req.params.nome);
       return f ? new Response(f, { headers: { "content-type": "audio/mpeg" } }) : new Response("non trovato", { status: 404 });
+    },
+    "/hud/logo": () => {
+      const f = config.hud.forma_riposo === "logo" ? fileLogo(p.cartella, config.hud.logo) : null;
+      // l'HUD lo carica come immagine: niente script, e comunque una CSP che non permette niente
+      return f
+        ? new Response(Bun.file(f.percorso), { headers: { "content-type": f.tipo, "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff" } })
+        : new Response("non trovato", { status: 404 });
     },
     "/lavagna/immagine/:id": (req) => {
       const f = lavagna.immagine(req.params.id);
@@ -155,6 +163,7 @@ const server = Bun.serve({
       ws.subscribe("hud");
       for (const m of istantanea()) ws.send(JSON.stringify(m));
       ws.send(JSON.stringify({ t: "nome", nome: config.nome }));
+      ws.send(JSON.stringify({ t: "aspetto", ...infoAspetto(config, p.cartella) }));
       ws.send(JSON.stringify({ t: "operai", lista: operai.info() }));
       ws.send(JSON.stringify({ t: "squadre", lista: squadre.info() }));
       ws.send(JSON.stringify({ t: "consumi", ...consumi.info() }));
@@ -328,6 +337,7 @@ function applica(mod: Record<string, unknown>): Config {
   const nome = nomeValido(mod.nome);
   if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
+  if (mod.hud !== undefined) c.hud = applicaHud(c.hud, mod.hud);
   if (typeof mod.operai_max === "number") c.operai_max = Math.max(0, Math.min(4, Math.round(mod.operai_max)));
   return c;
 }
@@ -420,6 +430,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (prima.nome !== config.nome) cambiaNome(prima.nome);
       if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
       if (prima.meteo !== config.meteo || prima.cervello !== config.cervello) void sistema.aggiorna();
+      if (JSON.stringify(prima.hud) !== JSON.stringify(config.hud)) invia({ t: "aspetto", ...infoAspetto(config, p.cartella) });
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });
       break;
     }
