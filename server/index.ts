@@ -419,6 +419,19 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         break;
       }
       if (c.quale === "una") { lavagna.metti({ ...ads, larghezza: 8, altezza: 4 }); break; }
+      if (c.quale === "notizie") {
+        lavagna.metti({ tipo: "tabella", titolo: "Notizie di oggi, 8 dicembre", sottotitolo: "Fonti: Ansa, Sky TG24, Adnkronos, Euronews", larghezza: 6, altezza: 4, dati: {
+          colonne: ["Ambito", "Notizia"], righe: [
+            ["Politica", "Ad Atreju Marine Le Pen divide il centrodestra. Tajani prende le distanze, Meloni media."],
+            ["Politica", "A Milano si discute delle comunali. Conte invita alla prudenza sulle alleanze."],
+            ["Esteri", "Zelensky in Finlandia per un vertice sulla sicurezza. Da Washington nuove pressioni per un accordo."],
+            ["Esteri", "Il Cremlino definisce atto ostile i dati forniti da Berlino a Kiev."],
+            ["Esteri", "In Gambia vince Adama Barrow: festeggiamenti in strada."],
+            ["Cronaca", "A Firenze riaperte le indagini sulla scomparsa di Kata. Un messaggio vocale riapre il caso."],
+            ["Sport", "Champions: la Roma gioca stasera contro lo Sporting."],
+          ] } });
+        break;
+      }
       lavagna.metti({ ...ads, centro: true, larghezza: 6, altezza: 3 });
       lavagna.metti({ tipo: "numero", titolo: "Impression totali", dati: { valore: "412", unita: "mila", variazione: "+18% sulla settimana", nota: "le prime 6 ads" } });
       lavagna.metti({ tipo: "nota", titolo: "In breve", dati: { testo: "La **terza** fa da sola il **39%** delle impression.\nUsa un video di 9 secondi." } });

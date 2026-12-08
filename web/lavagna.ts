@@ -29,6 +29,8 @@ export function disegnaLavagna(box: HTMLElement, widget: Widget[]): boolean {
     carta.classList.toggle("centro", w === centro);
     carta.style.gridColumn = col;
     carta.style.gridRow = riga;
+    // da solo, un widget di testo è alto quanto il contenuto (al massimo lo spazio che ha)
+    carta.style.alignSelf = widget.length === 1 && TESTO.has(w.tipo) ? "start" : "";
     return carta;
   }));
   return widget.length > 0;
@@ -48,8 +50,10 @@ export function impagina(widget: Widget[], centro?: Widget): { posti: Posto[]; r
   const A = (w: Widget) => Math.max(1, Math.min(4, w.altezza));
   if (widget.length === 1) {
     const w = widget[0]!;
+    // il testo parte dall'alto e si allunga quanto serve; i grafici stanno al centro con la loro misura
+    const riga = TESTO.has(w.tipo) ? "1 / span 4" : `${Math.floor((4 - A(w)) / 2) + 1} / span ${A(w)}`;
     return {
-      posti: [{ w, col: `${Math.floor((12 - L(w)) / 2) + 1} / span ${L(w)}`, riga: `${Math.floor((4 - A(w)) / 2) + 1} / span ${A(w)}` }],
+      posti: [{ w, col: `${Math.floor((12 - L(w)) / 2) + 1} / span ${L(w)}`, riga }],
       righe: "repeat(4, minmax(0, 1fr))",
     };
   }
@@ -90,7 +94,8 @@ export function impagina(widget: Widget[], centro?: Widget): { posti: Posto[]; r
   const grafica = (w: Widget) => !TESTO.has(w.tipo);
   return {
     posti,
-    righe: righe.map((r) => (r.some(grafica) ? `minmax(0, ${Math.max(...r.map(A))}fr)` : "minmax(0, max-content)")).join(" "),
+    // un grafico sotto i 170 px non si legge: la lavagna scorre piuttosto che schiacciarlo
+    righe: righe.map((r) => (r.some(grafica) ? `minmax(170px, ${Math.max(...r.map(A))}fr)` : "minmax(0, max-content)")).join(" "),
   };
 }
 
@@ -311,19 +316,41 @@ function numero(dove: HTMLElement, d: D) {
   }
 }
 
+/**
+ * Tabella da leggere a distanza: le colonne corte (categorie, numeri) restano strette, il testo lungo
+ * va a capo invece di essere tagliato. Una categoria uguale alla riga sopra non si ripete: le righe
+ * dello stesso gruppo stanno insieme e il gruppo nuovo comincia con una riga di separazione.
+ */
 function tabella(dove: HTMLElement, d: D) {
   const t = document.createElement("table");
   const colonne = str(d.colonne), righe = (d.righe as string[][]) ?? [];
-  const numerica = colonne.map((_, j) => righe.length > 0 && righe.every((r) => /^[-+−]?[\d.,]+\s*[%€$kKmM]*$/.test((r[j] ?? "").trim())));
+  const cella = (r: string[], j: number) => (r[j] ?? "").trim();
+  const numerica = colonne.map((_, j) => righe.length > 0 && righe.every((r) => /^[-+−]?[\d.,]+\s*[%€$kKmM]*$/.test(cella(r, j))));
+  const lunga = colonne.map((_, j) => !numerica[j] && righe.some((r) => cella(r, j).length > 28));
+  // la prima colonna fa da gruppo se è testo corto e si ripete
+  const gruppi = colonne.length > 1 && !numerica[0] && !lunga[0] && righe.some((r, i) => i > 0 && cella(r, 0) === cella(righe[i - 1]!, 0));
+  const classe = (j: number) => [numerica[j] ? "n" : "", lunga[j] ? "lunga" : "corta"].filter(Boolean).join(" ");
   const th = document.createElement("tr");
-  colonne.forEach((c, j) => { const e = document.createElement("th"); e.textContent = c; if (numerica[j]) e.className = "n"; th.append(e); });
-  t.append(th);
+  colonne.forEach((c, j) => { const e = document.createElement("th"); e.textContent = c; e.className = classe(j); th.append(e); });
+  const testa = document.createElement("thead");
+  testa.append(th);
+  const corpo = document.createElement("tbody");
   righe.forEach((r, i) => {
     const tr = document.createElement("tr");
-    if (i === d.evidenzia) tr.className = "forte";
-    r.forEach((v, j) => { const e = document.createElement("td"); e.textContent = v; if (numerica[j]) e.className = "n"; tr.append(e); });
-    t.append(tr);
+    const stesso = gruppi && i > 0 && cella(r, 0) === cella(righe[i - 1]!, 0);
+    tr.className = [i === d.evidenzia ? "forte" : "", stesso ? "stesso" : "", gruppi && !stesso ? "gruppo" : ""].filter(Boolean).join(" ");
+    r.forEach((v, j) => {
+      const e = document.createElement("td");
+      e.className = classe(j);
+      e.textContent = j === 0 && stesso ? "" : v;
+      tr.append(e);
+    });
+    corpo.append(tr);
   });
+  t.append(testa, corpo);
+  // senza testo lungo le colonne si dividono lo spazio, invece di stringersi tutte a sinistra
+  t.classList.toggle("con-lunga", lunga.some(Boolean));
+  t.classList.toggle("gruppi", gruppi);
   dove.append(t);
 }
 

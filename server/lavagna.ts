@@ -21,7 +21,14 @@ const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/j
 
 const testo = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
 const numeri = (v: unknown) => (Array.isArray(v) ? v.slice(0, 200).map((x) => Number(x)).map((x) => (Number.isFinite(x) ? x : 0)) : []);
-const stringhe = (v: unknown, max = 60) => (Array.isArray(v) ? v.slice(0, 200).map((x) => testo(x, max)) : []);
+/** Testi corti: se è troppo lungo si taglia a una parola intera, con i puntini (mai a metà parola senza dirlo). */
+const corto = (v: unknown, max: number) => {
+  const t = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const p = t.slice(0, max - 1);
+  return `${p.slice(0, Math.max(p.lastIndexOf(" "), max * 0.7)).trimEnd()}…`;
+};
+const stringhe = (v: unknown, max = 60) => (Array.isArray(v) ? v.slice(0, 200).map((x) => corto(x, max)) : []);
 const intero = (v: unknown, min: number, max: number, def: number) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
@@ -117,7 +124,7 @@ export class Lavagna {
         return { valore: testo(d.valore, 24), unita: testo(d.unita, 16), variazione: testo(d.variazione, 24), nota: testo(d.nota, 120) };
       case "tabella": {
         const colonne = stringhe(d.colonne, 40).slice(0, 8);
-        const righe = Array.isArray(d.righe) ? d.righe.slice(0, 40).map((r) => stringhe(r, 80).slice(0, 8)) : [];
+        const righe = Array.isArray(d.righe) ? d.righe.slice(0, 40).map((r) => stringhe(r, 240).slice(0, 8)) : [];
         return { colonne, righe, evidenzia: d.evidenzia === undefined ? undefined : Number(d.evidenzia) };
       }
       case "nota":
