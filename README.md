@@ -19,6 +19,7 @@ Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente 
 
 ### Cosa serve al computer
 
+- **Abitudini e promemoria:** "ogni sera alle sette riassumimi la giornata", "ricordami alle cinque di chiamare il dentista", "il lunedì alle nove controlla le mie campagne". Jarvis li fa da solo all'ora giusta: un promemoria lo dice e basta, un lavoro lo passa all'agente e ti dice il risultato. Se sta già parlando o lavorando aspetta; quello che è passato da più di mezz'ora mentre il computer dormiva salta. "Cosa c'è in agenda?", "togli la palestra".
 - **Memoria:** almeno 8 GB; 16 GB se vuoi la voce Qwen.
 - **Spazio:** da 300 MB a 5 GB, a seconda del profilo:
 

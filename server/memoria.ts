@@ -48,9 +48,8 @@ const TUTTO_SOTTO = 1500;
  * Il contesto da mettere davanti al comando: i ricordi e le procedure che c'entrano.
  * Vuoto se non c'è niente.
  */
-export function richiamo(cartella: string, comando: string, max = 6): string {
+export function richiamo(cartella: string, comando: string, extra: string[] = [], max = 6): string {
   const tutte = voci(cartella);
-  if (!tutte.length) return "";
   let scelte: Voce[];
   if (tutte.reduce((n, v) => n + v.testo.length, 0) <= TUTTO_SOTTO) scelte = tutte;
   else {
@@ -63,15 +62,16 @@ export function richiamo(cartella: string, comando: string, max = 6): string {
       .slice(0, max)
       .map((x) => x.v);
   }
-  if (!scelte.length) return "";
+  if (!scelte.length && !extra.length) return "";
   return [
     "<contesto di Jarvis: ricordi e procedure che forse c'entrano con la richiesta; usali se servono, non leggerli ad alta voce>",
+    ...extra.map((e) => `- ${e}`),
     ...scelte.map((v) => `- ${v.tipo}: ${v.testo}`),
     "</contesto>",
   ].join("\n");
 }
 
-export interface RigaDiario { ora: string; chi: "utente" | "jarvis" | "operaio"; testo: string }
+export interface RigaDiario { ora: string; chi: "utente" | "jarvis" | "operaio" | "agenda"; testo: string }
 
 const GIORNI_DIARIO = 30;
 const giorno = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -109,7 +109,7 @@ export class Diario {
   testo(quale = "oggi", max = 12_000, oggi = new Date()): string {
     const { giorno: g, righe } = this.leggi(quale, oggi);
     if (!righe.length) return `Niente nel diario del ${g}.`;
-    const nomi = { utente: "Utente", jarvis: "Jarvis", operaio: "Operaio" };
+    const nomi = { utente: "Utente", jarvis: "Jarvis", operaio: "Operaio", agenda: "Agenda" };
     const out: string[] = [];
     let n = 0;
     for (const r of [...righe].reverse()) {

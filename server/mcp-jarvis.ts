@@ -20,6 +20,7 @@ export interface Strumenti {
   ricorda(chi: Chi, fatto: string): string;
   procedura(azione: "salva" | "togli", a: Record<string, unknown>): string;
   diario(giorno: string): string;
+  agenda(azione: "aggiungi" | "elenco" | "togli", a: Record<string, unknown>): string;
   interfaccia(azione: string): string;
   browser(chi: Chi, strumento: string, a: Record<string, unknown>): Promise<string>;
   squadra(azione: "crea" | "assegna" | "stato" | "togli", a: Record<string, unknown>): Promise<string>;
@@ -168,6 +169,32 @@ export const STRUMENTI = [
     inputSchema: { type: "object", properties: { giorno: { type: "string", description: "oggi (predefinito), ieri, o una data AAAA-MM-GG." } } },
   },
   {
+    name: "agenda_aggiungi",
+    description: "Mette nell'agenda di Jarvis un'abitudine (ogni giorno o certi giorni a un'ora: \"ogni sera alle sette riassumimi la giornata\") o un promemoria (una volta: \"ricordami alle cinque di chiamare il dentista\"). Jarvis la fa da solo all'ora giusta, anche se nessuno parla. azione 'di': all'ora giusta Jarvis dice testo così com'è (scrivilo come una frase da dire, es. \"Signore, è ora di chiamare il dentista.\"); azione 'fai': all'ora giusta testo arriva a te come un comando (es. \"Riassumi la giornata dal diario\") e dici il risultato. La data e l'ora di adesso sono nel contesto. Conferma all'utente quando partirà.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tipo: { type: "string", enum: ["abitudine", "promemoria"] },
+        azione: { type: "string", enum: ["di", "fai"] },
+        testo: { type: "string" },
+        ora: { type: "string", description: "Abitudine: HH:MM." },
+        giorni: { type: "array", items: { type: "number" }, description: "Abitudine: giorni della settimana, 0 domenica, 1 lunedì... 6 sabato. Vuoto: tutti i giorni." },
+        quando: { type: "string", description: "Promemoria: data e ora locali, AAAA-MM-GGTHH:MM." },
+      },
+      required: ["tipo", "azione", "testo"],
+    },
+  },
+  {
+    name: "agenda_elenco",
+    description: "Le abitudini e i promemoria nell'agenda, con il loro id.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "agenda_togli",
+    description: "Toglie un'abitudine o un promemoria dall'agenda (l'id da agenda_elenco).",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  },
+  {
     name: "togli_procedura",
     description: "Toglie una procedura che non serve più o è sbagliata (resta in procedure/.archivio).",
     inputSchema: { type: "object", properties: { nome: { type: "string", description: "Il nome del file in procedure/, senza .md, o il titolo." } }, required: ["nome"] },
@@ -309,6 +336,9 @@ async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
         if (nome === "ricorda") return testo(s.ricorda(chi, String(a.fatto ?? "")));
         if (nome === "salva_procedura") return testo(s.procedura("salva", a));
         if (nome === "togli_procedura") return testo(s.procedura("togli", a));
+        if (nome === "agenda_aggiungi") return testo(s.agenda("aggiungi", a));
+        if (nome === "agenda_elenco") return testo(s.agenda("elenco", a));
+        if (nome === "agenda_togli") return testo(s.agenda("togli", a));
         if (nome === "diario") return testo(s.diario(typeof a.giorno === "string" && a.giorno ? a.giorno : "oggi"));
         if (nome === "apri_sul_computer") return testo(s.apri(String(a.percorso ?? ""), a.modo === "apri" ? "apri" : "mostra"));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));

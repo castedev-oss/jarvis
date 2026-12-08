@@ -21,6 +21,7 @@ Listening and speech run locally: your voice never leaves the computer. The agen
 
 ### What your computer needs
 
+- **Habits and reminders:** "ogni sera alle sette riassumimi la giornata" (every evening at seven sum up my day), "ricordami alle cinque di chiamare il dentista" (remind me at five to call the dentist). Jarvis does them on its own at the right time: a reminder is just said, a job goes to the agent and you hear the result. If it is already talking or working it waits; anything missed by more than half an hour while the computer was asleep is skipped. "Cosa c'è in agenda?" (what is on the agenda?).
 - **Memory:** at least 8 GB; 16 GB if you want the Qwen voice.
 - **Disk:** from 300 MB to 5 GB, depending on the profile:
 

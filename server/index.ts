@@ -8,6 +8,7 @@ import { collega, invia, istantanea, STATI } from "./bus.ts";
 import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido, rinominaIstruzioni, salvaChiave, type Config } from "./config.ts";
 import { salvaProcedura, togliProcedura } from "./procedure.ts";
 import { Diario, richiamo } from "./memoria.ts";
+import { adesso, Agenda } from "./agenda.ts";
 import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
@@ -141,6 +142,11 @@ const server = Bun.serve({
         const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r;
       },
       diario: (g) => diario.testo(g),
+      agenda: (azione, a) => {
+        const r = azione === "aggiungi" ? agenda.aggiungi(a) : azione === "togli" ? agenda.togli(String(a.id ?? "")) : agenda.testoElenco();
+        if (azione !== "elenco") direttore.attivita("agenda", r);
+        return r;
+      },
       procedura: (azione, a) => {
         const r = azione === "salva"
           ? salvaProcedura(p.cartella, { titolo: String(a.titolo ?? ""), quando: String(a.quando ?? ""), passi: String(a.passi ?? "") })
@@ -229,8 +235,9 @@ function connettoriPer(http: boolean, chi = "") {
 const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi) });
 
 const diario = new Diario(join(p.jarvis, "diario"));
+const agenda = new Agenda(join(p.jarvis, "agenda.json"));
 const direttore = new Direttore({
-  contesto: (comando) => richiamo(p.cartella, comando),
+  contesto: (comando) => richiamo(p.cartella, comando, [`adesso: ${adesso()}`]),
   diario,
   extra,
   rinomina: (nome) => {
@@ -334,6 +341,12 @@ const orecchiePronte = await avviaOrecchie();
 if (!orecchiePronte || primoAvvio) { nomeDaChiedere = false; guscio({ t: "mostra", vista: "benvenuto" }); }
 
 // il capo parte subito: il primo comando non aspetta l'avvio a freddo
+// abitudini e promemoria: partono da soli, ma aspettano che Jarvis abbia finito di parlare o lavorare
+agenda.avvia(() => !direttore.occupato, (i) => {
+  console.log(`agenda: ${i.tipo} "${i.testo.slice(0, 60)}"`);
+  direttore.proattivo(i);
+});
+
 direttore.avviaCapo().catch((e) => {
   console.error("capo:", e instanceof Error ? e.message : e);
   invia({ t: "avviso", testo: `${config.cervello}: non riesco ad avviarlo. Hai fatto il login?` });

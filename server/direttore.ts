@@ -106,6 +106,9 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   salva_procedura: "si segna come si fa",
   togli_procedura: "toglie una procedura",
   diario: "rilegge il diario",
+  agenda_aggiungi: "lo segna in agenda",
+  agenda_elenco: "guarda l'agenda",
+  agenda_togli: "toglie dall'agenda",
   interfaccia: "sistema lo schermo",
   apri_sul_computer: "apre il file",
   browser_apri: "apre il browser",
@@ -508,8 +511,22 @@ export class Direttore {
   }
 
   /** Passa un comando al capo e fa parlare la risposta mentre arriva. */
-  async esegui(comando: string) {
-    if (this.locale(comando)) return;
+  /** Sta lavorando, parlando o aspettando un sì: un'abitudine aspetta. */
+  get occupato() { return this.inCorso || this.attesa !== null || parlando() || this.utenteParla; }
+
+  /** Un impegno dell'agenda: "di" si dice e basta, "fai" va al capo come un comando. */
+  proattivo(i: { azione: "di" | "fai"; testo: string }) {
+    if (i.azione === "di") {
+      this.d.diario?.annota("jarvis", i.testo);
+      this.mostra();
+      void this.d.voce().dici(i.testo);
+      return;
+    }
+    void this.esegui(i.testo, true);
+  }
+
+  async esegui(comando: string, programmato = false) {
+    if (!programmato && this.locale(comando)) return;
     const voce = this.d.voce();
     // un comando nuovo mentre il capo lavora: l'ultimo vince
     if (this.inCorso) this.interrompi();
@@ -518,19 +535,22 @@ export class Direttore {
     this.mostra();
     this.stato("ragiona");
     const cortesia = this.d.config().cortesia;
-    void voce.dici(cortesia[Math.floor(Math.random() * cortesia.length)]!);
+    if (!programmato) void voce.dici(cortesia[Math.floor(Math.random() * cortesia.length)]!);
 
     const t0 = performance.now();
     let primoTesto = 0;
     let detto = "";
     const parla = voce.streaming();
-    this.d.diario?.annota("utente", comando);
+    this.d.diario?.annota(programmato ? "agenda" : "utente", comando);
     try {
       await this.avviaCapo();
       if (!this.capo || !this.sessione) throw new Error("capo non disponibile");
       let contesto = "";
       try { contesto = this.d.contesto?.(comando) ?? ""; } catch (e) { console.error("memoria:", e); }
-      const motivo = await this.capo.prompt(this.sessione, contesto ? `${contesto}\n\n${comando}` : comando, (u) => {
+      const richiesta = programmato
+        ? `Abitudine programmata dall'utente nell'agenda (adesso nessuno ha parlato): ${comando}\nFallo e di' il risultato in breve, cominciando con "Signore,".`
+        : comando;
+      const motivo = await this.capo.prompt(this.sessione, contesto ? `${contesto}\n\n${richiesta}` : richiesta, (u) => {
         if (mio !== this.turno) return;
         // tra un messaggio e l'altro c'è uno strumento: il testo prima e quello dopo sono frasi diverse
         if (u.sessionUpdate === "tool_call") parla.aggiungi("\n");
