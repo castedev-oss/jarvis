@@ -6,9 +6,9 @@ import {
   type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate, type StopReason,
 } from "@agentclientprotocol/sdk";
 import { homedir } from "node:os";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import { ambientePulito, COMANDI, type Cervello } from "./agenti.ts";
+import { AMBIENTE_EXTRA, ambientePulito, COMANDI, type Cervello } from "./agenti.ts";
 
 export type { SessionUpdate, McpServer, RequestPermissionRequest, RequestPermissionResponse };
 
@@ -22,6 +22,24 @@ export function controllaCartella(cartella: string, cervello: Cervello) {
   return abs;
 }
 
+/** Un limite dell'abbonamento: quanto è usato (0..1) e quando si azzera. */
+export interface Limite { finestra: "5h" | "settimana" | string; uso: number; azzera?: number }
+
+/** Quello che un agente dice dei suoi consumi, dopo ogni turno (e durante, per Claude). */
+export interface Consumo {
+  cervello: Cervello;
+  sessione: string;
+  modello?: string;
+  /** token del turno appena finito */
+  token?: { entrata: number; uscita: number; cache: number; totale: number };
+  /** costo della sessione fin qui, in dollari ai prezzi delle API (con l'abbonamento non lo paghi) */
+  costoSessione?: number;
+  limiti?: Limite[];
+}
+
+/** Quello che il server aggiunge a ogni agente: modello scelto e conto dei consumi. */
+export type ExtraAgente = (chi: string) => Pick<OpzioniAgente, "modello" | "consumo">;
+
 export interface OpzioniAgente {
   cervello: Cervello;
   /** Cartella in cui gira il processo. */
@@ -30,12 +48,77 @@ export interface OpzioniAgente {
   log?: (riga: string) => void;
   /** Il processo è morto (crash o chiusura). */
   morto?: (codice: number | null) => void;
+  /** Modello scelto dall'utente (vuoto: quello dell'agente). */
+  modello?: () => string;
+  consumo?: (c: Consumo) => void;
+}
+
+type OpzioneConfig = { id: string; category?: string | null; currentValue?: string; options?: ({ value: string; name?: string } | { group: string; options: { value: string; name?: string }[] })[] };
+
+/** I modelli che l'agente offre, da una risposta di session/new o session/load. */
+export function modelliDa(configOptions: unknown): { id: string; corrente?: string; valori: string[] } | null {
+  const o = (Array.isArray(configOptions) ? configOptions as OpzioneConfig[] : []).find((x) => x.category === "model" || x.id === "model");
+  if (!o) return null;
+  const valori = (o.options ?? []).flatMap((x) => ("value" in x ? [x.value] : x.options.map((y) => y.value)));
+  return { id: o.id, corrente: o.currentValue, valori };
+}
+
+/** Limiti dell'abbonamento Claude da un usage_update (claude-agent-acp li mette in `_meta`). */
+export function limitiClaude(meta: unknown): Limite[] | undefined {
+  const r = (meta as Record<string, unknown> | null)?.["_claude/rateLimit"] as { unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number }> } | undefined;
+  if (!r?.unifiedWindows) return undefined;
+  const nomi: Record<string, string> = { five_hour: "5h", seven_day: "settimana" };
+  return Object.entries(r.unifiedWindows).filter(([, w]) => typeof w.utilization === "number")
+    .map(([k, w]) => ({ finestra: nomi[k] ?? k.replace(/_/g, " "), uso: w.utilization!, azzera: w.resetsAt ? w.resetsAt * 1000 : undefined }));
+}
+
+/**
+ * Limiti dell'abbonamento ChatGPT: Codex non li manda via ACP ma li scrive nel registro della
+ * sessione (~/.codex/sessions/.../rollout-*-<sessione>.jsonl). Si legge solo il registro della
+ * sessione aperta da Jarvis, mai altro (credenziali comprese).
+ */
+export function limitiCodex(sessione: string, base = resolve(homedir(), ".codex", "sessions")): Limite[] | undefined {
+  if (!/^[\w-]+$/.test(sessione)) return undefined;
+  const oggi = new Date();
+  for (const giorni of [0, 1]) {
+    const d = new Date(oggi.getTime() - giorni * 86_400_000);
+    const cartella = resolve(base, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0"));
+    if (!existsSync(cartella)) continue;
+    const f = readdirSync(cartella).find((x) => x.startsWith("rollout-") && x.endsWith(`${sessione}.jsonl`));
+    if (!f) continue;
+    const righe = readFileSync(resolve(cartella, f), "utf8").trimEnd().split("\n");
+    for (let i = righe.length - 1; i >= 0; i--) {
+      if (!righe[i]!.includes("rate_limits")) continue;
+      try {
+        const trova = (o: unknown): Record<string, unknown> | undefined => {
+          if (!o || typeof o !== "object") return undefined;
+          const x = o as Record<string, unknown>;
+          if (x.rate_limits && typeof x.rate_limits === "object") return x.rate_limits as Record<string, unknown>;
+          for (const v of Object.values(x)) { const r = trova(v); if (r) return r; }
+          return undefined;
+        };
+        const rl = trova(JSON.parse(righe[i]!));
+        if (!rl) continue;
+        return (["primary", "secondary"] as const).flatMap((k) => {
+          const w = rl[k] as { used_percent?: number; window_minutes?: number; resets_at?: number } | null;
+          if (!w || typeof w.used_percent !== "number") return [];
+          const finestra = w.window_minutes === 300 ? "5h" : w.window_minutes === 10080 ? "settimana" : `${Math.round((w.window_minutes ?? 0) / 60)}h`;
+          return [{ finestra, uso: w.used_percent / 100, azzera: w.resets_at ? w.resets_at * 1000 : undefined }];
+        });
+      } catch { continue; }
+    }
+  }
+  return undefined;
 }
 
 export class Agente {
   private proc: ReturnType<typeof Bun.spawn> | null = null;
   private conn: ClientConnection | null = null;
   private ascoltatori = new Map<string, (u: SessionUpdate) => void>();
+  /** istruzioni da dare nel primo messaggio (agenti senza `_meta.systemPrompt`) */
+  private daDire = new Map<string, string>();
+  /** modelli offerti dall'agente nell'ultima sessione aperta */
+  modelli: { corrente?: string; valori: string[] } | null = null;
   info: InitializeResponse | null = null;
 
   constructor(private opz: OpzioniAgente) {}
@@ -46,7 +129,7 @@ export class Agente {
   async avvia() {
     const cartella = controllaCartella(this.opz.cartella, this.opz.cervello);
     const { env } = ambientePulito();
-    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...AMBIENTE_EXTRA[this.opz.cervello] }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     this.proc = proc;
     void proc.exited.then((c) => { this.proc = null; this.conn = null; this.opz.morto?.(c); });
 
@@ -69,7 +152,16 @@ export class Agente {
     });
     const app = client({ name: "jarvis" })
       .onRequest("session/request_permission", ({ params }) => this.opz.permesso(params))
-      .onNotification("session/update", ({ params }) => { this.ascoltatori.get(params.sessionId)?.(params.update); });
+      .onNotification("session/update", ({ params }) => {
+        const u = params.update;
+        if (u.sessionUpdate === "usage_update") {
+          const x = u as { cost?: { amount: number } | null; _meta?: Record<string, unknown> | null };
+          const limiti = limitiClaude(x._meta);
+          const modello = typeof x._meta?.["_claude/model"] === "string" ? x._meta["_claude/model"] as string : undefined;
+          if (x.cost || limiti) this.opz.consumo?.({ cervello: this.opz.cervello, sessione: params.sessionId, costoSessione: x.cost?.amount, limiti, modello });
+        }
+        this.ascoltatori.get(params.sessionId)?.(u);
+      });
     this.conn = app.connect(ndJsonStream(verso, proc.stdout as ReadableStream<Uint8Array>));
     this.info = await this.conn.agent.request("initialize", {
       protocolVersion: 1,
@@ -97,14 +189,32 @@ export class Agente {
 
   async nuovaSessione(cwd: string, mcpServers: McpServer[] = [], istruzioni?: string) {
     const r = await this.agente.request("session/new", { cwd: controllaCartella(cwd, this.opz.cervello), mcpServers, ...this.meta(istruzioni) });
+    // gli altri agenti non hanno un system prompt da riempire: le istruzioni vanno nel primo messaggio
+    if (istruzioni && this.opz.cervello !== "claude") this.daDire.set(r.sessionId, istruzioni);
+    await this.scegliModello(r.sessionId, (r as { configOptions?: unknown }).configOptions);
     return r.sessionId;
+  }
+
+  /** Imposta il modello della config, se l'agente lo offre. */
+  private async scegliModello(sessionId: string, configOptions: unknown) {
+    const m = modelliDa(configOptions);
+    if (!m) return;
+    this.modelli = { corrente: m.corrente, valori: m.valori };
+    const voluto = this.opz.modello?.().trim();
+    if (!voluto || voluto === m.corrente) return;
+    if (!m.valori.includes(voluto)) { this.opz.log?.(`modello «${voluto}» non offerto da ${this.opz.cervello}: resta ${m.corrente}`); return; }
+    try {
+      await this.agente.request("session/set_config_option", { sessionId, configId: m.id, value: voluto } as never);
+      this.modelli.corrente = voluto;
+    } catch (e) { this.opz.log?.(`modello «${voluto}»: ${e instanceof Error ? e.message : e}`); }
   }
 
   /** Riprende una sessione salvata, se l'agente lo sa fare. La storia rigiocata viene ignorata. */
   async riprendiSessione(sessionId: string, cwd: string, mcpServers: McpServer[] = [], istruzioni?: string) {
     if (!this.info?.agentCapabilities?.loadSession) return false;
     try {
-      await this.agente.request("session/load", { sessionId, cwd: controllaCartella(cwd, this.opz.cervello), mcpServers, ...this.meta(istruzioni) });
+      const r = await this.agente.request("session/load", { sessionId, cwd: controllaCartella(cwd, this.opz.cervello), mcpServers, ...this.meta(istruzioni) });
+      await this.scegliModello(sessionId, (r as { configOptions?: unknown } | null)?.configOptions);
       return true;
     } catch {
       return false;
@@ -114,8 +224,19 @@ export class Agente {
   /** Manda un messaggio e passa ogni aggiornamento a `aggiornamento` finché il turno non finisce. */
   async prompt(sessionId: string, testo: string, aggiornamento: (u: SessionUpdate) => void): Promise<StopReason> {
     this.ascoltatori.set(sessionId, aggiornamento);
+    const istr = this.daDire.get(sessionId);
+    if (istr) { this.daDire.delete(sessionId); testo = `Istruzioni di sistema (valgono per tutta la conversazione):\n${istr}\n\n---\n\n${testo}`; }
     try {
       const r = await this.agente.request("session/prompt", { sessionId, prompt: [{ type: "text", text: testo }] });
+      const u = (r as { usage?: { inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; totalTokens?: number } | null }).usage;
+      if (u) {
+        this.opz.consumo?.({
+          cervello: this.opz.cervello, sessione: sessionId,
+          token: { entrata: u.inputTokens ?? 0, uscita: u.outputTokens ?? 0, cache: (u.cachedReadTokens ?? 0) + (u.cachedWriteTokens ?? 0), totale: u.totalTokens ?? 0 },
+          limiti: this.opz.cervello === "codex" ? limitiCodex(sessionId) : undefined,
+          modello: this.modelli?.corrente,
+        });
+      }
       return r.stopReason;
     } finally {
       this.ascoltatori.delete(sessionId);

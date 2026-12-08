@@ -147,6 +147,27 @@ hud:
 meteo: ""                   # città per il meteo a schermo intero (es. Bologna); vuoto = niente meteo
 `;
 
+/** Un nome valido: lettere (anche accentate), spazi, apostrofi; da 2 a 30 caratteri. */
+export function nomeValido(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const n = v.replace(/\s+/g, " ").trim();
+  // parole di sole lettere, unite al massimo da un apostrofo o un trattino (Jean-Luc, D'Artagnan)
+  if (n.length < 2 || n.length > 30 || !/^\p{L}+(?:['-]\p{L}+)*(?: \p{L}+(?:['-]\p{L}+)*)*$/u.test(n)) return null;
+  return n.split(" ").map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+}
+
+/** Cambia nome anche nelle istruzioni della cartella di lavoro (CLAUDE.md e AGENTS.md). */
+export function rinominaIstruzioni(cartella: string, vecchio: string, nuovo: string) {
+  if (!vecchio || vecchio === nuovo) return;
+  const re = new RegExp(`\\b${vecchio.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
+  for (const f of ["CLAUDE.md", "AGENTS.md"]) {
+    const p = join(cartella, f);
+    if (!existsSync(p)) continue;
+    const t = readFileSync(p, "utf8");
+    if (re.test(t)) writeFileSync(p, t.replace(re, nuovo));
+  }
+}
+
 /** Copia il modello di cartella (senza sovrascrivere) e sostituisce il nome. */
 function copiaModello(da: string, a: string, nome: string) {
   for (const voce of readdirSync(da)) {
@@ -170,14 +191,15 @@ function cartellaModello() {
 }
 
 /** Prepara la cartella di lavoro alla prima esecuzione e legge la config. */
-export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<typeof percorsi> }> {
+export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<typeof percorsi>; nuova: boolean }> {
   const cartella = trovaCartella();
   if (cartella === resolve(homedir())) throw new Error("la cartella di lavoro non può essere la home");
   const p = percorsi(cartella);
   for (const d of [p.cartella, p.jarvis, p.modelli, p.log, p.memoria, p.progetti]) mkdirSync(d, { recursive: true });
 
   let config = DEFAULT;
-  if (existsSync(p.config)) {
+  const nuova = !existsSync(p.config);
+  if (!nuova) {
     config = unisci(DEFAULT, Bun.YAML.parse(readFileSync(p.config, "utf8")));
   } else {
     writeFileSync(p.config, CONFIG_INIZIALE(DEFAULT));
@@ -198,5 +220,5 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
 
   config.velocita = limitaVelocita(config.velocita);
   config.pausa = limitaPausa(config.pausa);
-  return { config, p };
+  return { config, p, nuova };
 }

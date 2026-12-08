@@ -3,7 +3,7 @@
 import { $ } from "bun";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { Agente, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
+import { Agente, type ExtraAgente, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
 import type { Cervello } from "./agenti.ts";
 import type { InfoOperaio } from "./protocollo.ts";
 
@@ -23,7 +23,7 @@ export class Operai {
   private prossimo = 1;
 
   /** `altri`: agenti delle squadre al lavoro, che contano nello stesso limite */
-  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0) {}
+  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0, private extra: ExtraAgente = () => ({})) {}
 
   info(): InfoOperaio[] {
     return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, inizio }));
@@ -45,6 +45,7 @@ export class Operai {
     const id = this.prossimo++;
     const o: Operaio = { id, nome, stato: "lavora", passi: [], testo: "", inizio: Date.now(), agente: null as unknown as Agente };
     o.agente = new Agente({
+      ...this.extra(`operaio ${nome}`),
       cervello: this.cervello(),
       cartella: dir,
       permesso: async (req) => {

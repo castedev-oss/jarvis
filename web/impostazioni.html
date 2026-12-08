@@ -12,6 +12,14 @@
     <p class="nota" id="cartella"></p>
 
     <section>
+      <h2>Nome</h2>
+      <div class="riga">
+        <label>Come si chiama <input id="nome" type="text" maxlength="30" size="18"></label>
+        <span class="nota">È la parola che ascolta e il nome che usa. Meglio due o tre sillabe, diverso dalle parole di tutti i giorni.</span>
+      </div>
+    </section>
+
+    <section>
       <h2>Voce</h2>
       <div class="riga">
         <label><input type="radio" name="voce" value="sistema"> Sistema <small>la voce del sistema operativo, nessun download</small></label>
@@ -61,12 +69,22 @@
       <h2>Agente</h2>
       <div class="riga">
         <label>Cervello <select id="cervello"></select></label>
+        <label>Modello <input id="modello" type="text" list="modelli-cervello" placeholder="quello dell'agente" size="22"></label>
+        <datalist id="modelli-cervello"></datalist>
         <label>Agenti al lavoro insieme <input id="operai" type="number" min="0" max="4" step="1"></label>
         <label>Città per il meteo <input id="meteo" type="text" placeholder="vuota: niente meteo" maxlength="60"></label>
         <label>Aspetto
           <select id="aspetto"><option value="overlay">overlay</option><option value="schermo_intero">schermo intero</option></select>
         </label>
       </div>
+      <p class="nota">Claude e Codex usano il tuo abbonamento; Grok il tuo SuperGrok (serve il CLI <code>grok</code>); OpenCode i suoi modelli (OpenCode Zen, ChatGPT, SuperGrok o Ollama in locale), mai l'abbonamento Claude. Le chiavi di API nell'ambiente vengono tolte: niente costi a sorpresa.</p>
+    </section>
+
+    <section>
+      <h2>Consumi</h2>
+      <div id="limiti" class="limiti"></div>
+      <table id="tabella-consumi"></table>
+      <p class="nota">Dagli agenti stessi, dopo ogni risposta. Il costo è ai prezzi delle API: con l'abbonamento non lo paghi, serve a capire quanto pesa un lavoro. La percentuale dell'abbonamento arriva da Claude e da Codex; per gli altri ci sono solo token e costo.</p>
     </section>
 
     <section>

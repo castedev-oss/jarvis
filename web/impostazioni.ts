@@ -1,10 +1,10 @@
 // Pagina delle Impostazioni: legge e salva config.yaml attraverso il server,
 // scarica i modelli solo quando l'utente lo chiede.
-import type { InfoModello, Messaggio } from "./tipi.ts";
+import type { InfoConsumi, InfoModello, Messaggio } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  voce: string; velocita: number; pausa: number; whisper: string; cervello: string; aspetto: string; operai_max: number; meteo: string;
+  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; meteo: string;
   kokoro: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
 
@@ -73,7 +73,14 @@ function mostra(i: Info) {
   $<HTMLSelectElement>("whisper").value = c.whisper;
   $<HTMLInputElement>("pausa").value = String(c.pausa);
   $("pausa-val").textContent = `${c.pausa.toFixed(1)} s`;
-  $<HTMLSelectElement>("cervello").replaceChildren(...i.cervelli.map((x) => new Option(x, x)));
+  $<HTMLSelectElement>("cervello").replaceChildren(...i.cervelli.map((x) => {
+    const o = new Option(x.installato ? x.id : `${x.id} (non installato)`, x.id);
+    o.disabled = !x.installato && x.id !== c.cervello;
+    return o;
+  }));
+  $<HTMLInputElement>("nome").value = c.nome;
+  $<HTMLInputElement>("modello").value = c.modello ?? "";
+  $("modelli-cervello").replaceChildren(...(i.modelliCervello?.valori ?? []).map((v) => new Option(v, v)));
   $<HTMLSelectElement>("cervello").value = c.cervello;
   $<HTMLSelectElement>("aspetto").value = c.aspetto;
   $<HTMLInputElement>("operai").value = String(c.operai_max);
@@ -138,6 +145,8 @@ $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as 
 $<HTMLSelectElement>("cervello").onchange = (e) => salva({ cervello: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("aspetto").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
 $<HTMLInputElement>("operai").onchange = (e) => salva({ operai_max: Number((e.target as HTMLInputElement).value) });
+$<HTMLInputElement>("nome").onchange = (e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) salva({ nome: v }); };
+$<HTMLInputElement>("modello").onchange = (e) => salva({ modello: (e.target as HTMLInputElement).value.trim() });
 $<HTMLInputElement>("meteo").onchange = (e) => salva({ meteo: (e.target as HTMLInputElement).value.trim() });
 $("form-comando").onsubmit = (e) => {
   e.preventDefault();
@@ -145,6 +154,42 @@ $("form-comando").onsubmit = (e) => {
   if (campo.value.trim()) invia({ t: "scrivi", testo: campo.value.trim() });
   campo.value = "";
 };
+
+const migliaia = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1000 ? `${Math.round(n / 1000)} k` : String(n));
+const dollari = (n: number) => (n ? `$${n.toFixed(2)}` : "-");
+
+function mostraConsumi(c: InfoConsumi) {
+  const box = $("limiti");
+  if (!c.limiti.length) {
+    box.replaceChildren(Object.assign(document.createElement("p"), { className: "nota", textContent: `${c.cervello}: la percentuale dell'abbonamento arriva dopo la prima risposta (solo Claude e Codex la mandano).` }));
+  } else {
+    box.replaceChildren(...c.limiti.map((l) => {
+      const div = document.createElement("div");
+      div.className = `limite${l.uso >= 0.9 ? " pieno" : l.uso >= 0.7 ? " alto" : ""}`;
+      const barra = document.createElement("div");
+      barra.className = "barra";
+      for (let i = 0; i < 40; i++) barra.append(Object.assign(document.createElement("i"), { className: i < Math.round(l.uso * 40) ? "pieno" : "" }));
+      const quando = l.azzera ? new Date(l.azzera).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+      div.append(
+        Object.assign(document.createElement("span"), { textContent: `${c.cervello} ${l.finestra}` }),
+        barra,
+        Object.assign(document.createElement("span"), { className: "quando", textContent: `${Math.round(l.uso * 100)}%${quando ? ` · si azzera ${quando}` : ""}` }),
+      );
+      return div;
+    }));
+  }
+  const riga = (celle: string[], th = false) => {
+    const tr = document.createElement("tr");
+    for (const x of celle) tr.append(Object.assign(document.createElement(th ? "th" : "td"), { textContent: x }));
+    return tr;
+  };
+  $("tabella-consumi").replaceChildren(
+    riga(["", "turni", "token", "costo API"], true),
+    riga(["Oggi", String(c.oggi.turni), migliaia(c.oggi.token), dollari(c.oggi.costo)]),
+    ...c.chi.map((x) => riga([`  ${x.nome}`, String(x.turni), migliaia(x.token), dollari(x.costo)])),
+    riga(["Ultimi 7 giorni", String(c.settimana.turni), migliaia(c.settimana.token), dollari(c.settimana.costo)]),
+  );
+}
 
 function connetti() {
   ws = new WebSocket(`ws://${location.host}/ws`);
@@ -158,6 +203,7 @@ function connetti() {
       if (m.stato === "pronto" || m.stato === "errore") invia({ t: "impostazioni" });
     }
     if (m.t === "avviso") { $("salvato").textContent = m.testo; }
+    if (m.t === "consumi") mostraConsumi(m);
   };
   ws.onclose = () => setTimeout(connetti, 800);
 }

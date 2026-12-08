@@ -2,7 +2,7 @@
 // La pagina non chiede mai il microfono e non suona audio: orecchie e voce stanno nel server.
 import { Entita, MODI } from "./scena/entita.ts";
 import { disegnaLavagna } from "./lavagna.ts";
-import { STATI, type InfoMembro, type InfoOperaio, type InfoSistema, type InfoSquadra, type Messaggio, type Stato } from "./tipi.ts";
+import { STATI, type InfoConsumi, type InfoMembro, type InfoOperaio, type InfoSistema, type InfoSquadra, type Messaggio, type Stato } from "./tipi.ts";
 
 type Vista = "overlay" | "schermo" | "sviluppo";
 const vista: Vista = location.pathname.startsWith("/overlay") ? "overlay"
@@ -283,6 +283,17 @@ const ICONA_CERVELLO = SVG(Array.from({ length: 8 }, (_, i) => {
   return `<circle cx="${(7 + Math.cos(a) * 4.6).toFixed(2)}" cy="${(7 + Math.sin(a) * 4.6).toFixed(2)}" r="0.9" fill="currentColor" stroke="none"/>`;
 }).join("") + `<circle cx="7" cy="7" r="1.3" fill="currentColor" stroke="none"/>`);
 
+// consumi: un quadrante a puntini, pieno quanto l'abbonamento usato
+function iconaConsumi(uso: number) {
+  const n = 10, pieni = Math.round(uso * n);
+  return SVG(Array.from({ length: n }, (_, i) => {
+    const a = Math.PI * (0.8 + (1.4 * i) / (n - 1));
+    return `<circle cx="${(7 + Math.cos(a) * 5.2).toFixed(2)}" cy="${(8 + Math.sin(a) * 5.2).toFixed(2)}" r="${i < pieni ? 1.05 : 0.7}" fill="currentColor" stroke="none" opacity="${i < pieni ? 1 : 0.35}"/>`;
+  }).join("") + `<path d="M7 8 ${(7 + Math.cos(Math.PI * (0.8 + 1.4 * uso)) * 3.6).toFixed(2)} ${(8 + Math.sin(Math.PI * (0.8 + 1.4 * uso)) * 3.6).toFixed(2)}"/>`);
+}
+let ultimiConsumi: InfoConsumi | null = null;
+const migliaia = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+
 function mostraSistema(s: InfoSistema) {
   const voce = (icona: string, testo: string, classe = "") => {
     const span = el("span", classe);
@@ -296,6 +307,15 @@ function mostraSistema(s: InfoSistema) {
   if (s.batteria) {
     const basso = s.batteria.percento <= 15 && !s.batteria.carica;
     voci.push(voce(iconaBatteria(s.batteria.percento, s.batteria.carica), `${s.batteria.percento}%`, basso ? "basso" : s.batteria.carica ? "carica" : ""));
+  }
+  const c = ultimiConsumi;
+  if (c && (c.limiti.length || c.oggi.token)) {
+    // la finestra più piena è quella che conta
+    const l = [...c.limiti].sort((a, b) => b.uso - a.uso)[0];
+    const testo = l ? `${l.finestra} ${Math.round(l.uso * 100)}%` : `oggi ${migliaia(c.oggi.token)} token`;
+    const v = voce(iconaConsumi(l?.uso ?? 0), testo, l ? (l.uso >= 0.9 ? "basso" : l.uso >= 0.7 ? "attenzione" : "consumi") : "consumi");
+    v.title = c.limiti.map((x) => `${x.finestra}: ${Math.round(x.uso * 100)}%${x.azzera ? `, si azzera ${new Date(x.azzera).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : ""}`).join("\n");
+    voci.push(v);
   }
   voci.push(voce(micAcceso ? ICONA_MIC : ICONA_MIC_NO, micAcceso ? (s.eco ? "eco tolta" : "microfono") : "microfono spento", micAcceso ? "mic" : "mic spento"));
   $("stato-sistema").replaceChildren(...voci);
@@ -373,6 +393,7 @@ function connetti() {
         if (ultimoSistema) mostraSistema(ultimoSistema);
         break;
       case "sistema": ultimoSistema = m; mostraSistema(m); break;
+      case "consumi": ultimiConsumi = m; if (ultimoSistema) mostraSistema(ultimoSistema); break;
       case "nome":
         NOME = m.nome;
         $("nome").textContent = m.nome;

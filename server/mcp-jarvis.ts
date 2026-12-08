@@ -14,6 +14,7 @@ export type Chi = string;
 export interface Strumenti {
   /** Di chi è un token che non è quello del capo (un membro di una squadra). */
   membro(token: string): string | undefined;
+  consumi(): string;
   lanciaTask(cartella: string, istruzioni: string): Promise<string>;
   statoTask(): string;
   ricorda(chi: Chi, fatto: string): string;
@@ -116,6 +117,11 @@ export const STRUMENTI = [
       },
       required: ["squadra", "membro", "compito"],
     },
+  },
+  {
+    name: "consumi",
+    description: "Quanto stanno consumando gli agenti di Jarvis: per Claude e Codex la percentuale usata dell'abbonamento (finestra di 5 ore e settimana) e quando si azzera; per tutti token e costo ai prezzi delle API (con l'abbonamento non si paga, è una misura). Usalo quando l'utente chiede dei consumi, dei limiti o di quanto gli resta.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "squadra_stato",
@@ -270,6 +276,7 @@ async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
       const testo = (t: string, errore = false) => ({ content: [{ type: "text", text: t }], isError: errore });
       try {
         if (chi !== "capo" && !STRUMENTI_MEMBRO.some((x) => x.name === nome)) return testo(`strumento non disponibile: ${nome}`, true);
+        if (nome === "consumi") return testo(s.consumi());
         if (nome === "passa_a_collega") return testo(await s.passa(chi, String(a.collega ?? ""), String(a.compito ?? ""), a.aspetta === true));
         if (nome.startsWith("squadra_")) return testo(await s.squadra(nome.slice(8) as "crea", a));
         if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));

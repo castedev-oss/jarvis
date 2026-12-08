@@ -10,7 +10,7 @@ section { border-top: 1px solid var(--bordo); padding: 18px 0; }
 .riga { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 8px 0; }
 .blocco { margin: 10px 0; }
 label small { color: var(--tenue); margin-left: 4px; }
-select, input:not([type]), input[type="number"], button {
+select, input:not([type]), input[type="number"], input[type="text"], button {
   font: inherit; color: var(--testo); background: #14161B; border: 1px solid var(--bordo); border-radius: 6px; padding: 4px 8px; }
 button { cursor: pointer; }
 button:hover { border-color: var(--accento); }
@@ -26,3 +26,16 @@ td.azione { text-align: right; white-space: nowrap; }
 .ok { color: #34D399; }
 .errore { color: #F87171; }
 progress { width: 110px; vertical-align: middle; }
+
+code { font-family: var(--mono); font-size: 12px; }
+.limiti { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 14px; }
+.limite { display: grid; grid-template-columns: 90px 1fr 150px; gap: 12px; align-items: center; font-size: 13px; }
+.limite .barra { display: flex; justify-content: space-between; }
+.limite .barra i { width: 4px; height: 4px; border-radius: 50%; background: #2A2E36; }
+.limite .barra i.pieno { background: #5EEAD4; }
+.limite.alto .barra i.pieno { background: #FBBF24; }
+.limite.pieno .barra i.pieno { background: #F87171; }
+.limite .quando { color: var(--tenue); font: 12px var(--mono); text-align: right; }
+#tabella-consumi td:not(:first-child) { text-align: right; font-family: var(--mono); font-size: 12px; }
+#tabella-consumi th { text-align: right; font: 500 11px var(--mono); color: var(--tenue); letter-spacing: 0.1em; padding: 0 6px 6px; }
+#tabella-consumi th:first-child { text-align: left; }

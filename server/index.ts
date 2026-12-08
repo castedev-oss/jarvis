@@ -5,7 +5,7 @@ import { join } from "node:path";
 import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
 import { collega, invia, istantanea, STATI } from "./bus.ts";
-import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, type Config } from "./config.ts";
+import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido, rinominaIstruzioni, type Config } from "./config.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
@@ -24,6 +24,9 @@ import { Browser, CAPO } from "./browser/index.ts";
 import { Squadre } from "./squadre.ts";
 import { Lavagna } from "./lavagna.ts";
 import { Sistema } from "./sistema.ts";
+import { Consumi } from "./consumi.ts";
+import type { ExtraAgente } from "./acp.ts";
+import { CERVELLI, installato } from "./agenti.ts";
 import { apri } from "./apri.ts";
 import { voceIO } from "./nativo/voceio.ts";
 
@@ -36,7 +39,8 @@ const sviluppo = process.env.NODE_ENV !== "production";
 
 const avvio = performance.now();
 completaPath(); // prima di lanciare npx, git, say: dal Finder il PATH è quasi vuoto
-const { config: iniziale, p } = await caricaConfig();
+const { config: iniziale, p, nuova: primoAvvio } = await caricaConfig();
+let nomeDaChiedere = primoAvvio || process.env.JARVIS_CHIEDI_NOME === "1";
 let config: Config = iniziale;
 impostaCartellaModelli(p.modelli);
 console.log(`jarvis: cartella di lavoro ${p.cartella}`);
@@ -80,6 +84,7 @@ const server = Bun.serve({
     },
     "/mcp": async (req) => (await pronto, gestisciMcp(req, {
       membro: (token) => squadre.diToken(token),
+      consumi: () => consumi.testo(),
       squadra: async (azione, a) => {
         if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : []);
         if (azione === "assegna") return squadre.assegna(String(a.squadra ?? ""), String(a.membro ?? ""), String(a.compito ?? ""));
@@ -152,6 +157,7 @@ const server = Bun.serve({
       ws.send(JSON.stringify({ t: "nome", nome: config.nome }));
       ws.send(JSON.stringify({ t: "operai", lista: operai.info() }));
       ws.send(JSON.stringify({ t: "squadre", lista: squadre.info() }));
+      ws.send(JSON.stringify({ t: "consumi", ...consumi.info() }));
     },
     async message(ws, dati) {
       let c: Comando;
@@ -173,7 +179,19 @@ void voce.prepara([...config.cortesia, "Sì, signore?", "Procedo.", "Va bene, no
 
 let orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
 
+// consumi degli agenti: token, costo ai prezzi delle API, limiti dell'abbonamento
+const consumi = new Consumi(join(p.jarvis, "consumi.json"), (i) => invia({ t: "consumi", ...i }), () => config.cervello);
+const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi) });
+
 const direttore = new Direttore({
+  extra,
+  rinomina: (nome) => {
+    const prima = config.nome;
+    config = { ...config, nome };
+    scriviConfig(config);
+    cambiaNome(prima);
+    direttore.cambiaCervello().catch(() => {});
+  },
   config: () => config,
   voce: () => voce,
   cartella: p.cartella,
@@ -193,7 +211,7 @@ const operai: Operai = new Operai(p.progetti, () => config.cervello, () => confi
   finito: (o, riassunto, ok) => { direttore.annunciaFine(o.nome, riassunto, ok); squadre.avanza(); },
   permesso: (o, req) => direttore.permesso(req, `l'operaio su ${o.nome}`),
   attivita: (tipo, testo) => direttore.attivita(tipo, testo),
-}, () => squadre.attivi());
+}, () => squadre.attivi(), extra);
 const squadre: Squadre = new Squadre({
   cartella: p.cartella,
   fileSessioni: join(p.jarvis, "squadre.json"),
@@ -205,6 +223,7 @@ const squadre: Squadre = new Squadre({
   nomeCapo: () => config.nome,
   lingua: () => config.lingua,
   chiudiFinestra: (id) => void browser.chiudi(id),
+  extra,
 }, {
   aggiorna: (lista) => invia({ t: "squadre", lista }),
   finito: (m, squadra, riassunto, ok) => direttore.annunciaMembro(m.nome, squadra, riassunto, ok),
@@ -239,7 +258,12 @@ async function avviaOrecchie() {
     direttore.sentito(x);
   });
   orecchie.on("voce", (v) => { direttore.voceUtente(v); invia({ t: "utente", parla: v }); });
-  if (await orecchie.avvia()) { console.log(`orecchie: Whisper ${config.whisper} pronto`); return true; }
+  if (await orecchie.avvia()) {
+    console.log(`orecchie: Whisper ${config.whisper} pronto`);
+    // primo avvio: appena può sentire, Jarvis chiede come chiamarlo (una volta sola)
+    if (nomeDaChiedere && process.env.JARVIS_MIC !== "0") { nomeDaChiedere = false; setTimeout(() => direttore.chiediNome(), 1500); }
+    return true;
+  }
   const mancano = orecchie.mancanti();
   console.log(`orecchie: mancano i modelli ${mancano.join(", ")}`);
   invia({ t: "avviso", testo: "Per sentirti servono i modelli di ascolto: scaricali dalle Impostazioni." });
@@ -279,7 +303,8 @@ function infoImpostazioni() {
     modelli: elenco(),
     vociKokoro: vociKokoroPer(config.lingua),
     vociSistema: [] as string[],
-    cervelli: ["claude", "codex"],
+    cervelli: CERVELLI.map((c) => ({ id: c, installato: installato(c) })),
+    modelliCervello: direttore.modelli(),
     elevenlabs: !!chiave("ELEVENLABS_API_KEY"),
     cartella: p.cartella,
     voceAttiva: voce.nome,
@@ -297,8 +322,11 @@ function applica(mod: Record<string, unknown>): Config {
   c.sistema.voce = typeof mod.voceSistema === "string" ? mod.voceSistema : c.sistema.voce;
   c.elevenlabs.voce = testo(mod.voceElevenlabs) ?? c.elevenlabs.voce;
   c.whisper = (testo(mod.whisper, ["tiny", "base", "small", "turbo"]) as Config["whisper"]) ?? c.whisper;
-  c.cervello = (testo(mod.cervello, ["claude", "codex"]) as Config["cervello"]) ?? c.cervello;
+  c.cervello = (testo(mod.cervello, [...CERVELLI]) as Config["cervello"]) ?? c.cervello;
+  if (typeof mod.modello === "string") c.modello = mod.modello.trim().slice(0, 120);
   c.aspetto = (testo(mod.aspetto, ["overlay", "schermo_intero"]) as Config["aspetto"]) ?? c.aspetto;
+  const nome = nomeValido(mod.nome);
+  if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
   if (typeof mod.operai_max === "number") c.operai_max = Math.max(0, Math.min(4, Math.round(mod.operai_max)));
   return c;
@@ -389,12 +417,21 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
         await avviaOrecchie();
       }
-      if (prima.cervello !== config.cervello) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
+      if (prima.nome !== config.nome) cambiaNome(prima.nome);
+      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
       if (prima.meteo !== config.meteo || prima.cervello !== config.cervello) void sistema.aggiorna();
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });
       break;
     }
   }
+}
+
+/** Il nome è cambiato: HUD, istruzioni della cartella di lavoro, squadre (il capo riparte dopo). */
+function cambiaNome(vecchio: string) {
+  rinominaIstruzioni(p.cartella, vecchio, config.nome);
+  invia({ t: "nome", nome: config.nome });
+  squadre.rinomina();
+  console.log(`nome: ${vecchio} -> ${config.nome}`);
 }
 
 // ---------------- uscita ----------------

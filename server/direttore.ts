@@ -7,9 +7,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { STRUMENTI } from "./mcp-jarvis.ts";
-import { Agente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate } from "./acp.ts";
+import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate } from "./acp.ts";
 import { invia, istantanea, statoAttuale } from "./bus.ts";
-import type { Config } from "./config.ts";
+import { nomeValido, type Config } from "./config.ts";
 import { guscio } from "./guscio.ts";
 import { normalizza, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
@@ -38,6 +38,20 @@ const STATO_DA_TIPO: Record<string, Stato> = {
   read: "file", edit: "file", delete: "file", move: "file", search: "cerca", execute: "terminale", think: "ragiona", fetch: "web",
 };
 
+/** Il nome che l'utente vuole dare a Jarvis ("chiamami Friday", "ti chiamerai Max", o solo "Friday"). */
+export function estraiNome(testo: string): string | null {
+  const t = testo.replace(/[.!?,;:«»"]/g, " ").replace(/\s+/g, " ").trim();
+  const m = /(?:chiamami|chiamati|ti chiamerai|ti chiami|ti chiamo|ti voglio chiamare|voglio chiamarti|il tuo nome (?:è|e|sarà)|ti chiamerò|chiamarti)\s+(.+)$/i.exec(t);
+  let cand = (m ? m[1]! : t).replace(/^(?:è|e|sarà|come|pure|semplicemente)\s+/i, "").trim();
+  const parole = cand.split(" ");
+  if (!m && parole.length > 3) return null; // una frase lunga senza "chiamami" non è un nome
+  // riempitivi, non nomi
+  if (!m && /^(boh|mah|eh|ehm|uhm|mh|non|niente|nulla|ciao|si|sì|no|ok|okay|aspetta|allora|dunque|forse|grazie|scusa|cosa|come|che)$/i.test(parole[0]!)) return null;
+  cand = parole.slice(0, 2).join(" ");
+  if (parole.length === 2 && /^(per|grazie|allora|ok|va|bene)$/i.test(parole[1]!)) cand = parole[0]!;
+  return nomeValido(cand);
+}
+
 function ora() { return new Date().toTimeString().slice(0, 8); }
 
 interface Dipendenze {
@@ -54,6 +68,10 @@ interface Dipendenze {
   appAperta?: () => boolean;
   /** Toglie i widget della lavagna; true se c'era qualcosa. */
   pulisciLavagna?: () => boolean;
+  /** Modello scelto e conto dei consumi, per il capo. */
+  extra?: ExtraAgente;
+  /** Primo avvio: l'utente ha detto come chiamare Jarvis. */
+  rinomina?: (nome: string) => void;
   /** C'è la cancellazione dell'eco: il microfono non sente Jarvis, e se il VAD sente una voce mentre parla è l'utente. */
   eco?: () => boolean;
 }
@@ -177,6 +195,7 @@ export class Direttore {
     this.avvioCapo ??= (async () => {
       const c = this.d.config();
       const capo = new Agente({
+        ...this.d.extra?.("capo"),
         cervello: c.cervello,
         cartella: this.d.cartella,
         permesso: (req) => this.permesso(req, ""),
@@ -217,6 +236,9 @@ export class Direttore {
   }
 
   async chiudi() { await this.capo?.chiudi(); }
+
+  /** Modelli offerti dal cervello del capo (dalla sessione aperta), per le Impostazioni. */
+  modelli() { return this.capo?.modelli ?? null; }
 
   /** Impronta di quello che il capo sa all'inizio di una sessione: istruzioni e strumenti MCP. */
   private firma() {
@@ -268,6 +290,22 @@ export class Direttore {
       // "ok ok, puoi smettere" sopra la sua voce: basta e silenzio, senza disturbare l'agente
       if (!nome.trovato && this.stop(testo) && !this.attesa) { console.log(`stop: "${testo}"`); this.interrompi(); return; }
       if (!nome.trovato && !this.stop(testo)) { console.log(`scartato (sopra la voce di Jarvis, senza nome): "${testo}"`); return; }
+    }
+
+    if (this.chiedeNome) {
+      invia({ t: "sentito", testo, comando: true });
+      const tieni = /(^| )(va bene (cosi|jarvis|questo)|lascia( stare)?|resta (cosi|jarvis)|tienilo|tieni (questo|quello|jarvis)|mantieni|cosi va bene|questo va bene)( |$)/.test(normalizza(testo));
+      const n = tieni ? null : estraiNome(testo);
+      if (!n && !tieni) { void voce.dici("Non ho capito il nome. Me lo ripete? Per esempio: chiamami Friday."); this.finestraFino = Date.now() + 30_000; return; }
+      this.chiedeNome = false;
+      if (n && n !== this.nome) {
+        this.d.rinomina?.(n);
+        void voce.dici(`D'accordo. Da ora mi chiamo ${n}. Quando le serve, mi chiami per nome.`);
+      } else {
+        void voce.dici(`Allora resto ${this.nome}. Quando le serve, mi chiami per nome.`);
+      }
+      this.riposo();
+      return;
     }
 
     if (this.attesa) {
@@ -521,6 +559,18 @@ export class Direttore {
     } as unknown as RequestPermissionRequest;
     const r = await this.permesso(req, "");
     return r.outcome.outcome === "selected" && r.outcome.optionId === "si";
+  }
+
+  /** Primo avvio: Jarvis si presenta e chiede come vuole essere chiamato. */
+  private chiedeNome = false;
+  chiediNome() {
+    this.chiedeNome = true;
+    this.mostra();
+    this.stato("ascolto");
+    void this.d.voce().dici(`Buongiorno, signore. Sono il suo nuovo assistente. Mi chiamo ${this.nome}, ma posso chiamarmi come vuole. Come vuole chiamarmi?`);
+    this.finestraFino = Date.now() + 60_000;
+    // se non risponde, il nome resta quello e la domanda non torna (la config ora esiste)
+    setTimeout(() => { if (this.chiedeNome) { this.chiedeNome = false; this.riposo(); } }, 90_000);
   }
 
   /** Il browser di Jarvis sta facendo qualcosa: lo mostriamo con il globo. */

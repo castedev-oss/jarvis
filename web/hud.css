@@ -60,6 +60,8 @@ body.sviluppo #barra { top: 9vh; }
 #stato-sistema .cervello .icona { color: #5EEAD4; }
 #stato-sistema .carica .icona { color: #5EEAD4; }
 #stato-sistema .basso, #stato-sistema .basso .icona { color: #F87171; }
+#stato-sistema .attenzione, #stato-sistema .attenzione .icona { color: #FBBF24; }
+#stato-sistema .consumi .icona { color: #9AA0AA; }
 #stato-sistema .mic .icona { color: #9AA0AA; }
 #stato-sistema .mic.spento, #stato-sistema .mic.spento .icona { color: #F87171; }
 .pallino { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }

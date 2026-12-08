@@ -10,7 +10,7 @@ import { $ } from "bun";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { Agente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
+import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
 import type { Cervello } from "./agenti.ts";
 import type { InfoMembro, InfoSquadra } from "./protocollo.ts";
 
@@ -66,6 +66,7 @@ export interface OpzioniSquadre {
   lingua: () => string;
   /** la finestra del browser del membro, da chiudere quando il membro sparisce */
   chiudiFinestra: (id: string) => void;
+  extra?: ExtraAgente;
 }
 
 const COLORI = ["#F472B6", "#34D399", "#FBBF24", "#A78BFA", "#60A5FA", "#FB923C", "#22D3EE", "#E879F9"];
@@ -287,6 +288,7 @@ export class Squadre {
     let ok = false;
     let testo = "";
     const agente = new Agente({
+      ...this.o.extra?.(`${m.nome} · ${this.squadre.get(m.squadra)?.nome ?? m.squadra}`),
       cervello,
       cartella: m.cartella,
       permesso: async (req) => {
@@ -346,6 +348,9 @@ export class Squadre {
   }
 
   // ---------------- stato ----------------
+
+  /** Il capo ha cambiato nome: le istruzioni dei membri lo nominano. */
+  rinomina() { for (const [id, s] of this.squadre) for (const m of s.membri) this.prepara(id, m); }
 
   /** Id del membro a cui appartiene il token MCP. */
   diToken(token: string) { return this.perToken.get(token); }

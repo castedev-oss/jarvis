@@ -46,6 +46,18 @@ export interface InfoMembro {
 }
 export interface InfoSquadra { id: string; nome: string; membri: InfoMembro[] }
 
+/** Consumi degli agenti e limiti dell'abbonamento del cervello attivo. */
+export interface ContoConsumi { turni: number; token: number; costo: number }
+export interface InfoConsumi {
+  cervello: string;
+  oggi: ContoConsumi;
+  settimana: ContoConsumi;
+  /** uso da 0 a 1 di ogni finestra dell'abbonamento; `azzera` e `quando` in ms */
+  limiti: { finestra: string; uso: number; azzera?: number; quando: number }[];
+  chi: ({ nome: string } & ContoConsumi)[];
+  giorni: ({ data: string } & ContoConsumi)[];
+}
+
 /** Barra di stato dello schermo intero. */
 export interface InfoSistema {
   cervello: string;
@@ -73,9 +85,10 @@ export type Messaggio =
   | { t: "lavagna"; widget: Widget[] }
   | { t: "sistema" } & InfoSistema
   | { t: "squadre"; lista: InfoSquadra[] }
+  | { t: "consumi" } & InfoConsumi
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
-  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: string[]; elevenlabs: boolean; cartella: string; voceAttiva: string }
+  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { corrente?: string; valori: string[] } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
   | { t: "pong" };
 
 /** HUD -> server */
