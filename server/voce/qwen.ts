@@ -161,13 +161,13 @@ export class Qwen {
   avviato() { return this.pronto; }
 
   /** I pezzi di audio della frase, man mano che escono. */
-  async *flusso(testo: string, voce: string, istruzione: string, lingua: string, velocita = 1): AsyncGenerator<Clip> {
+  async *flusso(testo: string, voce: string, istruzione: string, lingua: string): AsyncGenerator<Clip> {
     await this.pronto;
     const id = ++this.n;
     const a: Attesa = { pezzi: [], fine: false };
     this.attese.set(id, a);
     const stdin = this.proc!.stdin as import("bun").FileSink;
-    stdin.write(JSON.stringify({ id, testo, voce, istruzione, lingua, velocita }) + "\n");
+    stdin.write(JSON.stringify({ id, testo, voce, istruzione, lingua }) + "\n");
     stdin.flush();
     try {
       while (true) {
@@ -184,6 +184,15 @@ export class Qwen {
   }
 
   chiudi() { this.proc?.kill(); this.proc = null; }
+}
+
+/** Qwen non ha un parametro di velocità: gliela si chiede a parole, insieme allo stile. */
+export function ritmoQwen(velocita: number) {
+  if (velocita >= 1.3) return "Parla veloce, a ritmo sostenuto.";
+  if (velocita >= 1.08) return "Parla un po' più veloce del normale.";
+  if (velocita <= 0.85) return "Parla lentamente.";
+  if (velocita <= 0.95) return "Parla con calma, un po' più lento del normale.";
+  return "";
 }
 
 /** Nome di lingua che capisce Qwen dal codice della config ("it" -> "italian"). */

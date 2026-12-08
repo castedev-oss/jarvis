@@ -63,7 +63,7 @@ export const DEFAULT: Config = {
   // Kokoro ed ElevenLabs si scelgono dalle Impostazioni (Kokoro va scaricato con un clic).
   voce: "sistema",
   // La voce deve essere della lingua di Jarvis (una britannica sul testo italiano suona male).
-  velocita: 1.0,
+  velocita: 1.2,
   pausa: 1.2,
   kokoro: { voce: "im_nicola" },
   supertonic: { voce: "M2" },
@@ -83,7 +83,7 @@ export function limitaPausa(v: unknown) {
 
 export function limitaVelocita(v: unknown) {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.min(1.5, Math.max(0.7, n)) : 1;
+  return Number.isFinite(n) ? Math.min(1.5, Math.max(0.7, n)) : DEFAULT.velocita;
 }
 
 export function datiApp() {

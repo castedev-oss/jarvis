@@ -6,7 +6,7 @@
 # dalla descrizione scritta in "istruzione" (una voce inventata, non la copia di qualcuno).
 #
 # Riga per riga su stdin (JSON):
-#   {"id": 1, "testo": "...", "voce": "Aiden", "istruzione": "", "lingua": "italian", "velocita": 1.0}
+#   {"id": 1, "testo": "...", "voce": "Aiden", "istruzione": "", "lingua": "italian"}
 #   {"annulla": 1}
 # Su stdout (JSON, una riga per messaggio):
 #   {"pronto": true, "rate": 24000}
@@ -67,7 +67,6 @@ if motore == "mlx":
             voice=r.get("voce") or None,
             instruct=r.get("istruzione") or None,
             lang_code=r.get("lingua", "italian"),
-            speed=float(r.get("velocita", 1.0)),
             stream=True,
             streaming_interval=0.4,
         ):

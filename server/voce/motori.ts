@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { chiave, type Config } from "../config.ts";
 import { Kokoro, Supertonic } from "../nativo/sherpa.ts";
 import { leggiWav, type Clip } from "./audio.ts";
-import { DESCRIZIONI_QWEN, linguaQwen, Qwen } from "./qwen.ts";
+import { DESCRIZIONI_QWEN, linguaQwen, Qwen, ritmoQwen } from "./qwen.ts";
 
 export interface Motore {
   nome: string;
@@ -125,8 +125,8 @@ export async function motoreQwen(c: Config, cartellaModelli: string): Promise<Mo
   const q = new Qwen(cartellaModelli, descritta ? "descritta" : "voci");
   await q.avviato();
   const voce = descritta ? "" : c.qwen.voce;
-  const istruzione = descritta ? (c.qwen.descrizione.trim() || DESCRIZIONI_QWEN.maggiordomo!) : "";
-  const flusso = (testo: string) => q.flusso(testo, voce, istruzione, linguaQwen(c.lingua), c.velocita);
+  const istruzione = [descritta ? (c.qwen.descrizione.trim() || DESCRIZIONI_QWEN.maggiordomo!) : "", ritmoQwen(c.velocita)].filter(Boolean).join(" ");
+  const flusso = (testo: string) => q.flusso(testo, voce, istruzione, linguaQwen(c.lingua));
   return {
     nome: `qwen (${descritta ? "voce descritta" : c.qwen.voce})`,
     flusso,
