@@ -15,6 +15,7 @@ import { nomeValido, type Config } from "./config.ts";
 import { guscio } from "./guscio.ts";
 import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
+import { stileDi } from "./personalita.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
 import type { Voce } from "./voce/index.ts";
@@ -124,7 +125,7 @@ interface Dipendenze {
   /** C'è la cancellazione dell'eco: il microfono non sente Jarvis, e se il VAD sente una voce mentre parla è l'utente. */
   eco?: () => boolean;
   /** Ricordi e procedure che c'entrano con il comando, da mettere davanti al prompt. */
-  contesto?: (comando: string) => string;
+  contesto?: (comando: string, extra?: string[]) => string;
   /** Comandi, risposte e lavori finiti, per giorno. */
   diario?: Diario;
 }
@@ -170,10 +171,11 @@ const LINGUE: Record<string, string> = { it: "italiano", en: "inglese", es: "spa
  * voce: anche i commenti tra uno strumento e l'altro ("Still loading, retrying."), che Claude
  * tende a scrivere in inglese.
  */
-export function istruzioniVoce(nome: string, lingua: string) {
+export function istruzioniVoce(nome: string, lingua: string, stile = "") {
   const l = LINGUE[lingua] ?? `la lingua con codice "${lingua}"`;
   return [
     `Sei ${nome}, un assistente vocale: tutto il testo che scrivi viene letto ad alta voce all'utente.`,
+    ...(stile ? [`Il tuo modo di parlare: ${stile}`] : []),
     `Scrivi sempre e solo in ${l}: le risposte, le frasi brevi tra uno strumento e l'altro, i messaggi dopo un errore.${lingua === "en" ? "" : " Mai in inglese, a meno che l'utente non lo chieda."}`,
     `Mentre usi gli strumenti non raccontare i passaggi (che la pagina sta caricando, che riprovi): lavora in silenzio e parla quando hai qualcosa da dire all'utente.`,
     `Quando una risposta ha numeri, confronti, andamenti, elenchi o file da far vedere, mettili sulla lavagna con lavagna_metti (scegli tu grafico, tabella o altro) e a voce di' solo il succo.`,
@@ -194,6 +196,8 @@ export class Direttore {
   /** C'è una domanda sì/no in sospeso (le orecchie tengono anche le parole brevi). */
   get aspettaRisposta() { return this.attesa !== null; }
   private codaPermessi: Promise<unknown> = Promise.resolve();
+  /** lo stile con cui è nata la sessione del capo (nelle sue istruzioni) */
+  private stileSessione = "";
   private timerNascondi: ReturnType<typeof setTimeout> | null = null;
   private finePausa = 0;
   private utenteParla = false;
@@ -288,7 +292,8 @@ export class Direttore {
       const s = salvate[c.cervello];
       const salvata = typeof s === "object" && s.firma === firma ? s.sid : null;
       let sid: string | null = null;
-      const istruzioni = istruzioniVoce(c.nome, c.lingua);
+      const istruzioni = istruzioniVoce(c.nome, c.lingua, stileDi(c.personalita, c.personalita_testo));
+      this.stileSessione = stileDi(c.personalita, c.personalita_testo);
       if (salvata && (await capo.riprendiSessione(salvata, this.d.cartella, mcp, istruzioni))) sid = salvata;
       sid ??= await capo.nuovaSessione(this.d.cartella, mcp, istruzioni);
       this.scriviSessioni({ ...salvate, [c.cervello]: { sid, firma } });
@@ -333,7 +338,7 @@ export class Direttore {
     }
     h.update(JSON.stringify(STRUMENTI));
     const c = this.d.config();
-    h.update(istruzioniVoce(c.nome, c.lingua));
+    h.update(istruzioniVoce(c.nome, c.lingua, stileDi(c.personalita, c.personalita_testo)));
     h.update(this.d.connettori?.() ?? "");
     return h.digest("hex").slice(0, 16);
   }
@@ -584,9 +589,13 @@ export class Direttore {
       await this.avviaCapo();
       if (!this.capo || !this.sessione) throw new Error("capo non disponibile");
       let contesto = "";
-      try { contesto = this.d.contesto?.(comando) ?? ""; } catch (e) { console.error("memoria:", e); }
+      // personalità cambiata a sessione aperta: il nuovo stile va con ogni comando
+      const c = this.d.config();
+      const stile = stileDi(c.personalita, c.personalita_testo);
+      const nuovoStile = stile !== this.stileSessione ? `L'utente ha cambiato il tuo modo di parlare: da adesso ${stile || "parla in modo naturale, senza uno stile particolare"} (vale anche se prima parlavi diversamente).` : "";
+      try { contesto = this.d.contesto?.(comando, nuovoStile ? [nuovoStile] : []) ?? ""; } catch (e) { console.error("memoria:", e); }
       const richiesta = programmato
-        ? `Abitudine programmata dall'utente nell'agenda (adesso nessuno ha parlato): ${comando}\nFallo e di' il risultato in breve, cominciando con "Signore,".`
+        ? `Abitudine programmata dall'utente nell'agenda (adesso nessuno ha parlato): ${comando}\nFallo e di' il risultato in breve, nel tuo modo di parlare, facendo capire che è l'abitudine programmata.`
         : comando;
       const motivo = await this.capo.prompt(this.sessione, contesto ? `${contesto}\n\n${richiesta}` : richiesta, (u) => {
         if (mio !== this.turno) return;

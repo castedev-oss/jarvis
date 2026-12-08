@@ -53,6 +53,9 @@ export interface Config {
     /** pannelli di squadre, operai, conversazione e attività a schermo intero */
     pannelli: boolean;
   };
+  /** come parla Jarvis (server/personalita.ts); "personalizzata" usa personalita_testo */
+  personalita: string;
+  personalita_testo: string;
   /** città per il meteo nella barra di stato dello schermo intero; vuota = niente meteo (nessuna richiesta in rete) */
   meteo: string;
   /** server MCP aggiunti dall'utente, per ogni cervello; i segreti sono "${NOME}" dal .env dei dati dell'app */
@@ -86,6 +89,8 @@ export const DEFAULT: Config = {
   cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
   hud: { densita: "media", colori: {}, forma_riposo: "sfera", logo: "", pannelli: true },
   meteo: "",
+  personalita: "maggiordomo",
+  personalita_testo: "",
   connettori: [],
 };
 
@@ -201,6 +206,8 @@ hud:
   logo: ""                  # SVG o PNG nella cartella di lavoro, es. logo.svg
   pannelli: si              # si | no: squadre, operai e attività a schermo intero
 meteo: ""                   # città per il meteo a schermo intero (es. Bologna); vuoto = niente meteo
+personalita: maggiordomo    # maggiordomo | breve | spiega | cavernicolo | amico | personalizzata
+personalita_testo: ""       # con personalizzata: come deve parlare
 connettori: []              # server MCP per ogni cervello, dalle Impostazioni o a mano, es.
 #  - nome: notion
 #    comando: npx

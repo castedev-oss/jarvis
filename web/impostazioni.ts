@@ -5,7 +5,7 @@ import type { InfoConnettore, InfoConsumi, InfoModello, Messaggio, PresetConnett
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; browser: string; schermo: string; operai_max: number; modo: string; meteo: string;
+  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; browser: string; schermo: string; personalita: string; personalita_testo: string; operai_max: number; modo: string; meteo: string;
   hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
   kokoro: { voce: string }; supertonic: { voce: string }; qwen: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
@@ -40,6 +40,18 @@ function mostraModelliCervello(c: ConfigVista, m: Extract<Messaggio, { t: "impos
   if (c.modello && !mio?.valori.includes(c.modello)) parti.push(new Option(c.modello, c.modello));
   sel.replaceChildren(...parti);
   sel.value = c.modello ?? "";
+}
+
+/** Le personalità, con la descrizione di quella scelta sotto il titolo; "La mia" apre il campo di testo. */
+function mostraPersonalita(c: ConfigVista, lista: Info["personalita"]) {
+  const sel = $<HTMLSelectElement>("personalita");
+  sel.replaceChildren(...lista.map((p) => new Option(p.nome, p.id)));
+  sel.value = c.personalita || "maggiordomo";
+  const scelta = lista.find((p) => p.id === sel.value);
+  $("nota-personalita").textContent = `${scelta?.descrizione ?? ""} Cambia dal prossimo comando.`.trim();
+  $("riga-personalita-testo").hidden = sel.value !== "personalizzata";
+  const t = $<HTMLTextAreaElement>("personalita-testo");
+  if (document.activeElement !== t) t.value = c.personalita_testo ?? "";
 }
 
 /** I monitor collegati; il primo valore è "quello dove sta il puntatore". */
@@ -220,6 +232,7 @@ function mostra(i: Info) {
   $("pausa-val").textContent = `${c.pausa.toFixed(1)} s`;
   mostraAgenti(i, c.cervello);
   $<HTMLInputElement>("nome").value = c.nome;
+  mostraPersonalita(c, i.personalita ?? []);
   mostraModelliCervello(c, i.modelliCervello);
   $<HTMLSelectElement>("aspetto-vista").value = c.aspetto;
   $<HTMLSelectElement>("browser").value = c.browser ?? "dietro";
@@ -387,6 +400,12 @@ document.querySelectorAll<HTMLButtonElement>("[data-operai]").forEach((b) => {
     salva({ operai_max: v });
   };
 });
+$<HTMLSelectElement>("personalita").onchange = (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  salva({ personalita: v });
+  if (info) mostraPersonalita({ ...(info.config as ConfigVista), personalita: v }, info.personalita ?? []);
+};
+$<HTMLTextAreaElement>("personalita-testo").onchange = (e) => salva({ personalita_testo: (e.target as HTMLTextAreaElement).value });
 $<HTMLInputElement>("nome").onchange = (e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) salva({ nome: v }); };
 $<HTMLSelectElement>("modello").onchange = (e) => salva({ modello: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("forma-riposo").onchange = (e) => {

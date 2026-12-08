@@ -28,6 +28,14 @@
           <div class="testo"><b>Come si chiama</b><p>La parola che ascolta e il nome che usa. Meglio due o tre sillabe, diverso dalle parole di tutti i giorni.</p></div>
           <div class="controllo"><input id="nome" type="text" maxlength="30" spellcheck="false" autocomplete="off"></div>
         </div>
+        <div class="riga">
+          <div class="testo"><b>Personalità</b><p id="nota-personalita">Come parla: il tono e quanto si dilunga. Cambia dal prossimo comando.</p></div>
+          <div class="controllo"><select id="personalita"></select></div>
+        </div>
+        <div class="riga" id="riga-personalita-testo" hidden>
+          <div class="testo"><b>La tua personalità</b><p>Descrivi come deve parlare, per esempio: "come un pirata, frasi brevi, dà del tu".</p></div>
+          <div class="controllo"><textarea id="personalita-testo" rows="3" maxlength="600" spellcheck="false"></textarea></div>
+        </div>
       </div>
 
       <h3>Agente</h3>

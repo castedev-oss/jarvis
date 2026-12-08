@@ -42,7 +42,7 @@ h3 { font: 500 11px var(--mono); letter-spacing: .18em; text-transform: uppercas
 .testo p { margin: 2px 0 0; color: var(--tenue); font-size: 12.5px; }
 .controllo { flex: none; display: flex; align-items: center; gap: 10px; }
 
-input[type="text"], input:not([type]), input[type="number"], select {
+input[type="text"], input:not([type]), input[type="number"], select, textarea {
   font: inherit; color: var(--testo); background: var(--pannello2); border: 1px solid var(--bordo2); border-radius: 9px; padding: 7px 11px; width: 210px; outline: none; transition: border-color .2s;
 }
 input:focus, select:focus { border-color: var(--ascolto); }
@@ -193,3 +193,5 @@ table { width: 100%; border-collapse: collapse; }
 .stato-c { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font: 11.5px var(--mono); color: var(--permesso); }
 .stato-c.ok { color: var(--ok); }
 .stato-c::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+textarea { width: 260px; resize: vertical; font: inherit; line-height: 1.4; }

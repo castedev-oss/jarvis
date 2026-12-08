@@ -20,6 +20,7 @@ import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./model
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
 import { motoreQwen, VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 import { chiOperaio, Operai } from "./operai.ts";
+import { cortesiaDi, PERSONALITA } from "./personalita.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
 import type { Comando } from "./protocollo.ts";
@@ -265,7 +266,7 @@ const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: c
 const diario = new Diario(join(p.jarvis, "diario"));
 const agenda = new Agenda(join(p.jarvis, "agenda.json"));
 const direttore = new Direttore({
-  contesto: (comando) => richiamo(p.cartella, comando, [`adesso: ${adesso()}`]),
+  contesto: (comando, extra = []) => richiamo(p.cartella, comando, [`adesso: ${adesso()}`, ...extra]),
   diario,
   extra,
   rinomina: (nome) => {
@@ -433,6 +434,7 @@ function infoImpostazioni() {
     cervelli: CERVELLI.map((c) => ({ id: c, installato: installato(c) })),
     modelliCervello: direttore.modelli(),
     modiCervello: direttore.modi(),
+    personalita: PERSONALITA.map(({ id, nome, descrizione }) => ({ id, nome, descrizione })),
     schermi,
     elevenlabs: !!chiave("ELEVENLABS_API_KEY"),
     cartella: p.cartella,
@@ -463,6 +465,11 @@ function applica(mod: Record<string, unknown>): Config {
   const nome = nomeValido(mod.nome);
   if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
+  if (typeof mod.personalita === "string" && PERSONALITA.some((x) => x.id === mod.personalita)) {
+    if (mod.personalita !== c.personalita) c.cortesia = cortesiaDi(mod.personalita, c.cortesia);
+    c.personalita = mod.personalita;
+  }
+  if (typeof mod.personalita_testo === "string") c.personalita_testo = mod.personalita_testo.replace(/\s+/g, " ").trim().slice(0, 600);
   if (mod.hud !== undefined) c.hud = applicaHud(c.hud, mod.hud);
   if (typeof mod.modo === "string") c.modo = mod.modo.trim().slice(0, 60);
   // un altro agente ha altre modalità: si riparte dalla sua predefinita
@@ -636,6 +643,8 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
         void voce.prepara(config.cortesia).catch(() => {});
       }
+      // personalità nuova: le frasi di cortesia si preparano subito, lo stile va col prossimo comando
+      if (prima.personalita !== config.personalita) void voce.prepara(config.cortesia).catch(() => {});
       if (prima.whisper !== config.whisper || prima.pausa !== config.pausa) {
         orecchie.ferma();
         orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
