@@ -1,35 +1,99 @@
 # Jarvis
 
-Assistente vocale open source con un HUD a particelle. Usa l'agente AI che hai già installato sul tuo computer (Claude Code, Codex, Grok o OpenCode) attraverso ACP, l'Agent Client Protocol. Jarvis non tocca mai token o credenziali degli agenti: lancia solo i CLI ufficiali con cui hai già fatto login.
+Un assistente vocale con un HUD a particelle, che gira sul tuo computer. Gli parli ("Jarvis, ..."), lui passa la richiesta all'agente AI che hai già (Claude Code, Codex, Grok o OpenCode) e ti risponde a voce mentre la risposta arriva. I lavori lunghi li affida a un operaio in background e ti avvisa quando ha finito. Numeri, tabelle e grafici li mette su una lavagna a schermo intero.
 
-Dici "Jarvis, ..." e lui ascolta, passa il comando all'agente, risponde a voce mentre la risposta arriva e mostra cosa sta facendo. I lavori lunghi li affida a un operaio in background e ti avvisa a voce quando ha finito.
+Usa l'abbonamento che hai già: Jarvis si collega agli agenti con l'[Agent Client Protocol](https://agentclientprotocol.com) e avvia solo i loro CLI ufficiali, con il login che hai già fatto. Non legge e non tocca mai i loro token o le loro credenziali. Prima di avviare un agente toglie le chiavi di API dall'ambiente, così non paghi a consumo per sbaglio.
 
-Stato: v1, provata su macOS.
+Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente arriva solo il testo, come quando scrivi.
 
-## Requisiti
+## Su quali sistemi gira
 
-- [Bun](https://bun.sh) 1.3 o più recente
-- Rust stabile e i [prerequisiti di Tauri v2](https://v2.tauri.app/start/prerequisites/)
-- Almeno un agente installato, con il login già fatto: Claude Code (`claude`), Codex (`codex`), Grok (`grok`) o OpenCode (`opencode`)
-- macOS per ora. Server, orecchie e voce sono multipiattaforma (sherpa-onnx, PvRecorder, PvSpeaker), ma overlay e bundle sono provati solo su Mac.
+| Sistema | Stato | Note |
+|---|---|---|
+| macOS, Apple Silicon | provato | cancellazione dell'eco del sistema, quindi niente cuffie; tutte le voci, Qwen compreso |
+| macOS, Intel | dovrebbe andare | profilo Leggero consigliato; Qwen è troppo lento |
+| Linux x64 o arm64 | da provare | il codice c'è, ma nessuno l'ha ancora provato; meglio le cuffie (niente cancellazione dell'eco); Qwen in tempo reale solo con una scheda NVIDIA |
+| Windows 10 o 11, x64 | da provare | come Linux |
 
-## Avvio
+### Cosa serve al computer
+
+- **Memoria:** almeno 8 GB; 16 GB se vuoi la voce Qwen.
+- **Spazio:** da 300 MB a 5 GB, a seconda del profilo:
+
+  | Profilo | Ascolto | Voce | Da scaricare |
+  |---|---|---|---|
+  | Leggero | Whisper base | Supertonic | circa 300 MB |
+  | Equilibrato | Whisper small | Kokoro | circa 700 MB |
+  | Il migliore | Whisper turbo | Qwen, o Kokoro dove Qwen è lento | da 1,4 a 5 GB |
+
+  La prima volta, Qwen installa anche un suo Python: circa 650 MB sul Mac, 2,6 GB altrove.
+- **Microfono e altoparlanti.** Su Linux e Windows meglio le cuffie: senza, Jarvis può sentire la propria voce.
+- **Un agente installato, con il login già fatto** (sotto la tabella dei cervelli).
+- **Internet** per l'agente e per scaricare i modelli la prima volta. Ascolto e voce poi funzionano senza.
+- **Google Chrome**, solo se vuoi che Jarvis navighi sul web per te.
+
+## Installazione
+
+Per ora non ci sono pacchetti pronti: Jarvis si compila dal codice. Serve:
+
+- [Bun](https://bun.sh) 1.3 o più recente;
+- [Rust](https://rustup.rs) stabile;
+- i prerequisiti di [Tauri v2](https://v2.tauri.app/start/prerequisites/) per il tuo sistema, descritti qui sotto.
 
 ```sh
+git clone https://github.com/castedev-oss/jarvis.git
+cd jarvis
 bun install
-bun run app        # app Tauri: barra dei menu, overlay, schermo intero
-bun run app:build  # bundle .app
-bun run dev        # solo server + HUD su http://127.0.0.1:7777 (con una casella per scrivere i comandi)
 ```
 
-Alla prima esecuzione si apre la configurazione guidata:
-1. controlla quali agenti hai e se hai fatto il login (e ti dice il comando se manca);
-2. propone un profilo adatto al tuo computer (Equilibrato, Il migliore, Leggero, Tutto in locale), o scegli tu ascolto e voce;
-3. scarica i modelli con un solo clic: Jarvis non scarica niente da solo;
-4. prova il microfono;
-5. sceglie il nome, anche a voce ("chiamami Friday").
+### macOS
 
-Si può rifare dalle Impostazioni.
+1. Installa gli strumenti di Xcode: `xcode-select --install`. Servono anche per il pezzo in Swift che usa la cancellazione dell'eco.
+2. Compila e apri l'app:
+   ```sh
+   bun run app:build
+   open app/src-tauri/target/release/bundle/macos/Jarvis.app
+   ```
+   Oppure lanciala senza fare il pacchetto: `bun run app`.
+3. La prima volta macOS chiede il permesso per il microfono. Se l'app non ti sente, controlla in Impostazioni di Sistema, Privacy e sicurezza, Microfono. L'app compilata in casa non è firmata, quindi dopo ogni nuova compilazione il permesso va riattivato.
+
+### Linux
+
+1. Pacchetti di sistema (Debian e Ubuntu; per le altre distribuzioni guarda la pagina di Tauri):
+   ```sh
+   sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+     libayatana-appindicator3-dev librsvg2-dev espeak-ng
+   ```
+   `espeak-ng` serve per la voce del sistema, quella che non va scaricata.
+2. Lancia l'app: `bun run app`. Oppure fai un pacchetto:
+   ```sh
+   bun run --cwd app tauri build --bundles deb      # oppure appimage
+   ```
+
+### Windows
+
+1. Installa i [Build Tools di Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) con "Sviluppo di applicazioni desktop con C++". Ti serve anche WebView2, che su Windows 11 c'è già.
+2. Lancia l'app: `bun run app`. Oppure fai l'installatore:
+   ```sh
+   bun run --cwd app tauri build --bundles nsis
+   ```
+
+### Senza l'app
+
+`bun run dev` avvia solo il server e l'HUD su http://127.0.0.1:7777. La pagina ha anche una casella per scrivere i comandi. Va bene per provare Jarvis o per lavorarci sopra.
+
+## Primo avvio
+
+Si apre la configurazione guidata. Jarvis:
+
+1. controlla quali agenti hai e se hai fatto il login. Se manca qualcosa, ti dice il comando da scrivere nel Terminale;
+2. ti fa ascoltare le voci per sceglierne una;
+3. propone un profilo adatto al tuo computer (Equilibrato, Il migliore, Leggero, Tutto in locale), o ti lascia scegliere l'ascolto;
+4. ti mostra cosa va scaricato e quanto pesa. Scarica solo quando premi "Scarica": da solo non scarica mai niente;
+5. prova il microfono;
+6. ti chiede che nome dargli, anche a voce ("chiamami Friday").
+
+Puoi rifare la configurazione dalle Impostazioni.
 
 ## Come si usa
 
@@ -49,15 +113,22 @@ Si può rifare dalle Impostazioni.
 
 ## Impostazioni
 
-Menu della barra → Impostazioni… (oppure http://127.0.0.1:7777/impostazioni).
+Si aprono dal menu della barra, alla voce Impostazioni, oppure su http://127.0.0.1:7777/impostazioni.
 
-- Voce: quella del sistema operativo (nessun download), Kokoro (locale, i campioni si ascoltano prima di scaricare) o ElevenLabs (serve una chiave). Velocità da 0.7 a 1.5.
-- Ascolto: Whisper tiny, base, small (consigliato) o turbo. Pausa prima di rispondere (default 1,2 s): quanto silenzio chiude una frase.
-- Modelli: elenco con le dimensioni, si scaricano solo con un clic.
-- Nome: come si chiama (anche a voce, la prima volta). Cambia anche nelle istruzioni della cartella di lavoro.
-- Agente: il cervello (Claude, Codex, Grok, OpenCode), il modello, quanti agenti lavorano insieme, aspetto. Le chiavi di API nell'ambiente vengono tolte prima di avviare l'agente, così si usa sempre l'abbonamento.
-- Aspetto dell'HUD: colori degli stati, forma a riposo (la sfera o un tuo logo SVG/PNG della cartella di lavoro, fatto di punti), quanti punti, pannelli a schermo intero sì o no.
-- Consumi: abbonamento, token e costo per giorno e per agente.
+- **Voce.** Ci sono cinque motori:
+  - la voce del sistema operativo, che non va scaricata;
+  - Kokoro, naturale e veloce;
+  - Supertonic, leggera e rapidissima anche sui computer meno recenti;
+  - Qwen, la più espressiva: le voci pronte, più il Maggiordomo e l'Assistente;
+  - ElevenLabs, che richiede una tua chiave.
+
+  Kokoro, Supertonic e Qwen si ascoltano prima di scaricarli. La velocità va da 0,7 a 1,5.
+- **Ascolto.** Whisper tiny, base, small (consigliato) o turbo. Puoi regolare anche la pausa prima della risposta (1,2 s di partenza), cioè quanto silenzio chiude una frase.
+- **Modelli.** L'elenco con le dimensioni. Si scaricano solo con un clic.
+- **Nome.** Come si chiama Jarvis. Si può cambiare anche a voce, la prima volta. Il nome nuovo finisce anche nelle istruzioni della cartella di lavoro.
+- **Agente.** Il cervello (Claude, Codex, Grok, OpenCode), il suo modello e quanti agenti lavorano insieme.
+- **Aspetto dell'HUD.** I colori degli stati e la forma a riposo: la sfera, o un tuo logo SVG o PNG della cartella di lavoro, fatto di punti. Puoi scegliere quanti punti e se mostrare i pannelli a schermo intero.
+- **Consumi.** Abbonamento, token e costo per giorno e per agente.
 
 ### Cervelli
 
@@ -83,19 +154,25 @@ Solo per servizi di Jarvis, mai per gli agenti. ElevenLabs: `ELEVENLABS_API_KEY`
 ## Struttura
 
 ```
-server/             Bun + TypeScript, 127.0.0.1:7777
-  orecchie/         microfono (PvRecorder), VAD + Whisper (sherpa-onnx), riconoscimento del nome
-  voce/             motori (sistema, Kokoro, ElevenLabs), frasi in streaming, altoparlante (PvSpeaker)
+server/             Bun + TypeScript, su 127.0.0.1:7777
+  orecchie/         microfono, rilevamento della voce + Whisper (sherpa-onnx), riconoscimento del nome
+  voce/             motori di voce (sistema, Kokoro, Supertonic, Qwen, ElevenLabs), frasi in streaming, altoparlante
   direttore.ts      dal sentito all'agente e ritorno: stati, voce, permessi, comandi locali
   acp.ts            client ACP; agenti.ts: comandi e ambiente ripulito
   operai.ts         agenti in background in progetti/<nome>
-  mcp-jarvis.ts     MCP locale per il capo: lancia_task, stato_task, ricorda, consumi, squadre, lavagna, browser
-  consumi.ts        token, costo e abbonamento per giorno e per agente
-web/                HUD (Three.js) e pagina Impostazioni
+  mcp-jarvis.ts     MCP locale per l'agente: operai, memoria, consumi, squadre, lavagna, browser
+  benvenuto.ts      configurazione guidata
+web/                HUD, lavagna, Impostazioni e configurazione guidata
 app/                guscio Tauri v2: icona, scorciatoia, finestre, avvio del server
 modello-workspace/  copiato nella cartella di lavoro alla prima esecuzione
 ```
 
+Per lo sviluppo: `bun test` lancia i test, `bun run typecheck` controlla i tipi. Le regole del progetto sono in `CLAUDE.md` (uguale a `AGENTS.md`).
+
 ## Licenza
 
-MIT. I loghi degli agenti vengono da [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) e servono solo a indicare quale agente scegli; i marchi sono dei rispettivi proprietari. Modelli e librerie hanno le loro licenze: sherpa-onnx e PvRecorder/PvSpeaker Apache-2.0, Whisper MIT, Kokoro Apache-2.0, Silero VAD MIT.
+Il codice di Jarvis è sotto la [PolyForm Noncommercial 1.0.0](LICENSE). Puoi usarlo, studiarlo, modificarlo e condividerlo come vuoi, per te, per studio, per ricerca o in un'organizzazione senza scopo di lucro. Non puoi usarlo per scopi commerciali: venderlo, offrirlo come servizio a pagamento o metterlo dentro un prodotto commerciale.
+
+Le librerie e i modelli che Jarvis usa o scarica restano sotto le loro licenze. L'elenco completo è in [LICENZE-TERZE-PARTI.md](LICENZE-TERZE-PARTI.md).
+
+Jarvis non è affiliato ad Anthropic, OpenAI, xAI, OpenCode né ad altri: i loro nomi servono solo a dire quale agente usi. Nessuna grafica di film, nessuna voce clonata da persone reali.
