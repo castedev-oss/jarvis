@@ -7,6 +7,7 @@ import impostazioniHtml from "../web/impostazioni.html";
 import { collega, invia, istantanea, STATI } from "./bus.ts";
 import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido, rinominaIstruzioni, salvaChiave, type Config } from "./config.ts";
 import { salvaProcedura, togliProcedura } from "./procedure.ts";
+import { Diario, richiamo } from "./memoria.ts";
 import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
@@ -139,6 +140,7 @@ const server = Bun.serve({
         }
         const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r;
       },
+      diario: (g) => diario.testo(g),
       procedura: (azione, a) => {
         const r = azione === "salva"
           ? salvaProcedura(p.cartella, { titolo: String(a.titolo ?? ""), quando: String(a.quando ?? ""), passi: String(a.passi ?? "") })
@@ -226,7 +228,10 @@ function connettoriPer(http: boolean, chi = "") {
 }
 const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi) });
 
+const diario = new Diario(join(p.jarvis, "diario"));
 const direttore = new Direttore({
+  contesto: (comando) => richiamo(p.cartella, comando),
+  diario,
   extra,
   rinomina: (nome) => {
     const prima = config.nome;

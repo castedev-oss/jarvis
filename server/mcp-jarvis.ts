@@ -19,6 +19,7 @@ export interface Strumenti {
   statoTask(): string;
   ricorda(chi: Chi, fatto: string): string;
   procedura(azione: "salva" | "togli", a: Record<string, unknown>): string;
+  diario(giorno: string): string;
   interfaccia(azione: string): string;
   browser(chi: Chi, strumento: string, a: Record<string, unknown>): Promise<string>;
   squadra(azione: "crea" | "assegna" | "stato" | "togli", a: Record<string, unknown>): Promise<string>;
@@ -162,6 +163,11 @@ export const STRUMENTI = [
     },
   },
   {
+    name: "diario",
+    description: "Il diario delle conversazioni con l'utente e dei lavori finiti, di un giorno: per \"cosa abbiamo fatto ieri?\", \"riassumimi la giornata\", o per ritrovare una cosa detta. Tiene 30 giorni.",
+    inputSchema: { type: "object", properties: { giorno: { type: "string", description: "oggi (predefinito), ieri, o una data AAAA-MM-GG." } } },
+  },
+  {
     name: "togli_procedura",
     description: "Toglie una procedura che non serve più o è sbagliata (resta in procedure/.archivio).",
     inputSchema: { type: "object", properties: { nome: { type: "string", description: "Il nome del file in procedure/, senza .md, o il titolo." } }, required: ["nome"] },
@@ -303,6 +309,7 @@ async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
         if (nome === "ricorda") return testo(s.ricorda(chi, String(a.fatto ?? "")));
         if (nome === "salva_procedura") return testo(s.procedura("salva", a));
         if (nome === "togli_procedura") return testo(s.procedura("togli", a));
+        if (nome === "diario") return testo(s.diario(typeof a.giorno === "string" && a.giorno ? a.giorno : "oggi"));
         if (nome === "apri_sul_computer") return testo(s.apri(String(a.percorso ?? ""), a.modo === "apri" ? "apri" : "mostra"));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
         if (nome.startsWith("browser_")) return testo(await s.browser(chi, nome.slice(8), a));

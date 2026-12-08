@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { STRUMENTI } from "./mcp-jarvis.ts";
+import type { Diario } from "./memoria.ts";
 import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse, type SessionUpdate } from "./acp.ts";
 import { invia, istantanea, statoAttuale } from "./bus.ts";
 import { nomeValido, type Config } from "./config.ts";
@@ -91,6 +92,10 @@ interface Dipendenze {
   rinomina?: (nome: string) => void;
   /** C'è la cancellazione dell'eco: il microfono non sente Jarvis, e se il VAD sente una voce mentre parla è l'utente. */
   eco?: () => boolean;
+  /** Ricordi e procedure che c'entrano con il comando, da mettere davanti al prompt. */
+  contesto?: (comando: string) => string;
+  /** Comandi, risposte e lavori finiti, per giorno. */
+  diario?: Diario;
 }
 
 /** Etichette per gli strumenti del nostro MCP (il titolo arriva come "jarvis: lancia_task"). */
@@ -100,6 +105,7 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   ricorda: "prende nota",
   salva_procedura: "si segna come si fa",
   togli_procedura: "toglie una procedura",
+  diario: "rilegge il diario",
   interfaccia: "sistema lo schermo",
   apri_sul_computer: "apre il file",
   browser_apri: "apre il browser",
@@ -516,22 +522,28 @@ export class Direttore {
 
     const t0 = performance.now();
     let primoTesto = 0;
+    let detto = "";
     const parla = voce.streaming();
+    this.d.diario?.annota("utente", comando);
     try {
       await this.avviaCapo();
       if (!this.capo || !this.sessione) throw new Error("capo non disponibile");
-      const motivo = await this.capo.prompt(this.sessione, comando, (u) => {
+      let contesto = "";
+      try { contesto = this.d.contesto?.(comando) ?? ""; } catch (e) { console.error("memoria:", e); }
+      const motivo = await this.capo.prompt(this.sessione, contesto ? `${contesto}\n\n${comando}` : comando, (u) => {
         if (mio !== this.turno) return;
         // tra un messaggio e l'altro c'è uno strumento: il testo prima e quello dopo sono frasi diverse
         if (u.sessionUpdate === "tool_call") parla.aggiungi("\n");
         this.aggiornamento(u, (testo) => {
           if (!primoTesto) { primoTesto = performance.now(); console.log(`capo: primo testo dopo ${((primoTesto - t0) / 1000).toFixed(1)} s`); }
           parla.aggiungi(testo);
+          detto += testo;
           if (statoAttuale() !== "permesso") this.stato("parla");
         });
       });
       if (mio !== this.turno) return;
       await parla.fine();
+      this.d.diario?.annota("jarvis", detto);
       if (motivo === "refusal") void voce.dici("Mi dispiace, signore, questo non posso farlo.");
     } catch (e) {
       if (mio !== this.turno) return;
@@ -649,12 +661,14 @@ export class Direttore {
   // ---------------- operai ----------------
 
   annunciaMembro(nome: string, squadra: string, riassunto: string, ok: boolean) {
+    this.d.diario?.annota("operaio", `${nome} (squadra ${squadra}) ${ok ? "ha finito" : "si è fermato"}: ${riassunto.slice(0, 600)}`);
     const prime = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/).slice(0, 4).join(" ").slice(0, 520);
     this.mostra();
     void this.d.voce().dici(ok ? `Signore, ${nome} della squadra ${squadra} ha finito. ${prime}` : `Signore, ${nome} della squadra ${squadra} si è fermato. ${prime}`);
   }
 
   annunciaFine(nome: string, riassunto: string, ok: boolean) {
+    this.d.diario?.annota("operaio", `lavoro su progetti/${nome} ${ok ? "finito" : "fermato"}: ${riassunto.slice(0, 600)}`);
     const prima = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/)[0]?.slice(0, 220) ?? "";
     this.mostra();
     void this.d.voce().dici(ok

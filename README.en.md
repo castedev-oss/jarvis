@@ -118,6 +118,7 @@ You can run the setup again from the settings.
   - For Claude and Codex, Jarvis knows how much of your subscription you have used (5 hour window and week) and when it resets.
   - For every agent it counts tokens and cost at API prices.
   - The full screen status bar has an indicator; the details are in the settings.
+- **Memory:** "ricordati che..." (remember that...) saves a fact in `memoria/`. Before every command Jarvis gives the agent the memories and procedures that are relevant, so you do not have to repeat them. It also keeps a diary of your conversations (30 days, in `.jarvis/diario/`): "cosa abbiamo fatto ieri?" (what did we do yesterday?).
 - **"Ricordati come si fa"** (remember how to do it): after a job that went well Jarvis writes the steps down in `procedure/` and does it the same way next time, with any agent (with Claude it also becomes a skill). It may offer to do this after a long job. "Togli la procedura ..." archives it.
 - **"Aprimelo nel Finder"** (open it in Finder): Jarvis opens Finder with the file selected (only files in the working folder).
 - **Other commands:**
