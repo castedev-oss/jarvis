@@ -42,14 +42,10 @@ function mostraModelliCervello(c: ConfigVista, m: Extract<Messaggio, { t: "impos
   sel.value = c.modello ?? "";
 }
 
-/** I monitor collegati, da sinistra a destra; il primo valore è "quello dove sta il puntatore". */
+/** I monitor collegati; il primo valore è "quello dove sta il puntatore". */
 function mostraSchermi(scelto: string, schermi: Info["schermi"]) {
-  const posti = schermi.length === 2 ? ["a sinistra", "a destra"] : schermi.length === 3 ? ["a sinistra", "al centro", "a destra"] : schermi.map((_, i) => `numero ${i + 1}`);
   const opzioni = [new Option("dove sta il puntatore", "")];
-  schermi.forEach((s, i) => {
-    const dove = schermi.length > 1 ? `${posti[i]}: ` : "";
-    opzioni.push(new Option(`${dove}${s.nome || "schermo"}, ${s.w} × ${s.h}${s.principale ? " (principale)" : ""}`, s.id));
-  });
+  for (const s of schermi) opzioni.push(new Option(nomeSchermo(s, schermi), s.id));
   const collegato = !scelto || schermi.some((s) => s.id === scelto);
   if (!collegato) opzioni.push(new Option("quello scelto (non collegato)", scelto));
   $<HTMLSelectElement>("schermo").replaceChildren(...opzioni);
@@ -59,6 +55,23 @@ function mostraSchermi(scelto: string, schermi: Info["schermi"]) {
     : collegato
       ? "Su quale schermo compare Jarvis, con l'overlay, lo schermo intero e il browser."
       : "Lo schermo scelto adesso non è collegato: Jarvis compare dove sta il puntatore finché non torna.";
+}
+
+/**
+ * "principale, 1728 × 1117", "sopra, 1920 × 1080", "a destra, in alto, 1920 × 1080": la posizione
+ * rispetto al principale, come la vede l'utente (macOS spesso dà nomi come "Monitor #36917").
+ */
+function nomeSchermo(s: Info["schermi"][number], tutti: Info["schermi"]): string {
+  const misura = `${s.w} × ${s.h}`;
+  const nome = /^(monitor #?\d*|)$/i.test(s.nome.trim()) ? "" : ` ${s.nome.trim()}`;
+  const p = tutti.find((x) => x.principale) ?? tutti[0];
+  if (!p || s.id === p.id) return `principale${nome}, ${misura}`;
+  const dx = s.x + s.w / 2 - (p.x + p.w / 2), dy = s.y + s.h / 2 - (p.y + p.h / 2);
+  const orizz = dx < 0 ? "a sinistra" : "a destra", vert = dy < 0 ? "sopra" : "sotto";
+  let dove: string;
+  if (Math.abs(dy) > Math.abs(dx)) dove = Math.abs(dx) > p.w / 3 ? `${vert}, ${orizz}` : vert;
+  else dove = Math.abs(dy) > p.h / 3 ? `${orizz}, ${dy < 0 ? "in alto" : "in basso"}` : orizz;
+  return `${dove}${nome}, ${misura}`;
 }
 
 /** Le modalità dei permessi dell'agente acceso (Claude: Manual, Accept edits, Plan, Auto, Bypass permissions). */
