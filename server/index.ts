@@ -23,6 +23,7 @@ import { completaPath } from "./percorso.ts";
 import { Browser } from "./browser/index.ts";
 import { Lavagna } from "./lavagna.ts";
 import { Sistema } from "./sistema.ts";
+import { apri } from "./apri.ts";
 import { voceIO } from "./nativo/voceio.ts";
 
 const HOST = "127.0.0.1";
@@ -86,6 +87,14 @@ const server = Bun.serve({
         }
         if (azione === "togli") return lavagna.togli(String(a.id ?? "")) ? "Tolto." : "Non c'era.";
         return lavagna.pulisci() ? "Lavagna pulita." : "Era già vuota.";
+      },
+      apri: (percorso, modo) => {
+        const r = apri(p.cartella, percorso, modo);
+        // a schermo intero il Finder starebbe sotto: Jarvis passa all'overlay
+        guscio({ t: "mostra", vista: "nessuna" });
+        guscio({ t: "mostra", vista: "overlay" });
+        direttore.attivita("file", r);
+        return r;
       },
       lanciaTask: (c, i) => operai.lancia(c, i),
       statoTask: () => operai.stato(),
@@ -287,6 +296,12 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (c.quale === "vuota") break;
       const ads = { tipo: "barre", titolo: "Impression delle prime 6 ads «flashcard»", sottotitolo: "migliaia",
         dati: { etichette: ["Studio A", "Studio B", "Studio C", "Studio D", "Studio E", "Studio F"], valori: [48, 31, 162, 57, 74, 40], unita: "k" } };
+      if (c.quale === "testo") {
+        lavagna.metti({ tipo: "nota", titolo: "Dove si trova il file", dati: { testo: "**Cartella:**\nprogetti/demo\n\n**File:**\nidee.md" } });
+        lavagna.metti({ tipo: "nota", titolo: "Idee", larghezza: 8, dati: { testo: "**1. Prima e dopo**\nStesso prompt, a sinistra senza e a destra con.\n\n**2. Un comando, un minuto**\nVideo di 15 secondi.\n\n**3. Il sito in un'ora**\nGancio per chi costruisce con l'AI." } });
+        lavagna.metti({ tipo: "numero", titolo: "Idee scritte", dati: { valore: "4", nota: "nel file idee.md" } });
+        break;
+      }
       if (c.quale === "una") { lavagna.metti({ ...ads, larghezza: 8, altezza: 4 }); break; }
       lavagna.metti({ ...ads, centro: true, larghezza: 6, altezza: 3 });
       lavagna.metti({ tipo: "numero", titolo: "Impression totali", dati: { valore: "412", unita: "mila", variazione: "+18% sulla settimana", nota: "le prime 6 ads" } });

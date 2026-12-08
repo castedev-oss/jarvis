@@ -54,8 +54,14 @@ body.schermo #barra, body.sviluppo #barra { display: flex; position: absolute; t
 body.sviluppo #barra { top: 9vh; }
 #nome { font: 500 13px var(--mono); letter-spacing: 0.32em; text-transform: uppercase; }
 #stato-sistema { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 10px; font: 12px var(--mono); color: var(--tenue); }
-#stato-sistema span { display: inline-flex; align-items: center; gap: 7px; }
-#stato-sistema .basso { color: #F87171; }
+#stato-sistema > span { display: inline-flex; align-items: center; gap: 8px; }
+#stato-sistema b { font-weight: 400; }
+#stato-sistema .icona { display: inline-flex; color: #6B717C; }
+#stato-sistema .cervello .icona { color: #5EEAD4; }
+#stato-sistema .carica .icona { color: #5EEAD4; }
+#stato-sistema .basso, #stato-sistema .basso .icona { color: #F87171; }
+#stato-sistema .mic .icona { color: #9AA0AA; }
+#stato-sistema .mic.spento, #stato-sistema .mic.spento .icona { color: #F87171; }
 .pallino { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 #orologio { text-align: right; }
 #ora { font: 400 40px var(--mono); letter-spacing: 0.04em; line-height: 1.1; }
@@ -118,7 +124,7 @@ body.con-lavagna #sottotitoli { font-size: 17px; max-width: 70vw; text-align: ce
 body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
   display: grid; position: absolute; left: 3vw; right: 3vw; top: 33vh; bottom: 4vh; z-index: 1;
   grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
-  grid-auto-flow: dense; gap: 16px; }
+  align-content: start; gap: 16px; }
 .carta { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px;
   background: rgba(16, 18, 22, 0.72); border: 1px solid #23262D; border-radius: 16px; overflow: hidden;
   animation: carta-entra 0.6s ease both; }
@@ -136,8 +142,14 @@ body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
 .carta td.n { color: var(--testo); }
 .carta tr.forte td { color: var(--testo); }
 .carta tr.forte td.n { color: #5EEAD4; }
-.carta .nota { font-size: 15px; line-height: 1.55; color: #C9CDD4; overflow: auto; max-height: 100%; }
+.carta .nota { font-size: 15px; line-height: 1.55; color: #C9CDD4; overflow: auto; max-height: 100%; display: flex; flex-direction: column; }
+.carta .nota p { margin: 0; }
 .carta .nota b { color: var(--testo); font-weight: 500; }
+.carta .nota .vuota { height: 12px; flex: none; }
+.carta .nota .etichetta { font: 500 11px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: #6B717C; margin-bottom: 3px; }
+.carta .nota .titoletto { display: flex; align-items: baseline; gap: 10px; color: var(--testo); font-weight: 500; margin-bottom: 2px; }
+.carta .nota .titoletto .n { font: 400 12px var(--mono); color: #5EEAD4; }
+.carta .nota .titoletto + p { padding-left: 0; }
 .carta .numero { display: flex; align-items: baseline; gap: 8px; }
 .carta .valore { font: 400 clamp(24px, 4.2vh, 56px) var(--mono); color: var(--testo); letter-spacing: 0.02em; }
 .carta .unita { font-size: 15px; color: #9AA0AA; }

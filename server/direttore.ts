@@ -64,6 +64,7 @@ const NOSTRI_STRUMENTI: Record<string, string> = {
   stato_task: "controlla gli operai",
   ricorda: "prende nota",
   interfaccia: "sistema lo schermo",
+  apri_sul_computer: "apre il file",
   browser_apri: "apre il browser",
   browser_leggi: "legge la pagina",
   browser_clicca: "clicca nella pagina",
@@ -89,6 +90,7 @@ export function istruzioniVoce(nome: string, lingua: string) {
     `Scrivi sempre e solo in ${l}: le risposte, le frasi brevi tra uno strumento e l'altro, i messaggi dopo un errore.${lingua === "en" ? "" : " Mai in inglese, a meno che l'utente non lo chieda."}`,
     `Mentre usi gli strumenti non raccontare i passaggi (che la pagina sta caricando, che riprovi): lavora in silenzio e parla quando hai qualcosa da dire all'utente.`,
     `Quando una risposta ha numeri, confronti, andamenti, elenchi o file da far vedere, mettili sulla lavagna con lavagna_metti (scegli tu grafico, tabella o altro) e a voce di' solo il succo.`,
+    `Se l'utente chiede di aprire o mostrare un file o una cartella sul computer ("aprimelo nel Finder"), usa apri_sul_computer: è uno strumento di ${nome}, è permesso.`,
   ].join("\n");
 }
 

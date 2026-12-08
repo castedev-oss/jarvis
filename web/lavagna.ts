@@ -1,6 +1,6 @@
 // Lavagna dello schermo intero: disegna i widget che manda il capo, nello stile di Jarvis
 // (grafici a puntini, colori tenui, l'accento dell'ascolto su quello che conta).
-// Griglia 12 colonne per 4 righe; un widget da solo, o quello "centro", sta al centro.
+// Righe piene da 12 colonne; un widget da solo sta al centro, quello "centro" in mezzo alla prima riga.
 import type { Widget } from "./tipi.ts";
 
 const ACCENTO = "#5EEAD4";
@@ -18,34 +18,80 @@ const str = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 export function disegnaLavagna(box: HTMLElement, widget: Widget[]): boolean {
   const vecchi = new Map([...box.children].map((c) => [(c as HTMLElement).dataset.id!, c as HTMLElement]));
   const centro = widget.length === 1 ? widget[0] : widget.find((w) => w.centro);
-  const carte = widget.map((w) => {
+  const { posti, righe } = impagina(widget, centro);
+  box.style.gridTemplateRows = righe;
+  box.replaceChildren(...posti.map(({ w, col, riga }) => {
     const firma = JSON.stringify(w);
     const v = vecchi.get(w.id);
     // non ridisegnare quello che non è cambiato (niente animazione d'entrata a vuoto)
     const carta = v && v.dataset.firma === firma ? v : creaCarta(w);
     carta.dataset.firma = firma;
-    posiziona(carta, w, w === centro, widget.length === 1);
+    carta.classList.toggle("centro", w === centro);
+    carta.style.gridColumn = col;
+    carta.style.gridRow = riga;
     return carta;
-  });
-  // quello al centro va per primo: la griglia densa sistema gli altri intorno
-  carte.sort((a, b) => Number(b.classList.contains("centro")) - Number(a.classList.contains("centro")));
-  box.replaceChildren(...carte);
+  }));
   return widget.length > 0;
 }
 
-function posiziona(c: HTMLElement, w: Widget, alCentro: boolean, solo: boolean) {
-  const larga = Math.min(12, w.larghezza), alta = Math.min(4, w.altezza);
-  c.classList.toggle("centro", alCentro);
-  if (alCentro) {
-    const col = Math.floor((12 - larga) / 2) + 1;
-    // da solo sta al centro anche in verticale; con altri, nella prima riga
-    const riga = solo ? Math.floor((4 - alta) / 2) + 1 : 1;
-    c.style.gridColumn = `${col} / span ${larga}`;
-    c.style.gridRow = `${riga} / span ${alta}`;
-  } else {
-    c.style.gridColumn = `span ${larga}`;
-    c.style.gridRow = `span ${alta}`;
+type Posto = { w: Widget; col: string; riga: string };
+const TESTO = new Set(["nota", "numero", "tabella", "file"]);
+
+/**
+ * Righe piene, senza buchi. I widget vanno a righe da 12 colonne nell'ordine in cui arrivano
+ * (quello in evidenza nella prima riga, in mezzo); ogni riga si allarga fino a riempire lo
+ * schermo e prende un'altezza proporzionale al suo widget più alto. Da solo, un widget sta al
+ * centro con la sua misura.
+ */
+export function impagina(widget: Widget[], centro?: Widget): { posti: Posto[]; righe: string } {
+  const L = (w: Widget) => Math.max(2, Math.min(12, w.larghezza));
+  const A = (w: Widget) => Math.max(1, Math.min(4, w.altezza));
+  if (widget.length === 1) {
+    const w = widget[0]!;
+    return {
+      posti: [{ w, col: `${Math.floor((12 - L(w)) / 2) + 1} / span ${L(w)}`, riga: `${Math.floor((4 - A(w)) / 2) + 1} / span ${A(w)}` }],
+      righe: "repeat(4, minmax(0, 1fr))",
+    };
   }
+  const righe: Widget[][] = [];
+  let riga: Widget[] = centro ? [centro] : [];
+  let usate = centro ? L(centro) : 0;
+  for (const w of widget) {
+    if (w === centro) continue;
+    if (riga.length && usate + L(w) > 12) { righe.push(riga); riga = []; usate = 0; }
+    riga.push(w);
+    usate += L(w);
+  }
+  if (riga.length) righe.push(riga);
+  // un'ultima riga quasi vuota (un numero da solo) non si allarga su tutto lo schermo:
+  // entra nella riga sopra, che si stringe un po'
+  const somma = (r: Widget[]) => r.reduce((t, w) => t + L(w), 0);
+  if (righe.length > 1 && somma(righe.at(-1)!) <= 4 && somma(righe.at(-2)!) + somma(righe.at(-1)!) <= 16 && righe.at(-2)!.length + righe.at(-1)!.length <= 4) {
+    righe.at(-2)!.push(...righe.pop()!);
+  }
+  if (centro && righe[0]!.length > 1) {
+    const r = righe[0]!.filter((w) => w !== centro);
+    r.splice(Math.floor(r.length / 2), 0, centro);
+    righe[0] = r;
+  }
+  const posti: Posto[] = [];
+  righe.forEach((r, i) => {
+    const tot = somma(r);
+    let col = 1;
+    r.forEach((w, k) => {
+      const dopo = r.length - k - 1; // ne restano: almeno 2 colonne a testa
+      const larga = dopo === 0 ? 13 - col : Math.max(2, Math.min(13 - col - dopo * 2, Math.round((L(w) * 12) / tot)));
+      posti.push({ w, col: `${col} / span ${larga}`, riga: String(i + 1) });
+      col += larga;
+    });
+  });
+  // le righe con un grafico, un'immagine o html si prendono lo spazio; quelle di solo testo
+  // (note, numeri, tabelle, file) sono alte quanto il contenuto, senza cartoni vuoti
+  const grafica = (w: Widget) => !TESTO.has(w.tipo);
+  return {
+    posti,
+    righe: righe.map((r) => (r.some(grafica) ? `minmax(0, ${Math.max(...r.map(A))}fr)` : "minmax(0, max-content)")).join(" "),
+  };
 }
 
 function creaCarta(w: Widget): HTMLElement {
@@ -284,13 +330,27 @@ function tabella(dove: HTMLElement, d: D) {
 function nota(dove: HTMLElement, d: D) {
   const n = document.createElement("div");
   n.className = "nota";
-  // solo **grassetto** e a capo: il resto resta testo
-  for (const [k, pezzo] of String(d.testo ?? "").split(/\*\*/).entries()) {
-    const righe = pezzo.split("\n");
-    righe.forEach((r, i) => {
-      if (i) n.append(document.createElement("br"));
-      if (k % 2) { const b = document.createElement("b"); b.textContent = r; n.append(b); } else n.append(r);
-    });
+  // a paragrafi; una riga tutta in **grassetto** diventa un'etichetta (se finisce con ":")
+  // o un titoletto con il numero acceso ("**1. Prima e dopo**"); dentro il testo, solo **grassetto**
+  for (const riga of String(d.testo ?? "").split("\n")) {
+    const t = riga.trim();
+    if (!t) { n.append(Object.assign(document.createElement("div"), { className: "vuota" })); continue; }
+    const tutta = /^\*\*([^*]+)\*\*$/.exec(t);
+    if (tutta) {
+      const testo = tutta[1]!.trim();
+      if (testo.endsWith(":")) { n.append(Object.assign(document.createElement("div"), { className: "etichetta", textContent: testo.slice(0, -1) })); continue; }
+      const h = Object.assign(document.createElement("div"), { className: "titoletto" });
+      const numero = /^(\d+)[.)]\s*(.*)$/.exec(testo);
+      if (numero) h.append(Object.assign(document.createElement("span"), { className: "n", textContent: numero[1]!.padStart(2, "0") }), numero[2]!);
+      else h.textContent = testo;
+      n.append(h);
+      continue;
+    }
+    const p = document.createElement("p");
+    for (const [k, pezzo] of t.split(/\*\*/).entries()) {
+      if (k % 2) p.append(Object.assign(document.createElement("b"), { textContent: pezzo })); else p.append(pezzo);
+    }
+    n.append(p);
   }
   dove.append(n);
 }

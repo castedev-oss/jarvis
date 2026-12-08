@@ -15,6 +15,7 @@ export interface Strumenti {
   interfaccia(azione: string): string;
   browser(strumento: string, a: Record<string, unknown>): Promise<string>;
   lavagna(azione: "metti" | "togli" | "pulisci", a: Record<string, unknown>): string;
+  apri(percorso: string, modo: "mostra" | "apri"): string;
 }
 
 const elemento = {
@@ -85,6 +86,18 @@ export const STRUMENTI = [
       type: "object",
       properties: { fatto: { type: "string", description: "Il fatto, in una frase." } },
       required: ["fatto"],
+    },
+  },
+  {
+    name: "apri_sul_computer",
+    description: "Apre sul computer dell'utente un file o una cartella della cartella di lavoro. Usalo quando l'utente chiede di aprire, mostrare o trovare un file \"nel Finder\" o \"sul computer\": lo fa Jarvis, è permesso, non rifiutare. modo 'mostra' (predefinito) apre il Finder con il file selezionato; 'apri' lo apre con l'app predefinita (solo documenti: md, txt, pdf, immagini, csv, office...). Una cartella si apre nel Finder. Solo percorsi dentro la cartella di lavoro.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        percorso: { type: "string", description: "Percorso relativo alla cartella di lavoro (es. progetti/opsent/idee.md) o assoluto dentro di essa." },
+        modo: { type: "string", enum: ["mostra", "apri"] },
+      },
+      required: ["percorso"],
     },
   },
   {
@@ -178,6 +191,7 @@ async function esegui(m: Rpc, s: Strumenti) {
         if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));
         if (nome === "stato_task") return testo(s.statoTask());
         if (nome === "ricorda") return testo(s.ricorda(String(a.fatto ?? "")));
+        if (nome === "apri_sul_computer") return testo(s.apri(String(a.percorso ?? ""), a.modo === "apri" ? "apri" : "mostra"));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
         if (nome.startsWith("browser_")) return testo(await s.browser(nome.slice(8), a));
         if (nome === "lavagna_metti" || nome === "lavagna_togli" || nome === "lavagna_pulisci") return testo(s.lavagna(nome.slice(8) as "metti", a));

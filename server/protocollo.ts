@@ -68,7 +68,7 @@ export type Messaggio =
 export type Comando =
   | { t: "imposta-stato"; stato: Stato; etichetta?: string }
   | { t: "demo" }
-  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" } // solo nella pagina di sviluppo
+  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" } // solo nella pagina di sviluppo
   | { t: "log"; testo: string }
   | { t: "ping" }
   | { t: "impostazioni" }

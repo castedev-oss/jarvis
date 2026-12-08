@@ -204,22 +204,49 @@ function scriviChat(chi: "tu" | "lui", testo: string) {
   while (box.children.length > 6) box.firstElementChild?.remove();
 }
 
-// --- Barra di stato ---
+// --- Barra di stato: icone a linea sottile, disegnate qui (niente emoji) ---
+const SVG = (corpo: string, larga = 14) =>
+  `<svg width="${larga}" height="14" viewBox="0 0 ${larga} 14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${corpo}</svg>`;
+const NUVOLA = `<path d="M4 10.5h6.2a2.3 2.3 0 0 0 .3-4.6A3.3 3.3 0 0 0 4.2 5 2.8 2.8 0 0 0 4 10.5z"/>`;
+function iconaCielo(cielo: string) {
+  if (cielo === "sereno") return SVG(`<circle cx="7" cy="7" r="2.6"/><path d="M7 1.2v1.3M7 11.5v1.3M1.2 7h1.3M11.5 7h1.3M2.9 2.9l.9.9M10.2 10.2l.9.9M2.9 11.1l.9-.9M10.2 3.8l.9-.9"/>`);
+  if (cielo === "poco nuvoloso") return SVG(`<circle cx="5" cy="4.6" r="2"/><path d="M5 1v.6M1.4 4.6H2M2.5 2.1l.4.4"/><path d="M5.5 12h5.3a2 2 0 0 0 .2-4 2.8 2.8 0 0 0-5.3-.6A2.3 2.3 0 0 0 5.5 12z"/>`);
+  if (cielo === "nebbia") return SVG(`<path d="M2 5h10M3 8h9M2 11h8"/>`);
+  const sotto = cielo === "neve" ? `<path d="M5 13h.01M7.5 12.5h.01M10 13h.01" stroke-width="1.8"/>`
+    : cielo === "temporale" ? `<path d="M7.6 10.8 6.4 12.6h2l-1.1 1.4"/>`
+    : cielo === "nuvoloso" ? "" : `<path d="M5 12l-.6 1.4M7.6 12l-.6 1.4M10.2 12l-.6 1.4"/>`;
+  return SVG(NUVOLA.replace('10.5', cielo === "nuvoloso" ? "11" : "10.5") + sotto);
+}
+function iconaBatteria(percento: number, carica: boolean) {
+  const w = Math.max(1, Math.round((percento / 100) * 13));
+  return SVG(`<rect x="0.6" y="3.6" width="16" height="7" rx="1.8"/><path d="M18.6 6v2"/>` +
+    `<rect x="2.2" y="5.2" width="${w}" height="3.8" rx="0.8" fill="currentColor" stroke="none"/>` +
+    (carica ? `<path d="M9.8 2.2 7.6 7.2h2.6l-1.7 4.6" stroke="var(--sfondo)" stroke-width="2.6"/><path d="M9.8 2.2 7.6 7.2h2.6l-1.7 4.6"/>` : ""), 20);
+}
+const ICONA_MIC = SVG(`<rect x="4.8" y="1.2" width="4.4" height="7.6" rx="2.2"/><path d="M2.8 7a4.2 4.2 0 0 0 8.4 0M7 11.2v1.6"/>`);
+const ICONA_MIC_NO = SVG(`<rect x="4.8" y="1.2" width="4.4" height="7.6" rx="2.2"/><path d="M2.8 7a4.2 4.2 0 0 0 8.4 0M7 11.2v1.6M1.5 1.5l11 11"/>`);
+// il cervello: un anello di puntini, come la sfera
+const ICONA_CERVELLO = SVG(Array.from({ length: 8 }, (_, i) => {
+  const a = (i / 8) * Math.PI * 2;
+  return `<circle cx="${(7 + Math.cos(a) * 4.6).toFixed(2)}" cy="${(7 + Math.sin(a) * 4.6).toFixed(2)}" r="0.9" fill="currentColor" stroke="none"/>`;
+}).join("") + `<circle cx="7" cy="7" r="1.3" fill="currentColor" stroke="none"/>`);
+
 function mostraSistema(s: InfoSistema) {
-  const box = $("stato-sistema");
-  const voci: HTMLElement[] = [];
-  const conPallino = (colore: string, testo: string) => {
-    const span = el("span");
-    const p = el("i", "pallino");
-    p.style.background = colore;
-    span.append(p, testo);
+  const voce = (icona: string, testo: string, classe = "") => {
+    const span = el("span", classe);
+    const i = el("i", "icona");
+    i.innerHTML = icona; // SVG costante, scritto qui sopra
+    span.append(i, el("b", "", testo));
     return span;
   };
-  voci.push(conPallino("#5EEAD4", s.cervello));
-  if (s.meteo) voci.push(el("span", "", `${s.meteo.citta} ${s.meteo.gradi}° ${s.meteo.cielo}`));
-  if (s.batteria) voci.push(el("span", s.batteria.percento <= 15 && !s.batteria.carica ? "basso" : "", `${s.batteria.carica ? "⚡" : "▮"} ${s.batteria.percento}%`));
-  voci.push(conPallino(micAcceso ? "#4ADE80" : "#F87171", micAcceso ? (s.eco ? "microfono · eco tolta" : "microfono") : "microfono spento"));
-  box.replaceChildren(...voci);
+  const voci = [voce(ICONA_CERVELLO, s.cervello, "cervello")];
+  if (s.meteo) voci.push(voce(iconaCielo(s.meteo.cielo), `${s.meteo.gradi}° ${s.meteo.citta}`));
+  if (s.batteria) {
+    const basso = s.batteria.percento <= 15 && !s.batteria.carica;
+    voci.push(voce(iconaBatteria(s.batteria.percento, s.batteria.carica), `${s.batteria.percento}%`, basso ? "basso" : s.batteria.carica ? "carica" : ""));
+  }
+  voci.push(voce(micAcceso ? ICONA_MIC : ICONA_MIC_NO, micAcceso ? (s.eco ? "eco tolta" : "microfono") : "microfono spento", micAcceso ? "mic" : "mic spento"));
+  $("stato-sistema").replaceChildren(...voci);
 }
 let micAcceso = true;
 let ultimoSistema: InfoSistema | null = null;
@@ -374,11 +401,11 @@ if (vista === "sviluppo") {
       if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
-  const lav = (quale: "una" | "tante" | "vuota" | "operai", testo: string) => {
+  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo", testo: string) => {
     const b = document.createElement("button");
     b.textContent = testo;
     b.onclick = () => invia({ t: "lavagna-demo", quale });
     return b;
   };
-  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), form, vol);
+  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), form, vol);
 }
