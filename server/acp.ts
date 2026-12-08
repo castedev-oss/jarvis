@@ -55,12 +55,13 @@ export interface OpzioniAgente {
 
 type OpzioneConfig = { id: string; category?: string | null; currentValue?: string; options?: ({ value: string; name?: string } | { group: string; options: { value: string; name?: string }[] })[] };
 
-/** I modelli che l'agente offre, da una risposta di session/new o session/load. */
-export function modelliDa(configOptions: unknown): { id: string; corrente?: string; valori: string[] } | null {
+/** I modelli che l'agente offre, da una risposta di session/new o session/load (con il nome da mostrare). */
+export function modelliDa(configOptions: unknown): { id: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null {
   const o = (Array.isArray(configOptions) ? configOptions as OpzioneConfig[] : []).find((x) => x.category === "model" || x.id === "model");
   if (!o) return null;
-  const valori = (o.options ?? []).flatMap((x) => ("value" in x ? [x.value] : x.options.map((y) => y.value)));
-  return { id: o.id, corrente: o.currentValue, valori };
+  const tutte = (o.options ?? []).flatMap((x) => ("value" in x ? [x] : x.options));
+  const nomi = Object.fromEntries(tutte.filter((x) => x.name && x.name !== x.value).map((x) => [x.value, x.name!]));
+  return { id: o.id, corrente: o.currentValue, valori: tutte.map((x) => x.value), nomi };
 }
 
 /** Limiti dell'abbonamento Claude da un usage_update (claude-agent-acp li mette in `_meta`). */
@@ -118,7 +119,7 @@ export class Agente {
   /** istruzioni da dare nel primo messaggio (agenti senza `_meta.systemPrompt`) */
   private daDire = new Map<string, string>();
   /** modelli offerti dall'agente nell'ultima sessione aperta */
-  modelli: { corrente?: string; valori: string[] } | null = null;
+  modelli: { corrente?: string; valori: string[]; nomi: Record<string, string> } | null = null;
   info: InitializeResponse | null = null;
 
   constructor(private opz: OpzioniAgente) {}
@@ -199,7 +200,7 @@ export class Agente {
   private async scegliModello(sessionId: string, configOptions: unknown) {
     const m = modelliDa(configOptions);
     if (!m) return;
-    this.modelli = { corrente: m.corrente, valori: m.valori };
+    this.modelli = { corrente: m.corrente, valori: m.valori, nomi: m.nomi };
     const voluto = this.opz.modello?.().trim();
     if (!voluto || voluto === m.corrente) return;
     if (!m.valori.includes(voluto)) { this.opz.log?.(`modello «${voluto}» non offerto da ${this.opz.cervello}: resta ${m.corrente}`); return; }

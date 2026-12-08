@@ -107,6 +107,8 @@ export interface StatoCervello {
   id: string;
   stato: "controllo" | "pronto" | "login" | "manca" | "errore";
   dettaglio?: string;
+  /** I modelli che l'agente offre (dalla sessione di prova): quello predefinito e l'elenco. */
+  modelli?: { corrente?: string; opzioni: { id: string; nome: string }[] };
 }
 
 /** server -> HUD */
@@ -132,9 +134,9 @@ export type Messaggio =
   | { t: "consumi" } & InfoConsumi
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
-  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { corrente?: string; valori: string[] } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
+  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
   | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; cervelli: StatoCervello[]; modelli: InfoModello[];
-      aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; whisper: string; voce: string; nome: string } }
+      aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)
   /** solo in sviluppo: la pagina apre un'altra pagina */
   | { t: "vai"; dove: "/benvenuto" | "/impostazioni" }

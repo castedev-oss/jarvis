@@ -414,7 +414,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       rispondi({
         t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), aiuto: AIUTO, modelli: elenco(),
         cervelli: (provati ?? CERVELLI.map((id) => ({ id, stato: "controllo" as const }))),
-        config: { cervello: config.cervello, whisper: config.whisper, voce: config.voce, nome: config.nome },
+        config: { cervello: config.cervello, modello: config.modello, whisper: config.whisper, voce: config.voce, nome: config.nome },
       });
       if (!provati) void provaCervelli();
       break;
@@ -460,7 +460,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await avviaOrecchie();
       }
       if (prima.nome !== config.nome) cambiaNome(prima.nome);
-      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome) direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
+      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome) direttore.cambiaCervello().then(() => invia(infoImpostazioni()), (e) => invia({ t: "avviso", testo: String(e) }));
       if (prima.meteo !== config.meteo || prima.cervello !== config.cervello) void sistema.aggiorna();
       if (JSON.stringify(prima.hud) !== JSON.stringify(config.hud)) invia({ t: "aspetto", ...infoAspetto(config, p.cartella) });
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });

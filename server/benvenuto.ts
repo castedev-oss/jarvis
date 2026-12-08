@@ -101,7 +101,11 @@ export async function provaCervello(cervello: Cervello, cartella: string, attesa
   const tempo = new Promise<never>((_, no) => setTimeout(() => no(new Error("non risponde")), attesa));
   try {
     await Promise.race([(async () => { await agente.avvia(); await agente.nuovaSessione(cartella); })(), tempo]);
-    return { id: cervello, stato: "pronto" };
+    const m = agente.modelli;
+    return {
+      id: cervello, stato: "pronto",
+      modelli: m?.valori.length ? { corrente: m.corrente, opzioni: m.valori.map((id) => ({ id, nome: m.nomi[id] ?? id })) } : undefined,
+    };
   } catch (e) {
     const testo = `${e instanceof Error ? e.message : String(e)} ${JSON.stringify((e as { data?: unknown })?.data ?? "")} ${log.join(" ")}`;
     const codice = (e as { code?: number })?.code;

@@ -23,6 +23,8 @@ let dati: Dati | null = null;
 let modelli: InfoModello[] = [];
 const cervelli = new Map<string, StatoCervello>();
 let cervelloScelto = "";
+/** Modello dell'agente scelto: "" vuol dire quello predefinito dell'agente. */
+let modelloAgente = "";
 let profiloScelto: InfoProfilo["id"] | "personalizzato" = "equilibrato";
 let passo: Passo = "inizio";
 let nome = "Jarvis";
@@ -81,11 +83,48 @@ function mostraAgenti() {
       } else riga.innerHTML = `<span>${testo(s.dettaglio ?? "l'agente non ha risposto")}</span>`;
       a.append(riga);
     }
-    a.onclick = () => { if (s.stato === "pronto") { cervelloScelto = id; mostraAgenti(); } };
+    a.onclick = () => {
+      if (s.stato !== "pronto" || id === cervelloScelto) return;
+      cervelloScelto = id;
+      modelloAgente = id === dati?.config.cervello ? dati.config.modello : "";
+      mostraAgenti();
+    };
     return a;
   }));
   $<HTMLButtonElement>("avanti-cervello").disabled = cervelli.get(cervelloScelto)?.stato !== "pronto";
+  mostraModelliAgente();
 }
+
+/** I modelli che l'agente scelto offre: il predefinito in cima, quelli di OpenCode divisi per fornitore. */
+function mostraModelliAgente() {
+  const s = cervelli.get(cervelloScelto);
+  const m = s?.stato === "pronto" ? s.modelli : undefined;
+  $("scelta-modello").hidden = !m;
+  if (!m) return;
+  $("nome-modello").textContent = NOMI[cervelloScelto] ?? cervelloScelto;
+  const nomeDi = (id: string) => m.opzioni.find((o) => o.id === id)?.nome.replace(/^[^/]+\//, "") ?? id;
+  const sel = $<HTMLSelectElement>("modello-agente");
+  const pred = new Option(`predefinito${m.corrente ? ` (${nomeDi(m.corrente)})` : ""}`, "");
+  const gruppi = new Map<string, HTMLOptionElement[]>();
+  for (const o of m.opzioni) {
+    if (o.id === "default") continue; // c'è già "predefinito"
+    const fornitore = o.id.includes("/") ? o.id.split("/")[0]! : "";
+    gruppi.set(fornitore, [...(gruppi.get(fornitore) ?? []), new Option(nomeDi(o.id), o.id)]);
+  }
+  const parti: (HTMLOptionElement | HTMLOptGroupElement)[] = [pred];
+  for (const [fornitore, opzioni] of gruppi) {
+    if (!fornitore || gruppi.size === 1) { parti.push(...opzioni); continue; }
+    const g = document.createElement("optgroup");
+    g.label = fornitore;
+    g.append(...opzioni);
+    parti.push(g);
+  }
+  sel.replaceChildren(...parti);
+  if (!m.opzioni.some((o) => o.id === modelloAgente)) modelloAgente = "";
+  sel.value = modelloAgente;
+  $("nota-modello").textContent = m.opzioni.length > 1 ? `${m.opzioni.length} disponibili col tuo account` : "";
+}
+$<HTMLSelectElement>("modello-agente").onchange = (e) => { modelloAgente = (e.target as HTMLSelectElement).value; };
 
 /** Sceglie da solo il cervello: quello della config se risponde, altrimenti il primo pronto. */
 function scegliCervello() {
@@ -100,7 +139,7 @@ $("ricontrolla").onclick = () => {
   invia({ t: "benvenuto-prova" });
 };
 $("avanti-cervello").onclick = () => {
-  invia({ t: "salva", modifiche: { cervello: cervelloScelto } });
+  invia({ t: "salva", modifiche: { cervello: cervelloScelto, modello: modelloAgente } });
   mostraMacchina();
   vai("profilo");
 };
@@ -178,7 +217,11 @@ for (const id of ["p-whisper", "p-voce"]) {
 
 $("avanti-profilo").onclick = () => {
   const s = scelta();
-  invia({ t: "salva", modifiche: { whisper: s.whisper, voce: s.voce, ...(s.cervello ? { cervello: s.cervello } : {}) } });
+  // "Tutto in locale" porta su OpenCode: se cambia agente, il modello diventa uno di Ollama (se c'è)
+  const locale = s.cervello && s.cervello !== cervelloScelto
+    ? { cervello: s.cervello, modello: cervelli.get(s.cervello)?.modelli?.opzioni.find((o) => o.id.startsWith("ollama/"))?.id ?? "" }
+    : {};
+  invia({ t: "salva", modifiche: { whisper: s.whisper, voce: s.voce, ...locale } });
   if (!s.mancano.length) { vai("microfono"); return; }
   vai("download");
   void scaricaTutto(s.mancano);
@@ -339,6 +382,7 @@ function connetti() {
         modelli = m.modelli;
         for (const c of m.cervelli) cervelli.set(c.id, c);
         cervelloScelto = m.config.cervello;
+        modelloAgente = m.config.modello;
         scegliCervello();
         profiloScelto = m.consigliato;
         const consigliato = m.profili.find((x) => x.id === profiloScelto)!;

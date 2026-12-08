@@ -16,6 +16,31 @@ const progressi = new Map<string, { stato: string; progresso?: number; errore?: 
 
 function invia(m: object) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
 
+/** I modelli che offre l'agente acceso, con il loro nome; quelli di OpenCode divisi per fornitore. */
+function mostraModelliCervello(c: ConfigVista, m: Extract<Messaggio, { t: "impostazioni" }>["modelliCervello"]) {
+  const sel = $<HTMLSelectElement>("modello");
+  const mio = m && m.cervello === c.cervello ? m : null;
+  const nome = (id: string) => (mio?.nomi[id] ?? id).replace(/^[^/]+\//, "");
+  const parti: (HTMLOptionElement | HTMLOptGroupElement)[] = [new Option(`predefinito${mio?.corrente ? ` (${nome(mio.corrente)})` : ""}`, "")];
+  const gruppi = new Map<string, HTMLOptionElement[]>();
+  for (const id of mio?.valori ?? []) {
+    if (id === "default") continue;
+    const f = id.includes("/") ? id.split("/")[0]! : "";
+    gruppi.set(f, [...(gruppi.get(f) ?? []), new Option(nome(id), id)]);
+  }
+  for (const [f, opzioni] of gruppi) {
+    if (!f || gruppi.size === 1) { parti.push(...opzioni); continue; }
+    const g = document.createElement("optgroup");
+    g.label = f;
+    g.append(...opzioni);
+    parti.push(g);
+  }
+  // un modello salvato che l'agente non offre (o non ancora): resta visibile
+  if (c.modello && !mio?.valori.includes(c.modello)) parti.push(new Option(c.modello, c.modello));
+  sel.replaceChildren(...parti);
+  sel.value = c.modello ?? "";
+}
+
 function salva(modifiche: Record<string, unknown>) {
   invia({ t: "salva", modifiche });
   $("salvato").textContent = "Salvato.";
@@ -80,8 +105,7 @@ function mostra(i: Info) {
     return o;
   }));
   $<HTMLInputElement>("nome").value = c.nome;
-  $<HTMLInputElement>("modello").value = c.modello ?? "";
-  $("modelli-cervello").replaceChildren(...(i.modelliCervello?.valori ?? []).map((v) => new Option(v, v)));
+  mostraModelliCervello(c, i.modelliCervello);
   $<HTMLSelectElement>("cervello").value = c.cervello;
   $<HTMLSelectElement>("aspetto").value = c.aspetto;
   $<HTMLInputElement>("operai").value = String(c.operai_max);
@@ -167,11 +191,15 @@ $("prova").onclick = () => invia({ t: "prova-voce" });
 $<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${Number((e.target as HTMLInputElement).value).toFixed(1)} s`; };
 $<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
 $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
-$<HTMLSelectElement>("cervello").onchange = (e) => salva({ cervello: (e.target as HTMLSelectElement).value });
+// un altro agente ha altri modelli: si riparte da quello predefinito, l'elenco arriva quando l'agente è partito
+$<HTMLSelectElement>("cervello").onchange = (e) => {
+  salva({ cervello: (e.target as HTMLSelectElement).value, modello: "" });
+  $("modello").replaceChildren(new Option("predefinito (avvio l'agente…)", ""));
+};
 $<HTMLSelectElement>("aspetto").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
 $<HTMLInputElement>("operai").onchange = (e) => salva({ operai_max: Number((e.target as HTMLInputElement).value) });
 $<HTMLInputElement>("nome").onchange = (e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) salva({ nome: v }); };
-$<HTMLInputElement>("modello").onchange = (e) => salva({ modello: (e.target as HTMLInputElement).value.trim() });
+$<HTMLSelectElement>("modello").onchange = (e) => salva({ modello: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("forma-riposo").onchange = (e) => {
   const v = (e.target as HTMLSelectElement).value;
   $("riga-logo").hidden = v !== "logo";

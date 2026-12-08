@@ -101,7 +101,9 @@ test("limiti dell'abbonamento: Claude da usage_update, Codex dal registro della 
 
 test("modelli: dall'opzione di categoria model", () => {
   expect(modelliDa([{ id: "mode", category: "mode", currentValue: "build", options: [] }, { id: "model", category: "model", currentValue: "opencode/big-pickle", options: [{ value: "opencode/big-pickle" }, { group: "g", options: [{ value: "ollama/qwen3:8b" }] }] }]))
-    .toEqual({ id: "model", corrente: "opencode/big-pickle", valori: ["opencode/big-pickle", "ollama/qwen3:8b"] });
+    .toEqual({ id: "model", corrente: "opencode/big-pickle", valori: ["opencode/big-pickle", "ollama/qwen3:8b"], nomi: {} });
+  expect(modelliDa([{ id: "model", currentValue: "default", options: [{ value: "default", name: "Default (Opus)" }, { value: "sonnet", name: "sonnet" }] }])!.nomi)
+    .toEqual({ default: "Default (Opus)" });
   expect(modelliDa(undefined)).toBeNull();
 });
 

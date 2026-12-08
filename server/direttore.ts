@@ -242,7 +242,7 @@ export class Direttore {
   async chiudi() { await this.capo?.chiudi(); }
 
   /** Modelli offerti dal cervello del capo (dalla sessione aperta), per le Impostazioni. */
-  modelli() { return this.capo?.modelli ?? null; }
+  modelli() { return this.capo?.modelli ? { cervello: this.capo.cervello, ...this.capo.modelli } : null; }
 
   /** Impronta di quello che il capo sa all'inizio di una sessione: istruzioni e strumenti MCP. */
   private firma() {

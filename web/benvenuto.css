@@ -66,6 +66,10 @@ canvas.sfera { display: block; }
 .comando b { color: var(--testo); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
 .comando .copia { color: var(--tenue); }
 .comando .copia:hover { color: var(--testo); }
+.scelta-modello { margin-top: 16px; display: flex; gap: 14px; align-items: center; font-size: 14px; color: var(--tenue); }
+.scelta-modello b { color: var(--testo); font-weight: 500; }
+.scelta-modello select { font: inherit; color: var(--testo); background: var(--pannello); border: 1px solid var(--bordo2); border-radius: 10px; padding: 8px 12px; min-width: 280px; }
+.scelta-modello select:focus { outline: none; border-color: var(--ascolto); }
 .avviso-costi { margin-top: 18px; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--tenue); }
 .avviso-costi svg { color: var(--ok); flex: none; }
 
