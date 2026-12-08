@@ -10,7 +10,7 @@ import { salvaProcedura, togliProcedura } from "./procedure.ts";
 import { Diario, richiamo } from "./memoria.ts";
 import { adesso, Agenda } from "./agenda.ts";
 import { CHIEDE_APPUNTI, CHIEDE_SCHERMO, fotoSchermo, leggiAppunti } from "./vedere.ts";
-import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverConnettori } from "./connettori.ts";
+import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, nuovoConnettore, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
@@ -620,6 +620,15 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (!nuovo) { rispondi({ t: "avviso", testo: "Serve un indirizzo valido, che inizi con http:// o https://" }); break; }
       if (config.connettori.some((x) => x.nome === nuovo.nome)) break;
       cambiaConnettori([...config.connettori, nuovo]);
+      break;
+    }
+    case "connettore-nuovo": {
+      const n = nuovoConnettore({ nome: c.nome, dove: c.dove, chiave: c.chiave, variabile: c.variabile });
+      if (typeof n === "string") { rispondi({ t: "avviso", testo: n }); break; }
+      if (config.connettori.some((x) => x.nome === n.connettore.nome)) { rispondi({ t: "avviso", testo: `C'è già un connettore che si chiama ${n.connettore.nome}` }); break; }
+      try { for (const [k, v] of Object.entries(n.chiavi)) salvaChiave(k, v); } catch (e) { rispondi({ t: "avviso", testo: e instanceof Error ? e.message : String(e) }); break; }
+      saltatiDetti.clear();
+      cambiaConnettori([...config.connettori, n.connettore]);
       break;
     }
     case "connettore-attivo":

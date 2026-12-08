@@ -267,7 +267,38 @@ function campoChiave(nome: string) {
   return f;
 }
 
+let connettoriPrima = -1;
+let nuovoInAttesa = false;
+
+/** Il modulo per un server MCP scritto a mano. */
+function moduloConnettore() {
+  const f = $("connettore-nuovo") as HTMLFormElement;
+  const dove = $("cn-dove") as HTMLTextAreaElement;
+  const chiave = $("cn-chiave") as HTMLInputElement;
+  const variabile = $("cn-variabile") as HTMLInputElement;
+  const aggiorna = () => {
+    const v = dove.value.trim();
+    // la variabile serve solo a un comando con la chiave
+    $("cn-riga-variabile").hidden = !v || v.startsWith("{") || /^https?:\/\//i.test(v) || !chiave.value.trim();
+  };
+  dove.oninput = aggiorna;
+  chiave.oninput = aggiorna;
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (!dove.value.trim()) return;
+    nuovoInAttesa = true;
+    invia({ t: "connettore-nuovo", nome: ($("cn-nome") as HTMLInputElement).value.trim(), dove: dove.value.trim(), chiave: chiave.value.trim(), variabile: variabile.value.trim() });
+  };
+}
+
 function mostraConnettori(miei: InfoConnettore[], catalogo: PresetConnettore[]) {
+  if (nuovoInAttesa && connettoriPrima >= 0 && miei.length > connettoriPrima) {
+    nuovoInAttesa = false;
+    ($("connettore-nuovo") as HTMLFormElement).reset();
+    $("cn-riga-variabile").hidden = true;
+    avviso("connettore aggiunto");
+  }
+  connettoriPrima = miei.length;
   const box = $("connettori-miei");
   box.hidden = !miei.length;
   box.replaceChildren(...miei.map((c) => {
@@ -480,6 +511,7 @@ function connetti() {
   ws.onclose = () => setTimeout(connetti, 800);
 }
 connetti();
+moduloConnettore();
 
 // il menu segue la sezione che si sta guardando
 const voci = [...document.querySelectorAll<HTMLAnchorElement>("#menu a")];

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CATALOGO, catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, leggiConnettori, serverConnettori } from "./connettori.ts";
+import { CATALOGO, catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, leggiConnettori, nuovoConnettore, dividiComando, serverConnettori } from "./connettori.ts";
 
 const chiavi: Record<string, string> = { NOTION_TOKEN: "ntn_x", GITHUB_TOKEN: "ghp_y", ANTHROPIC_API_KEY: "sk-ant" };
 const chiave = (n: string) => chiavi[n];
@@ -60,4 +60,42 @@ test("dal catalogo: Home Assistant vuole un indirizzo", () => {
   // ogni preset ripassa la pulizia della config
   for (const p of CATALOGO) expect(leggiConnettori([daCatalogo(p.id, "http://casa.local")])).toHaveLength(1);
   expect(catalogoVista().find((p) => p.id === "context7")!.chiavi).toEqual([]);
+});
+
+test("dividiComando rispetta le virgolette", () => {
+  expect(dividiComando(`npx -y "@scope/server mcp" '/a b' ""`)).toEqual(["npx", "-y", "@scope/server mcp", "/a b", ""]);
+});
+
+test("nuovo connettore da indirizzo, con la chiave nel .env e non nella config", () => {
+  const n = nuovoConnettore({ nome: "Opsent", dove: "https://mcp.getopsent.com/mcp", chiave: "abc123" });
+  if (typeof n === "string") throw new Error(n);
+  expect(n.connettore).toMatchObject({ nome: "opsent", attivo: true, url: "https://mcp.getopsent.com/mcp", intestazioni: { Authorization: "${OPSENT_TOKEN}" } });
+  expect(n.chiavi).toEqual({ OPSENT_TOKEN: "Bearer abc123" });
+  expect(JSON.stringify(n.connettore)).not.toContain("abc123");
+  const senza = nuovoConnettore({ dove: "https://mcp.getopsent.com/mcp" });
+  if (typeof senza === "string") throw new Error(senza);
+  expect(senza.connettore.nome).toBe("getopsent");
+  expect(senza.chiavi).toEqual({});
+});
+
+test("nuovo connettore da comando, con la variabile scelta", () => {
+  const n = nuovoConnettore({ nome: "files", dove: `npx -y @modelcontextprotocol/server-filesystem "/tmp/a b"`, chiave: "k", variabile: "api key" });
+  if (typeof n === "string") throw new Error(n);
+  expect(n.connettore).toMatchObject({ comando: "npx", argomenti: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp/a b"], ambiente: { API_KEY: "${API_KEY}" } });
+  expect(nuovoConnettore({ nome: "x", dove: "npx srv", chiave: "k" })).toBeString();
+  expect(nuovoConnettore({ nome: "x", dove: "npx srv", chiave: "k", variabile: "ANTHROPIC_API_KEY" })).toBeString();
+});
+
+test("nuovo connettore dal JSON di mcpServers: i segreti passano nel .env", () => {
+  const n = nuovoConnettore({ dove: JSON.stringify({ mcpServers: { opsent: { type: "http", url: "https://mcp.getopsent.com/mcp", headers: { Authorization: "Bearer zzz" } } } }) });
+  if (typeof n === "string") throw new Error(n);
+  expect(n.connettore).toMatchObject({ nome: "opsent", url: "https://mcp.getopsent.com/mcp", intestazioni: { Authorization: "${OPSENT_AUTHORIZATION}" } });
+  expect(n.chiavi).toEqual({ OPSENT_AUTHORIZATION: "Bearer zzz" });
+  const s = nuovoConnettore({ dove: JSON.stringify({ notion: { command: "npx", args: ["-y", "@notionhq/notion-mcp-server"], env: { NOTION_TOKEN: "ntn_1" } } }) });
+  if (typeof s === "string") throw new Error(s);
+  expect(s.connettore).toMatchObject({ nome: "notion", comando: "npx", ambiente: { NOTION_TOKEN: "${NOTION_TOKEN}" } });
+  expect(s.chiavi).toEqual({ NOTION_TOKEN: "ntn_1" });
+  expect(nuovoConnettore({ dove: "{rotto" })).toBeString();
+  expect(nuovoConnettore({ dove: JSON.stringify({ a: { url: "https://a" }, b: { url: "https://b" } }) })).toBeString();
+  expect(nuovoConnettore({ dove: JSON.stringify({ x: { command: "npx", env: { OPENAI_API_KEY: "sk" } } }) })).toBeString();
 });

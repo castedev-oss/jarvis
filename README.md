@@ -161,7 +161,7 @@ Un connettore è un server [MCP](https://modelcontextprotocol.io) che dà a Jarv
 
 - Nelle Impostazioni, sezione Connettori, scegli dal catalogo e premi "Aggiungi". Se serve una chiave, la scrivi lì: finisce nel file `.env` dei dati dell'app, fuori dalla cartella di lavoro, e non viene più mostrata.
 - Prima di cambiare qualcosa con un connettore (creare, cancellare, inviare, accendere) Jarvis ti chiede conferma a voce.
-- Altri server MCP si aggiungono a mano in `connettori` dentro `.jarvis/config.yaml`. Le chiavi si scrivono come `${NOME}` e Jarvis le prende dal `.env` solo quando avvia l'agente:
+- Qualsiasi altro server MCP si aggiunge nella stessa sezione, sotto "Un altro server MCP": un nome, poi l'indirizzo (`https://.../mcp`), il comando che lo avvia (`npx -y pacchetto`) o la configurazione JSON della sua guida, così com'è (anche con `mcpServers`). La chiave, se serve, va nel suo campo: per un indirizzo diventa l'intestazione `Authorization` (con `Bearer` davanti), per un comando la variabile che scrivi tu. Anche le chiavi scritte nel JSON finiscono nel `.env`, mai nella config. Si possono scrivere anche a mano in `connettori` dentro `.jarvis/config.yaml`. Le chiavi si scrivono come `${NOME}` e Jarvis le prende dal `.env` solo quando avvia l'agente:
   ```yaml
   connettori:
     - nome: notion

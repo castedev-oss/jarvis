@@ -191,7 +191,7 @@ A connector is an [MCP](https://modelcontextprotocol.io) server that gives Jarvi
 
 - In the settings, Connettori section, pick one from the catalog and press "Aggiungi" (Add). If it needs a key, type it there: it goes into the `.env` file in the app data folder, outside the working folder, and is never shown again.
 - Before changing anything through a connector (creating, deleting, sending, switching on) Jarvis asks you out loud.
-- Other MCP servers can be added by hand under `connettori` in `.jarvis/config.yaml`. Keys are written as `${NAME}` and Jarvis reads them from `.env` only when it starts the agent:
+- Any other MCP server goes in the same section, under "Un altro server MCP": a name, then the address (`https://.../mcp`), the command that starts it (`npx -y package`) or the JSON config from its guide, as it is (`mcpServers` included). The key, if needed, has its own field: for an address it becomes the `Authorization` header (with `Bearer` in front), for a command the variable you name. Keys written inside the JSON also end up in `.env`, never in the config. You can also write them by hand under `connettori` in `.jarvis/config.yaml`. Keys are written as `${NAME}` and Jarvis reads them from `.env` only when it starts the agent:
   ```yaml
   connettori:
     - nome: notion

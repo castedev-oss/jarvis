@@ -180,3 +180,89 @@ export function infoConnettori(lista: Connettore[], chiave: (n: string) => strin
     chiavi: chiaviDi(c).map((n) => ({ nome: n, presente: !chiaveVietata(n) && !!chiave(n) })),
   }));
 }
+
+/** Divide una riga di comando come la shell, con le virgolette ("a b" o 'a b'), senza eseguire niente. */
+export function dividiComando(riga: string): string[] {
+  const out: string[] = [];
+  let cur = "", q: string | null = null, dentro = false;
+  for (const ch of riga.trim()) {
+    if (q) { if (ch === q) q = null; else cur += ch; continue; }
+    if (ch === '"' || ch === "'") { q = ch; dentro = true; continue; }
+    if (/\s/.test(ch)) { if (cur || dentro) out.push(cur); cur = ""; dentro = false; continue; }
+    cur += ch;
+  }
+  if (cur || dentro) out.push(cur);
+  return out;
+}
+
+export interface Nuovo { connettore: Connettore; /** valori da mettere nel .env, mai nella config */ chiavi: Record<string, string> }
+
+const nomeVariabile = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "C_$1").slice(0, 50);
+
+/**
+ * Un connettore scritto a mano nelle Impostazioni. `dove` è un indirizzo (http o https), una riga di
+ * comando, oppure la configurazione JSON che i server MCP danno di solito ({"mcpServers": {...}}).
+ * `chiave` (facoltativa) va nel .env: per un indirizzo diventa l'intestazione Authorization
+ * (con "Bearer " davanti se non ha già uno schema), per un comando la variabile `variabile`.
+ * I valori segreti trovati nel JSON finiscono anche loro nel .env, e nella config resta `${NOME}`.
+ */
+export function nuovoConnettore(dati: { nome?: string; dove?: string; chiave?: string; variabile?: string }): Nuovo | string {
+  const dove = (dati.dove ?? "").trim();
+  if (!dove) return "Scrivi l'indirizzo, il comando o la configurazione JSON del server";
+  let o: Record<string, unknown>;
+  let nomeJson: string | undefined;
+  if (dove.startsWith("{")) {
+    let j: unknown;
+    try { j = JSON.parse(dove); } catch { return "Il JSON non si legge: controlla virgole e parentesi"; }
+    let x = j as Record<string, unknown>;
+    if (x && typeof x === "object" && x.mcpServers && typeof x.mcpServers === "object") x = x.mcpServers as Record<string, unknown>;
+    if (x && typeof x === "object" && !("url" in x) && !("command" in x)) {
+      const voci = Object.entries(x).filter(([, v]) => v && typeof v === "object");
+      if (voci.length !== 1) return "Nel JSON ci dev'essere un server solo";
+      nomeJson = voci[0]![0];
+      x = voci[0]![1] as Record<string, unknown>;
+    }
+    o = { url: x.url, intestazioni: x.headers, comando: x.command, argomenti: x.args, ambiente: x.env };
+  } else if (/^https?:\/\//i.test(dove)) {
+    o = { url: dove };
+  } else {
+    const parti = dividiComando(dove);
+    if (!parti.length) return "Comando vuoto";
+    o = { comando: parti[0], argomenti: parti.slice(1) };
+  }
+  const nome = nomeConnettore(dati.nome || nomeJson || (typeof o.url === "string" ? new URL(o.url).hostname.split(".").slice(-2, -1)[0] : String(o.comando ?? "")));
+  if (!nome) return "Dai un nome al connettore";
+  const [c] = leggiConnettori([{ nome, attivo: true, ...o }]);
+  if (!c) return typeof o.url === "string" ? "L'indirizzo deve iniziare con http:// o https://" : "Manca il comando";
+  const chiavi: Record<string, string> = {};
+  const base = nomeVariabile(nome);
+  // segreti scritti in chiaro nel JSON: nel .env, e nella config il riferimento
+  const sposta = (m: Record<string, string> | undefined, pref: string) => {
+    for (const [k, v] of Object.entries(m ?? {})) {
+      if (!v || /^\$\{[A-Z][A-Z0-9_]*\}$/.test(v)) continue;
+      const n = pref ? `${base}_${nomeVariabile(k)}` : nomeVariabile(k);
+      if (chiaveVietata(n)) return `${n}: è una chiave di un agente, non si può usare`;
+      chiavi[n] = v;
+      m![k] = `\${${n}}`;
+    }
+    return null;
+  };
+  const err = sposta(c.intestazioni, "h") ?? sposta(c.ambiente, "");
+  if (err) return err;
+  const segreto = (dati.chiave ?? "").trim();
+  if (segreto) {
+    if (c.url) {
+      const n = `${base}_TOKEN`;
+      chiavi[n] = /^\S+\s+\S/.test(segreto) ? segreto : `Bearer ${segreto}`;
+      c.intestazioni = { ...c.intestazioni, Authorization: `\${${n}}` };
+    } else {
+      const n = nomeVariabile(dati.variabile ?? "");
+      if (!n) return "Scrivi il nome della variabile in cui il programma si aspetta la chiave (per esempio API_KEY)";
+      if (chiaveVietata(n)) return `${n}: è una chiave di un agente, non si può usare`;
+      chiavi[n] = segreto;
+      c.ambiente = { ...c.ambiente, [n]: `\${${n}}` };
+    }
+  }
+  for (const [n, v] of Object.entries(chiavi)) if (/["\n\r]/.test(v)) return `${n}: la chiave non può contenere virgolette o a capo`;
+  return { connettore: c, chiavi };
+}

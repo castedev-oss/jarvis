@@ -177,6 +177,8 @@ export type Comando =
   | { t: "scarica"; id: string }
   /** connettori: dal catalogo (con l'indirizzo se serve), acceso o spento, tolto; una chiave va nel .env dei dati dell'app */
   | { t: "connettore-aggiungi"; id: string; url?: string }
+  /** connettore scritto a mano: indirizzo, comando o JSON di mcpServers; la chiave va nel .env */
+  | { t: "connettore-nuovo"; nome?: string; dove: string; chiave?: string; variabile?: string }
   | { t: "connettore-attivo"; nome: string; attivo: boolean }
   | { t: "connettore-togli"; nome: string }
   | { t: "chiave"; nome: string; valore: string }

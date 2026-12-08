@@ -173,7 +173,27 @@
       <div class="scheda" id="connettori-miei"></div>
       <h3>Da aggiungere</h3>
       <div class="scheda" id="catalogo"></div>
-      <p class="nota">Le chiavi finiscono nel file <code>.env</code> dei dati dell'app, fuori dalla cartella di lavoro, e non vengono più mostrate. Altri server MCP si aggiungono a mano in <code>connettori</code> dentro <code>.jarvis/config.yaml</code>.</p>
+      <h3>Un altro server MCP</h3>
+      <form class="scheda" id="connettore-nuovo" autocomplete="off">
+        <div class="riga">
+          <div class="testo"><b>Nome</b><p>Come lo chiami tu; se lo lasci vuoto lo prendo dall'indirizzo o dal JSON.</p></div>
+          <div class="controllo"><input id="cn-nome" type="text" placeholder="es. opsent" maxlength="30" spellcheck="false"></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Indirizzo, comando o JSON</b><p>Un indirizzo (https://…/mcp), il comando che avvia il server (npx -y pacchetto), oppure la configurazione JSON che trovi nella sua guida, con o senza <code>mcpServers</code>.</p></div>
+          <div class="controllo"><textarea id="cn-dove" rows="3" spellcheck="false" required placeholder="https://mcp.esempio.com/mcp"></textarea></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Chiave</b><p id="cn-nota-chiave">Facoltativa. Per un indirizzo va nell'intestazione Authorization, con Bearer davanti se non c'è già.</p></div>
+          <div class="controllo"><input id="cn-chiave" type="password" placeholder="nessuna" spellcheck="false"></div>
+        </div>
+        <div class="riga" id="cn-riga-variabile" hidden>
+          <div class="testo"><b>Variabile della chiave</b><p>Il nome con cui il programma la cerca nell'ambiente, scritto nella sua guida.</p></div>
+          <div class="controllo"><input id="cn-variabile" type="text" placeholder="es. API_KEY" maxlength="50" spellcheck="false"></div>
+        </div>
+        <div class="riga"><div class="testo"></div><div class="controllo"><button class="bottone secondario">Aggiungi</button></div></div>
+      </form>
+      <p class="nota">Le chiavi finiscono nel file <code>.env</code> dei dati dell'app, fuori dalla cartella di lavoro, e non vengono più mostrate: anche quelle scritte dentro il JSON. Le chiavi degli agenti (Anthropic, OpenAI, xAI) non si possono usare. Un server con un comando lo avvia l'agente sul tuo computer: aggiungi solo quelli di cui ti fidi.</p>
     </section>
 
     <section id="consumi">
