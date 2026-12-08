@@ -32,7 +32,7 @@ import { Lavagna } from "./lavagna.ts";
 import { Sistema } from "./sistema.ts";
 import { Consumi } from "./consumi.ts";
 import type { ExtraAgente } from "./acp.ts";
-import { CERVELLI, installato } from "./agenti.ts";
+import { CERVELLI, installato, modoLibero } from "./agenti.ts";
 import { apri } from "./apri.ts";
 import { applicaHud, fileLogo, infoAspetto } from "./aspetto.ts";
 import { AIUTO, consigliato, macchina, profili, provaCervello, vociBenvenuto } from "./benvenuto.ts";
@@ -144,13 +144,13 @@ const server = Bun.serve({
       },
       diario: (g) => diario.testo(g),
       schermo: async () => {
-        if (config.permessi !== "liberi" && !CHIEDE_SCHERMO.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso guardare il suo schermo?"))) throw new Error("l'utente non vuole che guardi lo schermo");
+        if (!modoLibero(config.modo) && !CHIEDE_SCHERMO.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso guardare il suo schermo?"))) throw new Error("l'utente non vuole che guardi lo schermo");
         const f = await fotoSchermo();
         direttore.attivita("schermo", "foto dello schermo");
         return f;
       },
       appunti: async () => {
-        if (config.permessi !== "liberi" && !CHIEDE_APPUNTI.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso leggere quello che ha copiato?"))) throw new Error("l'utente non vuole che legga gli appunti");
+        if (!modoLibero(config.modo) && !CHIEDE_APPUNTI.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso leggere quello che ha copiato?"))) throw new Error("l'utente non vuole che legga gli appunti");
         direttore.attivita("appunti", "legge il testo copiato");
         return leggiAppunti();
       },
@@ -244,7 +244,7 @@ function connettoriPer(http: boolean, chi = "") {
   }
   return server;
 }
-const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi), permessi: () => config.permessi });
+const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi), modo: () => config.modo });
 
 const diario = new Diario(join(p.jarvis, "diario"));
 const agenda = new Agenda(join(p.jarvis, "agenda.json"));
@@ -315,7 +315,7 @@ const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella
   // lo schermo intero coprirebbe la finestra: si chiude e Jarvis resta piccolo in alto a destra
   mostra: () => { guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
-  liberi: () => config.permessi === "liberi",
+  liberi: () => modoLibero(config.modo),
 });
 
 
@@ -392,6 +392,7 @@ function infoImpostazioni() {
     vociSistema: [] as string[],
     cervelli: CERVELLI.map((c) => ({ id: c, installato: installato(c) })),
     modelliCervello: direttore.modelli(),
+    modiCervello: direttore.modi(),
     elevenlabs: !!chiave("ELEVENLABS_API_KEY"),
     cartella: p.cartella,
     voceAttiva: voce.nome,
@@ -420,7 +421,9 @@ function applica(mod: Record<string, unknown>): Config {
   if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
   if (mod.hud !== undefined) c.hud = applicaHud(c.hud, mod.hud);
-  c.permessi = (testo(mod.permessi, ["liberi", "chiedi"]) as Config["permessi"]) ?? c.permessi;
+  if (typeof mod.modo === "string") c.modo = mod.modo.trim().slice(0, 60);
+  // un altro agente ha altre modalità: si riparte dalla sua predefinita
+  if (c.cervello !== config.cervello && mod.modo === undefined) c.modo = "";
   if (typeof mod.operai_max === "number") c.operai_max = Math.max(0, Math.min(4, Math.round(mod.operai_max)));
   return c;
 }
@@ -596,7 +599,13 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await avviaOrecchie();
       }
       if (prima.nome !== config.nome) cambiaNome(prima.nome);
-      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome || prima.permessi !== config.permessi) direttore.cambiaCervello().then(() => invia(infoImpostazioni()), (e) => invia({ t: "avviso", testo: String(e) }));
+      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome || (prima.modo !== config.modo && config.cervello === "opencode")) direttore.cambiaCervello().then(() => invia(infoImpostazioni()), (e) => invia({ t: "avviso", testo: String(e) }));
+      // la modalità dei permessi cambia subito, anche a metà lavoro: capo, operai e squadre
+      else if (prima.modo !== config.modo && config.modo) {
+        const ok = await direttore.cambiaModo(config.modo);
+        await Promise.all([operai.impostaModo(config.modo), squadre.impostaModo(config.modo)]);
+        if (!ok) invia({ t: "avviso", testo: `${config.cervello}: non riesco a cambiare i permessi adesso, valgono dalla prossima sessione` });
+      }
       if (prima.meteo !== config.meteo || prima.cervello !== config.cervello) void sistema.aggiorna();
       if (JSON.stringify(prima.hud) !== JSON.stringify(config.hud)) invia({ t: "aspetto", ...infoAspetto(config, p.cartella) });
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });

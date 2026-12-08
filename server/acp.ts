@@ -8,7 +8,7 @@ import {
 import { homedir } from "node:os";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import { ambienteExtra, ambientePulito, COMANDI, modoLibero, type Cervello } from "./agenti.ts";
+import { ambienteExtra, ambientePulito, COMANDI, MODI_OPENCODE, type Cervello, type Modo } from "./agenti.ts";
 
 export type { SessionUpdate, McpServer, RequestPermissionRequest, RequestPermissionResponse };
 
@@ -38,7 +38,7 @@ export interface Consumo {
 }
 
 /** Quello che il server aggiunge a ogni agente: modello scelto e conto dei consumi. */
-export type ExtraAgente = (chi: string) => Pick<OpzioniAgente, "modello" | "consumo" | "permessi">;
+export type ExtraAgente = (chi: string) => Pick<OpzioniAgente, "modello" | "consumo" | "modo">;
 
 export interface OpzioniAgente {
   cervello: Cervello;
@@ -51,8 +51,8 @@ export interface OpzioniAgente {
   /** Modello scelto dall'utente (vuoto: quello dell'agente). */
   modello?: () => string;
   consumo?: (c: Consumo) => void;
-  /** liberi: la sessione passa alla modalità senza domande (bypassPermissions, accesso completo) */
-  permessi?: () => "liberi" | "chiedi";
+  /** Modalità dei permessi scelta dall'utente tra quelle dell'agente (vuoto: quella predefinita dell'agente). */
+  modo?: () => string;
 }
 
 type OpzioneConfig = { id: string; category?: string | null; currentValue?: string; options?: ({ value: string; name?: string } | { group: string; options: { value: string; name?: string }[] })[] };
@@ -132,7 +132,7 @@ export class Agente {
   async avvia() {
     const cartella = controllaCartella(this.opz.cartella, this.opz.cervello);
     const { env } = ambientePulito();
-    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...ambienteExtra(this.opz.cervello, this.opz.permessi?.() === "liberi") }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...ambienteExtra(this.opz.cervello, this.opz.modo?.() === "liberi") }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     this.proc = proc;
     void proc.exited.then((c) => { this.proc = null; this.conn = null; this.opz.morto?.(c); });
 
@@ -163,6 +163,8 @@ export class Agente {
           const modello = typeof x._meta?.["_claude/model"] === "string" ? x._meta["_claude/model"] as string : undefined;
           if (x.cost || limiti) this.opz.consumo?.({ cervello: this.opz.cervello, sessione: params.sessionId, costoSessione: x.cost?.amount, limiti, modello });
         }
+        // l'agente può cambiare modalità da solo (Claude che esce da "plan")
+        if (u.sessionUpdate === "current_mode_update" && this.modi) this.modi.corrente = u.currentModeId;
         this.ascoltatori.get(params.sessionId)?.(u);
       });
     this.conn = app.connect(ndJsonStream(verso, proc.stdout as ReadableStream<Uint8Array>));
@@ -213,17 +215,30 @@ export class Agente {
     } catch (e) { this.opz.log?.(`modello «${voluto}»: ${e instanceof Error ? e.message : e}`); }
   }
 
-  /** La modalità senza domande in cui è la sessione, se c'è. */
-  modo?: string;
+  /** Le modalità dei permessi che l'agente offre e quella in uso (dall'ultima sessione aperta). */
+  modi: { corrente?: string; predefinito?: string; disponibili: Modo[] } | null = null;
 
-  /** Permessi liberi: la modalità in cui l'agente non chiede (Claude bypassPermissions, Codex accesso completo). */
+  /** Legge le modalità dalla risposta di session/new o session/load e mette quella scelta dall'utente. */
   private async scegliModo(sessionId: string, modi: unknown) {
-    if (this.opz.permessi?.() !== "liberi") return;
-    const m = modi as { currentModeId?: string; availableModes?: { id: string }[] } | null | undefined;
-    const id = modoLibero(m?.availableModes ?? []);
-    if (!id || id === m?.currentModeId) { this.modo = id; return; }
-    try { await this.agente.request("session/set_mode", { sessionId, modeId: id }); this.modo = id; }
-    catch (e) { this.opz.log?.(`modalità «${id}»: ${e instanceof Error ? e.message : e}`); }
+    const m = modi as { currentModeId?: string; availableModes?: Modo[] } | null | undefined;
+    if (this.opz.cervello === "opencode") this.modi = { corrente: this.opz.modo?.() || "chiedi", predefinito: "chiedi", disponibili: MODI_OPENCODE };
+    // quella con cui l'agente apre la sessione è la sua predefinita (Claude: auto, o quella delle sue impostazioni)
+    else if (m?.availableModes?.length) this.modi = { corrente: m.currentModeId, predefinito: this.modi?.predefinito ?? m.currentModeId, disponibili: m.availableModes.map(({ id, name, description }) => ({ id, name, description })) };
+    else return;
+    const voluto = this.opz.modo?.().trim();
+    if (voluto) await this.impostaModo(sessionId, voluto);
+  }
+
+  /** Cambia la modalità dei permessi di una sessione aperta, anche a metà lavoro. */
+  async impostaModo(sessionId: string, id: string): Promise<boolean> {
+    if (!this.modi || this.opz.cervello === "opencode") return false;
+    if (!this.modi.disponibili.some((x) => x.id === id)) { this.opz.log?.(`modalità «${id}» non offerta da ${this.opz.cervello}`); return false; }
+    if (this.modi.corrente === id) return true;
+    try {
+      await this.agente.request("session/set_mode", { sessionId, modeId: id });
+      this.modi.corrente = id;
+      return true;
+    } catch (e) { this.opz.log?.(`modalità «${id}»: ${e instanceof Error ? e.message : e}`); return false; }
   }
 
   /** Riprende una sessione salvata, se l'agente lo sa fare. La storia rigiocata viene ignorata. */

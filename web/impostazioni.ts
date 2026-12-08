@@ -5,7 +5,7 @@ import type { InfoConnettore, InfoConsumi, InfoModello, Messaggio, PresetConnett
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
-  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; permessi: string; meteo: string;
+  nome: string; voce: string; velocita: number; pausa: number; whisper: string; cervello: string; modello: string; aspetto: string; operai_max: number; modo: string; meteo: string;
   hud: { densita: string; colori: Record<string, string>; forma_riposo: string; logo: string; pannelli: boolean };
   kokoro: { voce: string }; supertonic: { voce: string }; qwen: { voce: string }; sistema: { voce: string }; elevenlabs: { voce: string };
 }
@@ -40,6 +40,27 @@ function mostraModelliCervello(c: ConfigVista, m: Extract<Messaggio, { t: "impos
   if (c.modello && !mio?.valori.includes(c.modello)) parti.push(new Option(c.modello, c.modello));
   sel.replaceChildren(...parti);
   sel.value = c.modello ?? "";
+}
+
+/** Le modalità dei permessi dell'agente acceso (Claude: Manual, Accept edits, Plan, Auto, Bypass permissions). */
+function mostraModi(c: ConfigVista, m: Info["modiCervello"]) {
+  const sel = $<HTMLSelectElement>("permessi");
+  const mio = m && m.cervello === c.cervello ? m : null;
+  if (!mio) {
+    sel.replaceChildren(new Option("predefiniti (avvio l'agente…)", ""));
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  sel.replaceChildren(...mio.disponibili.map((x) => {
+    const o = new Option(`${x.name}${x.id === mio.predefinito ? " (predefinita)" : ""}`, x.id);
+    if (x.description) o.title = x.description;
+    return o;
+  }));
+  const scelto = mio.corrente ?? c.modo ?? mio.predefinito ?? "";
+  sel.value = scelto;
+  const d = mio.disponibili.find((x) => x.id === scelto)?.description;
+  $("nota-permessi").textContent = `${d ? `${d}. ` : ""}Cambia subito, anche mentre lavora.`.replace(/\.\. /, ". ");
 }
 
 /** Avviso in basso che sparisce da solo ("salvato", o un errore del server). */
@@ -83,6 +104,7 @@ function mostraAgenti(i: Info, scelto: string) {
       salva({ cervello: x.id, modello: "" });
       mostraAgenti(i, x.id);
       $("modello").replaceChildren(new Option("predefinito (avvio l'agente…)", ""));
+      mostraModi({ ...(i.config as ConfigVista), cervello: x.id, modo: "" }, null);
     };
     return b;
   }));
@@ -169,7 +191,7 @@ function mostra(i: Info) {
   mostraModelliCervello(c, i.modelliCervello);
   $<HTMLSelectElement>("aspetto-vista").value = c.aspetto;
   $<HTMLInputElement>("operai").value = String(c.operai_max);
-  $<HTMLSelectElement>("permessi").value = c.permessi ?? "liberi";
+  mostraModi(c, i.modiCervello);
   $<HTMLInputElement>("meteo").value = c.meteo ?? "";
   mostraAspetto(c.hud);
   mostraModelli(i.modelli);
@@ -314,7 +336,11 @@ $<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${
 $<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
 $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("aspetto-vista").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
-$<HTMLSelectElement>("permessi").onchange = (e) => salva({ permessi: (e.target as HTMLSelectElement).value });
+$<HTMLSelectElement>("permessi").onchange = (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  salva({ modo: v });
+  if (info?.modiCervello) mostraModi({ ...(info.config as ConfigVista), modo: v }, { ...info.modiCervello, corrente: v });
+};
 $<HTMLInputElement>("operai").onchange = (e) => salva({ operai_max: Number((e.target as HTMLInputElement).value) });
 document.querySelectorAll<HTMLButtonElement>("[data-operai]").forEach((b) => {
   b.onclick = () => {

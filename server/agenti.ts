@@ -38,6 +38,17 @@ export const COMANDI_RISCHIOSI = [
  * per i comandi rischiosi e per tutto quello che sta fuori dalla cartella di lavoro. In OpenCode vince
  * l'ultima regola che corrisponde, quindi "*" va per primo. "Sì, sempre" vale per il resto della sessione.
  */
+/**
+ * OpenCode non ha modalità ACP: Jarvis ne offre due sue, che cambiano la config passata
+ * all'avvio (cambiarle riavvia l'agente).
+ */
+export const MODI_OPENCODE: Modo[] = [
+  { id: "chiedi", name: "Chiedi i comandi rischiosi", description: "Cancellare, installare, scaricare e tutto fuori dalla cartella di lavoro passano dal permesso a voce." },
+  { id: "liberi", name: "Tutto permesso", description: "Fa tutto senza chiedere." },
+];
+
+export interface Modo { id: string; name: string; description?: string | null }
+
 export function ambienteExtra(c: Cervello, liberi: boolean): Record<string, string> {
   if (c !== "opencode") return {};
   return {
@@ -49,14 +60,15 @@ export function ambienteExtra(c: Cervello, liberi: boolean): Record<string, stri
   };
 }
 
-/** Con i permessi liberi si chiede solo prima di spendere soldi. */
+/** Anche con i permessi liberi Jarvis chiede prima di spendere soldi. */
 export const PAGAMENTO = /\b(paga|pagare|pagamento|paghi|pay|payment|acquista|acquisto|compra|buy|checkout|bonifico|trasferisci|transfer|abbonati)\b/i;
 
-/** Le modalità di sessione che fanno lavorare l'agente senza chiedere, in ordine di preferenza. */
-const MODI_LIBERI = [/^bypassPermissions$/, /full.?access/i, /bypass|yolo|dangerous/i];
-export function modoLibero(modi: { id: string }[]): string | undefined {
-  for (const r of MODI_LIBERI) { const m = modi.find((x) => r.test(x.id)); if (m) return m.id; }
-  return undefined;
+/**
+ * Una modalità in cui l'agente fa tutto senza chiedere (Claude bypassPermissions, Codex accesso
+ * completo, OpenCode "liberi"): allora anche Jarvis non chiede per il browser e lo schermo.
+ */
+export function modoLibero(id: string | undefined): boolean {
+  return !!id && /bypass|full.?access|yolo|dangerous|^liberi$/i.test(id);
 }
 
 /** Il CLI c'è? (Claude e Codex passano da npx, che scarica l'adattatore ACP ufficiale.) */

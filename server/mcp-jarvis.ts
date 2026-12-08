@@ -247,7 +247,7 @@ export const STRUMENTI = [
   },
   {
     name: "browser_clicca",
-    description: "Clicca un elemento della pagina (il cursore di Jarvis ci va sopra, lo si vede). Con i permessi liberi clicca tutto (inviare, confermare, prenotare, contattare) e chiede a voce solo prima di pagare; con i permessi a voce chiede anche per inviare, confermare o cancellare.",
+    description: "Clicca un elemento della pagina (il cursore di Jarvis ci va sopra, lo si vede). Con la modalità senza domande dell'agente (Bypass permissions, accesso completo) clicca tutto (inviare, confermare, prenotare, contattare) e chiede a voce solo prima di pagare; con le altre modalità chiede anche per inviare, confermare o cancellare.",
     inputSchema: { type: "object", properties: elemento },
   },
   {
@@ -266,7 +266,7 @@ export const STRUMENTI = [
   },
   {
     name: "browser_scarica",
-    description: "Scarica un file cliccando l'elemento (con i permessi a voce, prima chiede). Il file finisce in download/ nella cartella di lavoro.",
+    description: "Scarica un file cliccando l'elemento (fuori dalla modalità senza domande, prima chiede). Il file finisce in download/ nella cartella di lavoro.",
     inputSchema: { type: "object", properties: elemento },
   },
 ];

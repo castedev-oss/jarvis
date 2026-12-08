@@ -16,7 +16,7 @@ export interface Eventi {
   attivita(tipo: string, testo: string): void;
 }
 
-interface Operaio extends InfoOperaio { agente: Agente; testo: string }
+interface Operaio extends InfoOperaio { agente: Agente; testo: string; sid?: string }
 
 export class Operai {
   private lista: Operaio[] = [];
@@ -65,6 +65,7 @@ export class Operai {
     try {
       await o.agente.avvia();
       const sid = await o.agente.nuovaSessione(dir, this.mcp(o.agente.mcpHttp));
+      o.sid = sid;
       const motivo = await o.agente.prompt(sid, istruzioni, (u) => {
         switch (u.sessionUpdate) {
           case "agent_message_chunk":
@@ -102,6 +103,11 @@ export class Operai {
       const fatti = o.passi.filter((p) => p === "fatto").length;
       return `#${o.id} progetti/${o.nome}: ${o.stato}${o.passi.length ? `, ${fatti}/${o.passi.length} passi` : ""}${o.ultimo ? `, ultima azione: ${o.ultimo}` : ""}`;
     }).join("\n");
+  }
+
+  /** La modalità dei permessi nuova vale subito anche per gli operai al lavoro. */
+  async impostaModo(id: string) {
+    await Promise.all(this.attivi().map((o) => (o.sid ? o.agente.impostaModo(o.sid, id).catch(() => false) : false)));
   }
 
   async fermaTutti() {

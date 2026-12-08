@@ -392,4 +392,9 @@ export class Squadre {
   async fermaTutti() {
     await Promise.all([...this.membri.values()].map((m) => m.agente?.chiudi().catch(() => {})));
   }
+
+  /** La modalità dei permessi nuova vale subito anche per i membri al lavoro. */
+  async impostaModo(id: string) {
+    await Promise.all([...this.membri.values()].map((m) => (m.agente && m.sessione ? m.agente.impostaModo(m.sessione, id).catch(() => false) : false)));
+  }
 }

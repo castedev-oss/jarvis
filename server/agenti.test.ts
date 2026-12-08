@@ -43,11 +43,9 @@ test("OpenCode con permessi liberi: tutto permesso", () => {
   expect(ambienteExtra("claude", true)).toEqual({});
 });
 
-test("permessi liberi: la modalità senza domande di ogni agente, e solo i pagamenti a voce", () => {
-  const claude = ["default", "acceptEdits", "plan", "auto", "bypassPermissions"].map((id) => ({ id }));
-  expect(modoLibero(claude)).toBe("bypassPermissions");
-  expect(modoLibero(["read-only", "workspace-write", "agent", "agent-full-access"].map((id) => ({ id })))).toBe("agent-full-access");
-  expect(modoLibero([{ id: "default" }])).toBeUndefined();
+test("modalità senza domande riconosciute, e solo i pagamenti a voce", () => {
+  for (const m of ["bypassPermissions", "agent-full-access", "liberi"]) expect(modoLibero(m)).toBe(true);
+  for (const m of ["auto", "default", "acceptEdits", "plan", "agent", "workspace-write", "chiedi", "", undefined]) expect(modoLibero(m)).toBe(false);
   for (const t of ["Paga ora", "Acquista", "Procedi al checkout", "Compra adesso"]) expect(PAGAMENTO.test(t)).toBe(true);
   for (const t of ["Invia messaggio", "Prenota un tavolo", "Esegui `rm -rf build`", "Contatta il negozio"]) expect(PAGAMENTO.test(t)).toBe(false);
 });

@@ -8,7 +8,6 @@ function prova() {
   const dette: string[] = [];
   const voce = { dette, dici: async (t: string) => { dette.push(t); }, streaming: () => ({ aggiungi() {}, fine: async () => {} }), interrompi() {} } as unknown as Voce;
   const config = structuredClone(DEFAULT) as Config;
-  config.permessi = "chiedi";
   const d = new Direttore({
     config: () => config, voce: () => voce, cartella: "/tmp", fileSessioni: "/tmp/jarvis-test-sessioni.json",
     mcp: () => [], microfono: () => {}, svuotaOrecchie: () => {},
@@ -259,9 +258,9 @@ test("chiuditi sentito male, da solo, è un congedo", () => {
     expect(congedoSentitoMale(n(x))).toBe(false);
 });
 
-test("permessi liberi: sì da solo, ma prima di pagare chiede", async () => {
+test("modalità bypass: sì da solo, ma prima di pagare chiede", async () => {
   const { d, dette, config } = prova();
-  config.permessi = "liberi";
+  config.modo = "bypassPermissions";
   expect(await d.permesso(richiesta, "")).toEqual({ outcome: { outcome: "selected", optionId: "si" } });
   expect(dette).toEqual([]);
   const paga = { ...richiesta, toolCall: { toolCallId: "t2", title: "Paga 30 euro su negozio.it" } } as unknown as RequestPermissionRequest;
