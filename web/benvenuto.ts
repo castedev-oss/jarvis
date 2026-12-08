@@ -542,6 +542,8 @@ function tickFrasi(ora: number) {
     }
     if (t > durata + 200) { fraseOra = null; ingressi.voce = 0; ingressi.parla = false; }
   }
+  // nel passo del microfono, mentre Jarvis risponde, al posto dell'onda c'è la sfera che parla
+  $("scena-mic").classList.toggle("parla", !!fraseOra);
   if (fraseOra || codaFrasi.length) rafFrasi = requestAnimationFrame(tickFrasi);
 }
 

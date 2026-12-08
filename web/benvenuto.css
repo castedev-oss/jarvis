@@ -141,6 +141,11 @@ canvas.sfera { display: block; }
 .perc small { color: var(--tenue); font-size: 20px; }
 
 /* 6. microfono */
+.scena-mic { position: relative; width: 340px; height: 200px; }
+.scena-mic canvas { position: absolute; top: 0; left: 50%; transform: translateX(-50%); transition: opacity .5s ease; }
+.scena-mic .orb { opacity: 0; }
+.scena-mic.parla .orb { opacity: 1; }
+.scena-mic.parla .onda { opacity: 0; }
 .grande { font-size: 32px; font-weight: 500; margin: 24px 0 4px; }
 .grande em { font-style: normal; color: var(--ascolto); }
 .sentito { margin-top: 18px; font: 14px var(--mono); color: var(--testo); background: var(--pannello); border: 1px solid var(--bordo); border-radius: 10px; padding: 10px 18px; max-width: 760px; min-height: 44px; }

@@ -104,7 +104,11 @@
 
   <!-- 6. microfono -->
   <section class="passo centro" data-passo="microfono">
-    <canvas class="sfera" data-modo="onda" data-colore="#5EEAD4" data-stati style="width:340px;height:200px"></canvas>
+    <!-- l'onda mentre ascolta, la sfera quando Jarvis risponde -->
+    <div class="scena-mic" id="scena-mic">
+      <canvas class="sfera onda" data-modo="onda" data-colore="#5EEAD4" data-stati style="width:340px;height:200px"></canvas>
+      <canvas class="sfera orb" data-modo="parla" data-colore="#5EEAD4" data-stati style="width:200px;height:200px"></canvas>
+    </div>
     <div class="grande">Prova a dire <em>«<span class="nome-jarvis">Jarvis</span>, che ore sono?»</em></div>
     <p class="sotto" id="nota-mic">Il sistema ti chiederà il permesso per il microfono: serve per sentire quando lo chiami.</p>
     <div class="sentito" id="sentito"><span>in ascolto…</span></div>
