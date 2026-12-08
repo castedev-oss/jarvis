@@ -2,7 +2,7 @@
 // La pagina non chiede mai il microfono e non suona audio: orecchie e voce stanno nel server.
 import { Entita, MODI } from "./scena/entita.ts";
 import { disegnaLavagna } from "./lavagna.ts";
-import { STATI, type InfoOperaio, type InfoSistema, type Messaggio, type Stato } from "./tipi.ts";
+import { STATI, type InfoMembro, type InfoOperaio, type InfoSistema, type InfoSquadra, type Messaggio, type Stato } from "./tipi.ts";
 
 type Vista = "overlay" | "schermo" | "sviluppo";
 const vista: Vista = location.pathname.startsWith("/overlay") ? "overlay"
@@ -143,7 +143,70 @@ function durata(da?: number) {
 }
 const STATO_OPERAIO: Record<InfoOperaio["stato"], string> = { lavora: "", finito: "finito", errore: "errore", permesso: "aspetta il permesso" };
 
+/** Barra a puntini: quanti passi sono fatti (quello in corso conta mezzo). */
+function puntini(passi: InfoOperaio["passi"], finito: boolean, vivo: boolean, n = 40) {
+  const fatti = passi.filter((p) => p === "fatto").length + passi.filter((p) => p === "in_corso").length * 0.5;
+  const quota = finito ? 1 : passi.length ? fatti / passi.length : 0.04;
+  const box = el("div", "puntini");
+  for (let i = 0; i < n; i++) {
+    const c = el("i");
+    if (i < Math.round(quota * n)) c.className = "pieno";
+    else if (i === Math.round(quota * n) && vivo) c.className = "testa";
+    box.append(c);
+  }
+  return box;
+}
+
+let operaiOra: InfoOperaio[] = [];
+let squadreOra: InfoSquadra[] = [];
+/** Squadre sopra, operai sotto; un blocco vuoto sparisce (se sono vuoti tutti e due, resta "nessuno al lavoro"). */
+function blocchiLavoro() {
+  $("blocco-squadre").hidden = !squadreOra.length;
+  $("blocco-operai").hidden = !operaiOra.length && squadreOra.length > 0;
+}
+
+const STATO_MEMBRO: Record<InfoMembro["stato"], string> = { fermo: "libero", lavora: "", permesso: "aspetta il permesso", aspetta: "aspetta un collega", in_coda: "in coda", errore: "fermato" };
+
+function mostraSquadre(lista: InfoSquadra[]) {
+  squadreOra = lista;
+  blocchiLavoro();
+  $("squadre").replaceChildren(...lista.map((s) => {
+    const box = el("div", "squadra");
+    const attivi = s.membri.filter((m) => m.stato === "lavora" || m.stato === "permesso").length;
+    const testa = el("div", "testa-squadra");
+    testa.append(el("span", "nome-squadra", s.nome), el("span", "conta", attivi ? `${attivi} al lavoro` : `${s.membri.length} ${s.membri.length === 1 ? "membro" : "membri"}`));
+    box.append(testa);
+    for (const m of s.membri) {
+      const div = el("div", `membro ${m.stato}`);
+      div.style.setProperty("--colore-op", m.colore);
+      const riga = el("div", "riga");
+      const chi = el("span", "chi");
+      chi.append(el("i", "pallino"), el("span", "nome", m.nome), el("span", "ruolo", m.ruolo));
+      chi.title = `${m.nome}: ${m.ruolo}`;
+      const tempo = el("span", "tempo", m.stato === "lavora" ? durata(m.inizio) : STATO_MEMBRO[m.stato] + (m.coda ? ` · ${m.coda} in coda` : ""));
+      tempo.dataset.inizio = m.stato === "lavora" && m.inizio ? String(m.inizio) : "";
+      riga.append(chi, tempo);
+      div.append(riga);
+      const vivo = m.stato === "lavora" || m.stato === "permesso" || m.stato === "aspetta";
+      if (vivo && m.compito) {
+        div.append(el("div", "compito", m.compito));
+        div.append(puntini(m.passi, false, m.stato === "lavora", 32));
+        const i = m.passi.findIndex((p) => p === "in_corso");
+        const ora = i >= 0 ? m.nomiPassi?.[i] : m.ultimo;
+        if (ora) div.append(el("div", "ora-qui", `${ora}${m.passi.length ? `  ${m.passi.filter((p) => p === "fatto").length}/${m.passi.length}` : ""}`));
+      } else if (m.risultato) {
+        div.append(el("div", "risultato", m.risultato));
+      }
+      box.append(div);
+    }
+    return box;
+  }));
+}
+mostraSquadre([]);
+
 function mostraOperai(lista: InfoOperaio[]) {
+  operaiOra = lista;
+  blocchiLavoro();
   const box = $("operai");
   if (!lista.length) { box.replaceChildren(el("div", "vuoto", "nessuno al lavoro")); return; }
   box.replaceChildren(...lista.slice(-4).map((o) => {
@@ -155,18 +218,7 @@ function mostraOperai(lista: InfoOperaio[]) {
     riga.append(el("span", "nome", o.nome), tempo);
     const dir = el("div", "dir", `progetti/${o.nome}${o.ultimo ? ` · ${o.ultimo}` : ""}`);
     dir.title = dir.textContent ?? "";
-    // barra a puntini: quanti passi sono fatti (quello in corso conta mezzo)
-    const fatti = o.passi.filter((p) => p === "fatto").length + o.passi.filter((p) => p === "in_corso").length * 0.5;
-    const quota = o.stato === "finito" ? 1 : o.passi.length ? fatti / o.passi.length : 0.04;
-    const punti = el("div", "puntini");
-    const n = 40;
-    for (let i = 0; i < n; i++) {
-      const c = el("i");
-      if (i < Math.round(quota * n)) c.className = "pieno";
-      else if (i === Math.round(quota * n) && o.stato === "lavora") c.className = "testa";
-      punti.append(c);
-    }
-    div.append(riga, dir, punti);
+    div.append(riga, dir, puntini(o.passi, o.stato === "finito", o.stato === "lavora"));
     if (o.nomiPassi?.length) {
       const passi = el("div", "passi");
       // al massimo 6 righe: gli ultimi fatti, quello in corso e i prossimi
@@ -184,7 +236,7 @@ function mostraOperai(lista: InfoOperaio[]) {
 mostraOperai([]);
 // il tempo passa anche senza messaggi
 setInterval(() => {
-  document.querySelectorAll<HTMLElement>(".operaio .tempo").forEach((t) => {
+  document.querySelectorAll<HTMLElement>(".operaio .tempo, .membro .tempo").forEach((t) => {
     if (t.dataset.inizio) t.textContent = durata(Number(t.dataset.inizio));
   });
 }, 5000);
@@ -339,6 +391,7 @@ function connetti() {
       }
       case "attivita": aggiungiAttivita(m.ora, m.tipo, m.testo); break;
       case "operai": mostraOperai(m.lista); break;
+      case "squadre": mostraSquadre(m.lista); break;
       case "lavagna": lavagna(m.widget); break;
       case "avviso": avviso(m.testo); break;
       case "vista":
@@ -401,11 +454,11 @@ if (vista === "sviluppo") {
       if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
-  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo", testo: string) => {
+  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre", testo: string) => {
     const b = document.createElement("button");
     b.textContent = testo;
     b.onclick = () => invia({ t: "lavagna-demo", quale });
     return b;
   };
-  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), form, vol);
+  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), lav("squadre", "squadre finte"), form, vol);
 }

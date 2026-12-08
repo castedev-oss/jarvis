@@ -1,6 +1,6 @@
 // Server Jarvis: HUD, WebSocket, orecchie, voce, capo e operai. Solo su 127.0.0.1.
 import "./registro.ts"; // per primo: registra anche l'avvio
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
@@ -10,7 +10,7 @@ import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
 import { ascoltaGuscio, guscio } from "./guscio.ts";
-import { gestisciMcp, salvaRicordo, serverMcp } from "./mcp-jarvis.ts";
+import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
 import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
 import { vociKokoroPer } from "./nativo/sherpa.ts";
 import { Operai } from "./operai.ts";
@@ -20,7 +20,8 @@ import type { Comando } from "./protocollo.ts";
 import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
-import { Browser } from "./browser/index.ts";
+import { Browser, CAPO } from "./browser/index.ts";
+import { Squadre } from "./squadre.ts";
 import { Lavagna } from "./lavagna.ts";
 import { Sistema } from "./sistema.ts";
 import { apri } from "./apri.ts";
@@ -78,10 +79,19 @@ const server = Bun.serve({
       return f ? new Response(Bun.file(f.percorso), { headers: { "content-type": f.tipo, "cache-control": "no-store" } }) : new Response("non trovato", { status: 404 });
     },
     "/mcp": async (req) => (await pronto, gestisciMcp(req, {
-      lavagna: (azione, a) => {
+      membro: (token) => squadre.diToken(token),
+      squadra: async (azione, a) => {
+        if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : []);
+        if (azione === "assegna") return squadre.assegna(String(a.squadra ?? ""), String(a.membro ?? ""), String(a.compito ?? ""));
+        if (azione === "togli") return squadre.togli(String(a.squadra ?? ""), a.membro ? String(a.membro) : undefined);
+        return squadre.stato();
+      },
+      passa: (chi, collega, compito, aspetta) => squadre.passa(chi, collega, compito, aspetta),
+      lavagna: (azione, a, chi) => {
         if (azione === "metti") {
           const id = lavagna.metti(a);
-          guscio({ t: "mostra", vista: "schermo" }); // la lavagna si vede solo a schermo intero
+          // la lavagna si vede solo a schermo intero; un membro non porta via lo schermo all'utente
+          if (chi === CAPO) guscio({ t: "mostra", vista: "schermo" });
           direttore.attivita("lavagna", String(a.titolo ?? ""));
           return `Sulla lavagna (id ${id}).`;
         }
@@ -98,7 +108,15 @@ const server = Bun.serve({
       },
       lanciaTask: (c, i) => operai.lancia(c, i),
       statoTask: () => operai.stato(),
-      ricorda: (f) => { const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r; },
+      ricorda: (chi, f) => {
+        if (chi !== CAPO) {
+          const dir = squadre.cartellaDi(chi);
+          if (!dir) throw new Error("membro sconosciuto");
+          appendFileSync(join(dir, "memoria.md"), `- ${f.trim().replace(/\n+/g, " ")}\n`);
+          return "Aggiunto a memoria.md.";
+        }
+        const r = salvaRicordo(p.memoria, f); direttore.attivita("ricorda", f); return r;
+      },
       interfaccia: (azione) => {
         const vista = ({ impostazioni: "impostazioni", schermo_intero: "schermo", overlay: "overlay", nascondi: "nessuna" } as const)[azione as "overlay"];
         if (!vista) throw new Error(`azione sconosciuta: ${azione}`);
@@ -106,16 +124,16 @@ const server = Bun.serve({
         guscio({ t: "mostra", vista });
         return "Fatto.";
       },
-      browser: async (strumento, a) => {
+      browser: async (chi, strumento, a) => {
         const n = typeof a.elemento === "number" ? a.elemento : Number(a.elemento) || undefined;
         const testo = typeof a.testo === "string" ? a.testo : undefined;
         switch (strumento) {
-          case "apri": return browser.apri(String(a.indirizzo ?? ""));
-          case "leggi": return browser.leggi();
-          case "clicca": return browser.clicca(n, testo);
-          case "scrivi": return browser.scrivi(n, String(a.testo ?? ""), a.invio === true);
-          case "scarica": return browser.scarica(n, testo);
-          case "chiudi": await browser.chiudi(); return "Browser chiuso.";
+          case "apri": return browser.apri(chi, String(a.indirizzo ?? ""));
+          case "leggi": return browser.leggi(chi);
+          case "clicca": return browser.clicca(chi, n, testo);
+          case "scrivi": return browser.scrivi(chi, n, String(a.testo ?? ""), a.invio === true);
+          case "scarica": return browser.scarica(chi, n, testo);
+          case "chiudi": await browser.chiudi(chi); return chi === CAPO ? "Finestra chiusa." : "La tua finestra è chiusa.";
           default: throw new Error(`strumento sconosciuto: browser_${strumento}`);
         }
       },
@@ -133,6 +151,7 @@ const server = Bun.serve({
       for (const m of istantanea()) ws.send(JSON.stringify(m));
       ws.send(JSON.stringify({ t: "nome", nome: config.nome }));
       ws.send(JSON.stringify({ t: "operai", lista: operai.info() }));
+      ws.send(JSON.stringify({ t: "squadre", lista: squadre.info() }));
     },
     async message(ws, dati) {
       let c: Comando;
@@ -163,15 +182,33 @@ const direttore = new Direttore({
   microfono: (acceso) => { microfono(acceso); guscio({ t: "mic", acceso }); },
   svuotaOrecchie: () => orecchie.svuota(),
   chiudiApp: () => void browser.chiudi(),
-  appAperta: (): boolean => browser.aperto(),
+  // solo la finestra del capo tiene Jarvis piccolo: quelle dei membri lavorano per conto loro
+  appAperta: (): boolean => browser.finestre().includes(CAPO),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
 });
 
-const operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
+const operai: Operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
   aggiorna: (lista) => invia({ t: "operai", lista }),
-  finito: (o, riassunto, ok) => direttore.annunciaFine(o.nome, riassunto, ok),
+  finito: (o, riassunto, ok) => { direttore.annunciaFine(o.nome, riassunto, ok); squadre.avanza(); },
   permesso: (o, req) => direttore.permesso(req, `l'operaio su ${o.nome}`),
+  attivita: (tipo, testo) => direttore.attivita(tipo, testo),
+}, () => squadre.attivi());
+const squadre: Squadre = new Squadre({
+  cartella: p.cartella,
+  fileSessioni: join(p.jarvis, "squadre.json"),
+  cervello: () => config.cervello,
+  max: () => config.operai_max,
+  altriAttivi: () => operai.attivi().length,
+  mcp: (token) => [serverMcp(`http://${HOST}:${PORTA}/mcp`, token)],
+  strumenti: STRUMENTI_MEMBRO,
+  nomeCapo: () => config.nome,
+  lingua: () => config.lingua,
+  chiudiFinestra: (id) => void browser.chiudi(id),
+}, {
+  aggiorna: (lista) => invia({ t: "squadre", lista }),
+  finito: (m, squadra, riassunto, ok) => direttore.annunciaMembro(m.nome, squadra, riassunto, ok),
+  permesso: (m, squadra, req) => direttore.permesso(req, `${m.nome} della squadra ${squadra}`),
   attivita: (tipo, testo) => direttore.attivita(tipo, testo),
 });
 // Browser di Jarvis: profilo nei dati dell'app, fuori dalla cartella di lavoro (gli agenti
@@ -182,8 +219,10 @@ const sistema = new Sistema(
   (i) => invia({ t: "sistema", ...i }),
 );
 sistema.avvia();
-const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"), () => config.nome, {
-  azione: (t) => direttore.azioneBrowser(t),
+const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"),
+  (chi) => (chi === CAPO ? { nome: config.nome, colore: "#3B82F6" } : squadre.guidatore(chi) ?? { nome: chi, colore: "#9AA0AA" }), {
+  // il capo si vede nell'HUD; i membri finiscono nelle attività (lo fa già squadre)
+  azione: (chi, t) => { if (chi === CAPO) direttore.azioneBrowser(t); },
   chiuso: (): void => direttore.appChiusa(),
   // lo schermo intero coprirebbe la finestra: si chiude e Jarvis resta piccolo in alto a destra
   mostra: () => { guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
@@ -296,6 +335,19 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (c.quale === "vuota") break;
       const ads = { tipo: "barre", titolo: "Impression delle prime 6 ads «flashcard»", sottotitolo: "migliaia",
         dati: { etichette: ["Studio A", "Studio B", "Studio C", "Studio D", "Studio E", "Studio F"], valori: [48, 31, 162, 57, 74, 40], unita: "k" } };
+      if (c.quale === "squadre") {
+        const ora = Date.now();
+        invia({ t: "squadre", lista: [{ id: "vendite", nome: "Vendite", membri: [
+          { id: "vendite/ada", nome: "Ada", ruolo: "controlla le Meta Ads", colore: "#F472B6", stato: "lavora", coda: 0, inizio: ora - 95_000,
+            compito: "Controlla le campagne di questa settimana e dimmi quale rende di più", passi: ["fatto", "in_corso", "da_fare"], nomiPassi: ["Apro Gestione inserzioni", "Leggo spesa e CPA", "Riassumo"] },
+          { id: "vendite/bea", nome: "Bea", ruolo: "scrive post e testi delle ads", colore: "#34D399", stato: "aspetta", coda: 0, inizio: ora - 40_000,
+            compito: "Tre testi nuovi per la campagna migliore", passi: [], ultimo: "aspetta i numeri di Ada" },
+          { id: "vendite/carlo", nome: "Carlo", ruolo: "risponde ai commenti", colore: "#FBBF24", stato: "fermo", coda: 0, passi: [],
+            risultato: "Ho risposto a 12 commenti, due chiedono i prezzi: te li ho segnati in memoria." },
+        ] }] });
+        invia({ t: "operai", lista: [] });
+        break;
+      }
       if (c.quale === "testo") {
         lavagna.metti({ tipo: "nota", titolo: "Dove si trova il file", dati: { testo: "**Cartella:**\nprogetti/demo\n\n**File:**\nidee.md" } });
         lavagna.metti({ tipo: "nota", titolo: "Idee", larghezza: 8, dati: { testo: "**1. Prima e dopo**\nStesso prompt, a sinistra senza e a destra con.\n\n**2. Un comando, un minuto**\nVideo di 15 secondi.\n\n**3. Il sito in un'ora**\nGancio per chi costruisce con l'AI." } });
@@ -353,7 +405,7 @@ async function esci() {
   chiudendo = true;
   sistema.ferma();
   server.stop(true);
-  await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti(), browser.chiudi()]), Bun.sleep(2000)]);
+  await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti(), squadre.fermaTutti(), browser.chiudi()]), Bun.sleep(2000)]);
   process.exit(0);
 }
 for (const segnale of ["SIGINT", "SIGTERM"] as const) process.on(segnale, () => void esci());

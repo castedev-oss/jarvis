@@ -565,6 +565,12 @@ export class Direttore {
 
   // ---------------- operai ----------------
 
+  annunciaMembro(nome: string, squadra: string, riassunto: string, ok: boolean) {
+    const prime = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/).slice(0, 4).join(" ").slice(0, 520);
+    this.mostra();
+    void this.d.voce().dici(ok ? `Signore, ${nome} della squadra ${squadra} ha finito. ${prime}` : `Signore, ${nome} della squadra ${squadra} si è fermato. ${prime}`);
+  }
+
   annunciaFine(nome: string, riassunto: string, ok: boolean) {
     const prima = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/)[0]?.slice(0, 220) ?? "";
     this.mostra();

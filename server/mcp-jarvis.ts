@@ -8,13 +8,20 @@ import type { McpServer } from "./acp.ts";
 
 export const TOKEN_MCP = randomBytes(24).toString("hex");
 
+/** "capo", oppure l'id del membro di una squadra (squadra/nome). */
+export type Chi = string;
+
 export interface Strumenti {
+  /** Di chi è un token che non è quello del capo (un membro di una squadra). */
+  membro(token: string): string | undefined;
   lanciaTask(cartella: string, istruzioni: string): Promise<string>;
   statoTask(): string;
-  ricorda(fatto: string): string;
+  ricorda(chi: Chi, fatto: string): string;
   interfaccia(azione: string): string;
-  browser(strumento: string, a: Record<string, unknown>): Promise<string>;
-  lavagna(azione: "metti" | "togli" | "pulisci", a: Record<string, unknown>): string;
+  browser(chi: Chi, strumento: string, a: Record<string, unknown>): Promise<string>;
+  squadra(azione: "crea" | "assegna" | "stato" | "togli", a: Record<string, unknown>): Promise<string>;
+  passa(chi: Chi, collega: string, compito: string, aspetta: boolean): Promise<string>;
+  lavagna(azione: "metti" | "togli" | "pulisci", a: Record<string, unknown>, chi: Chi): string;
   apri(percorso: string, modo: "mostra" | "apri"): string;
 }
 
@@ -73,6 +80,52 @@ export const STRUMENTI = [
       },
       required: ["cartella", "istruzioni"],
     },
+  },
+  {
+    name: "squadra_crea",
+    description: "Crea una squadra di agenti stabili con un ruolo ciascuno (es. team vendite: uno controlla le ads, uno scrive i post), oppure aggiunge o aggiorna membri di una squadra che c'è già (stesso nome = stesso membro). A differenza degli operai restano: ognuno ha la sua cartella in squadre/<squadra>/<membro>, la sua memoria e si ricorda i compiti passati. Scrivi istruzioni complete per ogni ruolo: cosa controlla, dove (siti, file), come riferisce.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        squadra: { type: "string", description: "Nome della squadra, es. 'vendite'." },
+        membri: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              nome: { type: "string", description: "Nome breve e diverso per ognuno, es. 'Ada'." },
+              ruolo: { type: "string", description: "In poche parole, es. 'controlla le campagne Meta Ads'." },
+              istruzioni: { type: "string", description: "Come fa il suo lavoro, nel dettaglio." },
+            },
+            required: ["nome", "ruolo"],
+          },
+        },
+      },
+      required: ["squadra", "membri"],
+    },
+  },
+  {
+    name: "squadra_assegna",
+    description: "Dà un compito a un membro di una squadra. Lavora in background con la sua finestra di Chrome, in parallelo agli altri; se è occupato, il compito aspetta in coda. Alla fine il risultato viene annunciato a voce. Il membro non vede questa conversazione: scrivi il compito completo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        squadra: { type: "string" },
+        membro: { type: "string", description: "Nome del membro (o il suo ruolo)." },
+        compito: { type: "string" },
+      },
+      required: ["squadra", "membro", "compito"],
+    },
+  },
+  {
+    name: "squadra_stato",
+    description: "Elenca le squadre, i membri, cosa stanno facendo e il loro ultimo risultato.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "squadra_togli",
+    description: "Toglie un membro da una squadra, o tutta la squadra se non dici il membro. Solo se l'utente lo chiede. Le cartelle vanno in squadre/.archivio: niente si cancella.",
+    inputSchema: { type: "object", properties: { squadra: { type: "string" }, membro: { type: "string" } }, required: ["squadra"] },
   },
   {
     name: "stato_task",
@@ -145,14 +198,42 @@ export const STRUMENTI = [
   },
 ];
 
-export function serverMcp(url: string): McpServer {
-  return { type: "http", name: "jarvis", url, headers: [{ name: "Authorization", value: `Bearer ${TOKEN_MCP}` }] };
+/** Strumenti di un membro di una squadra: il suo browser, la lavagna, la sua memoria, i colleghi. */
+export const STRUMENTI_MEMBRO = [
+  ...STRUMENTI.filter((s) => s.name.startsWith("browser_") || s.name === "lavagna_metti" || s.name === "lavagna_togli").map((s) =>
+    s.name === "browser_chiudi" ? { ...s, description: "Chiude la tua finestra di Chrome quando hai finito." }
+    : s.name === "browser_apri" ? { ...s, description: s.description.replace("Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede", "Apre una pagina nella tua finestra di Chrome (separata da quelle dei colleghi), che l'utente vede") }
+    : s),
+  {
+    name: "ricorda",
+    description: "Aggiunge un fatto alla tua memoria (memoria.md nella tua cartella): quello che conviene sapere la prossima volta.",
+    inputSchema: { type: "object", properties: { fatto: { type: "string" } }, required: ["fatto"] },
+  },
+  {
+    name: "passa_a_collega",
+    description: "Dà un compito a un collega della tua squadra (lavora nella sua finestra, in parallelo). Con aspetta=true lo strumento ti restituisce il suo risultato e continui il tuo lavoro; senza, il suo risultato va all'utente.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        collega: { type: "string", description: "Nome del collega (o il suo ruolo)." },
+        compito: { type: "string", description: "Completo: il collega non vede il tuo lavoro." },
+        aspetta: { type: "boolean" },
+      },
+      required: ["collega", "compito"],
+    },
+  },
+];
+
+export function serverMcp(url: string, token = TOKEN_MCP): McpServer {
+  return { type: "http", name: "jarvis", url, headers: [{ name: "Authorization", value: `Bearer ${token}` }] };
 }
 
 type Rpc = { jsonrpc: "2.0"; id?: string | number; method: string; params?: Record<string, unknown> };
 
 export async function gestisciMcp(req: Request, s: Strumenti): Promise<Response> {
-  if (req.headers.get("authorization") !== `Bearer ${TOKEN_MCP}`) return new Response("non autorizzato", { status: 401 });
+  const token = /^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
+  const chi = token === TOKEN_MCP ? "capo" : token ? s.membro(token) : undefined;
+  if (!chi) return new Response("non autorizzato", { status: 401 });
   if (req.headers.get("origin")) return new Response("origine non ammessa", { status: 403 });
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
 
@@ -162,7 +243,7 @@ export async function gestisciMcp(req: Request, s: Strumenti): Promise<Response>
   for (const m of lista) {
     if (m.id === undefined) continue; // notifiche (es. notifications/initialized)
     try {
-      risposte.push({ jsonrpc: "2.0", id: m.id, result: await esegui(m, s) });
+      risposte.push({ jsonrpc: "2.0", id: m.id, result: await esegui(m, s, chi) });
     } catch (e) {
       risposte.push({ jsonrpc: "2.0", id: m.id, error: { code: -32603, message: String(e instanceof Error ? e.message : e) } });
     }
@@ -171,7 +252,7 @@ export async function gestisciMcp(req: Request, s: Strumenti): Promise<Response>
   return Response.json(Array.isArray(corpo) ? risposte : risposte[0]);
 }
 
-async function esegui(m: Rpc, s: Strumenti) {
+async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
   switch (m.method) {
     case "initialize":
       return {
@@ -182,19 +263,22 @@ async function esegui(m: Rpc, s: Strumenti) {
     case "ping":
       return {};
     case "tools/list":
-      return { tools: STRUMENTI };
+      return { tools: chi === "capo" ? STRUMENTI : STRUMENTI_MEMBRO };
     case "tools/call": {
       const nome = m.params?.name as string;
       const a = (m.params?.arguments ?? {}) as Record<string, unknown>;
       const testo = (t: string, errore = false) => ({ content: [{ type: "text", text: t }], isError: errore });
       try {
+        if (chi !== "capo" && !STRUMENTI_MEMBRO.some((x) => x.name === nome)) return testo(`strumento non disponibile: ${nome}`, true);
+        if (nome === "passa_a_collega") return testo(await s.passa(chi, String(a.collega ?? ""), String(a.compito ?? ""), a.aspetta === true));
+        if (nome.startsWith("squadra_")) return testo(await s.squadra(nome.slice(8) as "crea", a));
         if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));
         if (nome === "stato_task") return testo(s.statoTask());
-        if (nome === "ricorda") return testo(s.ricorda(String(a.fatto ?? "")));
+        if (nome === "ricorda") return testo(s.ricorda(chi, String(a.fatto ?? "")));
         if (nome === "apri_sul_computer") return testo(s.apri(String(a.percorso ?? ""), a.modo === "apri" ? "apri" : "mostra"));
         if (nome === "interfaccia") return testo(s.interfaccia(String(a.azione ?? "")));
-        if (nome.startsWith("browser_")) return testo(await s.browser(nome.slice(8), a));
-        if (nome === "lavagna_metti" || nome === "lavagna_togli" || nome === "lavagna_pulisci") return testo(s.lavagna(nome.slice(8) as "metti", a));
+        if (nome.startsWith("browser_")) return testo(await s.browser(chi, nome.slice(8), a));
+        if (nome === "lavagna_metti" || nome === "lavagna_togli" || nome === "lavagna_pulisci") return testo(s.lavagna(nome.slice(8) as "metti", a, chi));
         return testo(`strumento sconosciuto: ${nome}`, true);
       } catch (e) {
         return testo(String(e instanceof Error ? e.message : e), true);

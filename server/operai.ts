@@ -22,7 +22,8 @@ export class Operai {
   private lista: Operaio[] = [];
   private prossimo = 1;
 
-  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi) {}
+  /** `altri`: agenti delle squadre al lavoro, che contano nello stesso limite */
+  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0) {}
 
   info(): InfoOperaio[] {
     return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, inizio }));
@@ -34,7 +35,7 @@ export class Operai {
 
   async lancia(cartella: string, istruzioni: string): Promise<string> {
     if (!istruzioni.trim()) throw new Error("servono le istruzioni");
-    if (this.attivi().length >= this.max()) throw new Error(`ci sono già ${this.max()} operai al lavoro: aspetta che uno finisca`);
+    if (this.attivi().length + this.altri() >= this.max()) throw new Error(`ci sono già ${this.max()} agenti al lavoro (operai e squadre): aspetta che uno finisca`);
     const nome = cartella.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 40) || `progetto-${this.prossimo}`;
     const dir = resolve(this.cartellaProgetti, nome);
     if (relative(this.cartellaProgetti, dir).startsWith("..")) throw new Error("cartella fuori da progetti/");

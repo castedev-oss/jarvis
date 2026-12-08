@@ -33,6 +33,19 @@ export interface InfoOperaio {
   inizio?: number;
 }
 
+/** Un membro di una squadra (agente stabile con un ruolo). */
+export interface InfoMembro {
+  id: string; nome: string; ruolo: string; colore: string;
+  /** fermo: niente da fare; aspetta: aspetta il risultato di un collega (non consuma) */
+  stato: "fermo" | "lavora" | "permesso" | "aspetta" | "in_coda" | "errore";
+  /** compiti in coda dopo quello in corso */
+  coda: number;
+  compito?: string; ultimo?: string; risultato?: string; inizio?: number;
+  passi: ("fatto" | "in_corso" | "da_fare")[];
+  nomiPassi?: string[];
+}
+export interface InfoSquadra { id: string; nome: string; membri: InfoMembro[] }
+
 /** Barra di stato dello schermo intero. */
 export interface InfoSistema {
   cervello: string;
@@ -59,6 +72,7 @@ export type Messaggio =
   | { t: "operai"; lista: InfoOperaio[] }
   | { t: "lavagna"; widget: Widget[] }
   | { t: "sistema" } & InfoSistema
+  | { t: "squadre"; lista: InfoSquadra[] }
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
   | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSistema: string[]; cervelli: string[]; elevenlabs: boolean; cartella: string; voceAttiva: string }
@@ -68,7 +82,7 @@ export type Messaggio =
 export type Comando =
   | { t: "imposta-stato"; stato: Stato; etichetta?: string }
   | { t: "demo" }
-  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" } // solo nella pagina di sviluppo
+  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" } // solo nella pagina di sviluppo
   | { t: "log"; testo: string }
   | { t: "ping" }
   | { t: "impostazioni" }
