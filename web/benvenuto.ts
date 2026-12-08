@@ -367,6 +367,50 @@ function fine(impostazioni: boolean) {
 $("fine").onclick = () => fine(false);
 $("fine-impostazioni").onclick = () => fine(true);
 
+// ---------------- voce di Jarvis ----------------
+// Come nell'HUD: ogni frase arriva prima del suo audio e parte dopo `ritardo`; mentre suona,
+// la sfera prende il livello della voce dall'analisi e le parole si accendono una alla volta.
+
+type Frase = Extract<Messaggio, { t: "frase" }>;
+let codaFrasi: { m: Frase; inizio: number }[] = [];
+let fraseOra: { m: Frase; inizio: number; parole: HTMLSpanElement[]; accese: number } | null = null;
+let rafFrasi = 0;
+
+/** Dove si leggono le parole: la risposta nella prova del microfono, la frase sotto la sfera nel nome. */
+const boxParole = () => (passo === "microfono" ? $("risposta") : passo === "nome" ? $("detto") : null);
+
+function nuovaFrase(m: Frase) {
+  codaFrasi.push({ m, inizio: performance.now() + m.ritardo });
+  if (!rafFrasi) rafFrasi = requestAnimationFrame(tickFrasi);
+}
+
+function tickFrasi(ora: number) {
+  rafFrasi = 0;
+  while (codaFrasi.length && codaFrasi[0]!.inizio <= ora) {
+    const { m, inizio } = codaFrasi.shift()!;
+    const parole = m.parole.map((p) => Object.assign(document.createElement("span"), { textContent: `${p.w} ` }));
+    const box = boxParole();
+    if (box) { box.classList.add("karaoke"); box.replaceChildren(...parole); }
+    fraseOra = { m, inizio, parole, accese: 0 };
+  }
+  if (fraseOra) {
+    const t = ora - fraseOra.inizio;
+    const { analisi, parole, durata } = fraseOra.m;
+    const i = Math.floor((t / 1000) * analisi.fps);
+    ingressi.voce = i >= 0 && i < analisi.v.length ? analisi.v[i]! : 0;
+    ingressi.parla = true;
+    while (fraseOra.accese < parole.length && parole[fraseOra.accese]!.t <= t) {
+      const span = fraseOra.parole[fraseOra.accese++]!;
+      span.classList.add("detta");
+      // frase lunga: il riquadro scorre e tiene in vista la riga che si sta dicendo
+      const box = span.parentElement;
+      if (box && span.offsetTop + span.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = span.offsetTop - box.clientHeight + span.offsetHeight;
+    }
+    if (t > durata + 200) { fraseOra = null; ingressi.voce = 0; ingressi.parla = false; }
+  }
+  if (fraseOra || codaFrasi.length) rafFrasi = requestAnimationFrame(tickFrasi);
+}
+
 // ---------------- server ----------------
 
 function connetti() {
@@ -412,9 +456,9 @@ function connetti() {
         break;
       case "utente": ingressi.parlaUtente = m.parla; break;
       case "stato":
-        ingressi.parla = m.stato === "parla";
+        ingressi.stato = m.stato;
         // un permesso chiesto dall'agente: la domanda si legge qui, l'overlay resta chiuso
-        if (passo === "microfono" && m.stato === "permesso" && m.etichetta) $("risposta").textContent = m.etichetta;
+        if (passo === "microfono" && m.stato === "permesso" && m.etichetta) { $("risposta").classList.remove("karaoke"); $("risposta").textContent = m.etichetta; }
         break;
       case "sentito":
         if (passo === "microfono") {
@@ -423,8 +467,7 @@ function connetti() {
         }
         break;
       case "frase":
-        if (passo === "nome") $("detto").textContent = `«${m.testo}»`;
-        if (passo === "microfono") { const r = $("risposta"); r.textContent = `${r.textContent ? `${r.textContent} ` : ""}${m.testo}`.slice(-220); }
+        nuovaFrase(m);
         break;
       case "nome":
         // nome detto a voce: lo scriviamo nel campo

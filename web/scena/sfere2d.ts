@@ -3,12 +3,23 @@
 // Si disegnano solo quando la loro schermata è visibile.
 
 type Modo = "nasce" | "pulita" | "densa" | "rada" | "riempie" | "onda" | "parla";
-const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-/** Quello che arriva da fuori: livello del download, volume del microfono, voce di Jarvis. */
-export const ingressi = { livello: 0, volume: 0, parlaUtente: false, parla: false };
+/**
+ * Quello che arriva da fuori: livello del download, volume del microfono, stato di Jarvis
+ * (come nell'HUD) e livello della sua voce mentre parla (0..1, dall'analisi della frase).
+ */
+export const ingressi = { livello: 0, volume: 0, parlaUtente: false, parla: false, stato: "riposo", voce: 0 };
 
-interface Sfera { c: HTMLCanvasElement; x: CanvasRenderingContext2D; modo: Modo; col: string; p: number[][]; sparsi: number[][]; dpr: number }
+/** Gli stessi colori degli stati dell'HUD. */
+const COLORI_STATO: Record<string, string> = {
+  ascolto: "#5EEAD4", ragiona: "#A78BFA", cerca: "#60A5FA", terminale: "#60A5FA", file: "#60A5FA", web: "#60A5FA",
+  permesso: "#FBBF24", parla: "#F1F3F7", errore: "#F87171",
+};
+/** Lo stato che si vede: mentre la voce suona è "parla", qualunque cosa dica il server. */
+const statoVisto = () => (ingressi.parla ? "parla" : ingressi.stato);
+
+interface Sfera { c: HTMLCanvasElement; x: CanvasRenderingContext2D; modo: Modo; base: number[]; ora: number[]; stati: boolean; p: number[][]; sparsi: number[][]; dpr: number }
 
 function punti(n: number) {
   const o: number[][] = [], g = Math.PI * (3 - Math.sqrt(5));
@@ -28,35 +39,48 @@ export function aggancia(c: HTMLCanvasElement) {
   const modo = (c.dataset.modo ?? "pulita") as Modo, n = NUMERO[modo] ?? 1500;
   const dpr = Math.min(2, devicePixelRatio || 1);
   c.width = Math.round(c.clientWidth * dpr) || 300; c.height = Math.round(c.clientHeight * dpr) || 300;
-  sfere.push({ c, x: c.getContext("2d")!, modo, col: hex(c.dataset.colore ?? "#E2E8F0"), p: punti(n), dpr,
+  const base = rgb(c.dataset.colore ?? "#E2E8F0");
+  sfere.push({ c, x: c.getContext("2d")!, modo, base, ora: [...base], stati: c.dataset.stati !== undefined, p: punti(n), dpr,
     sparsi: punti(n).map(() => [(Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3]) });
 }
 
 export function colore(c: HTMLCanvasElement, h: string) {
   const s = sfere.find((x) => x.c === c);
-  if (s) s.col = hex(h);
+  if (s) s.base = rgb(h);
 }
 
 let volumeLisciato = 0;
+let voceLisciata = 0;
 let nascitaDa = 0;
 /** La sfera iniziale riparte dai punti sparsi (quando si torna alla prima schermata). */
 export function rinasci() { nascitaDa = performance.now(); }
 
 function disegna(t: number) {
   volumeLisciato += (ingressi.volume - volumeLisciato) * 0.25;
+  voceLisciata += (ingressi.voce - voceLisciata) * 0.35;
+  const stato = statoVisto();
   for (const s of sfere) {
     if (!s.c.closest(".passo.attivo")) continue;
     const { x, c, p, dpr } = s, W = c.width, H = c.height, cx = W / 2, cy = H / 2;
+    // colore: quello dello stato (se la sfera segue gli stati), cambiato piano come nell'HUD
+    const meta = s.stati && COLORI_STATO[stato] ? rgb(COLORI_STATO[stato]!) : s.base;
+    for (let k = 0; k < 3; k++) s.ora[k]! += (meta[k]! - s.ora[k]!) * 0.06;
+    const col = s.ora.map(Math.round).join(",");
     x.clearRect(0, 0, W, H);
     x.globalCompositeOperation = "lighter";
     if (s.modo === "onda") {
-      // la voce dell'utente: una forma d'onda a puntini, piatta quando c'è silenzio
-      const amp = 0.08 + Math.min(1, volumeLisciato * 1.6) * 0.92;
+      // l'onda segue chi parla: l'utente (volume del microfono), Jarvis (la sua voce), o lo stato
+      let amp: number, vel = 0.004, fitta = 9;
+      if (stato === "parla") amp = 0.1 + Math.min(1, voceLisciata * 1.4) * 0.9;
+      else if (stato === "ragiona") { amp = 0.22 + 0.06 * Math.sin(t * 0.002); vel = 0.0016; fitta = 4; }
+      else if (COLORI_STATO[stato] === "#60A5FA") { amp = 0.3; vel = 0.009; fitta = 14; }
+      else if (stato === "permesso") amp = 0.18 + 0.14 * (0.5 + 0.5 * Math.sin(t * 0.005));
+      else amp = 0.08 + Math.min(1, volumeLisciato * 1.6) * 0.92;
       for (let i = 0; i < p.length; i++) {
         const u = p[i]![3]!, xx = (i / p.length) * 2 - 1;
-        const env = Math.exp(-xx * xx * 3) * amp * (0.35 + 0.65 * Math.abs(Math.sin(t * 0.004 + xx * 9) * Math.sin(t * 0.0021 + xx * 4)));
+        const env = Math.exp(-xx * xx * 3) * amp * (0.35 + 0.65 * Math.abs(Math.sin(t * vel + xx * fitta) * Math.sin(t * vel * 0.52 + xx * 4)));
         const yy = (u - 0.5) * 2 * env;
-        x.fillStyle = `rgba(${s.col},${0.35 + 0.5 * (1 - Math.abs(yy))})`;
+        x.fillStyle = `rgba(${col},${0.35 + 0.5 * (1 - Math.abs(yy))})`;
         x.fillRect(cx + xx * W * 0.45, cy + yy * H * 0.42, 1.6 * dpr, 1.6 * dpr);
       }
       continue;
@@ -64,7 +88,8 @@ function disegna(t: number) {
     const R = Math.min(W, H) * 0.4, rot = t * 0.00018;
     let sparsi = 0, puls = 0;
     if (s.modo === "nasce") sparsi = Math.max(0, 1 - (t - nascitaDa) / 2200) ** 2;
-    if (s.modo === "parla" && ingressi.parla) puls = 0.06 * Math.abs(Math.sin(t * 0.006) * Math.sin(t * 0.0023));
+    // parla: la sfera si gonfia con la voce vera di Jarvis (livello della frase, non un'animazione finta)
+    if (s.modo === "parla") puls = 0.16 * voceLisciata;
     const ca = Math.cos(rot), sa = Math.sin(rot), ct = Math.cos(0.32), st = Math.sin(0.32);
     const vis = ingressi.livello;
     for (let i = 0; i < p.length; i++) {
@@ -78,7 +103,7 @@ function disegna(t: number) {
       const x1 = X * ca + Z * sa, z1 = -X * sa + Z * ca, y1 = Y * ct - z1 * st, z2 = Y * st + z1 * ct;
       const a = 0.18 + 0.55 * (z2 + 1) / 2;
       const nuovo = s.modo === "riempie" && vis < 1 && liv > vis - 0.035;
-      x.fillStyle = nuovo ? `rgba(94,234,212,${a + 0.3})` : `rgba(${s.col},${a})`;
+      x.fillStyle = nuovo ? `rgba(94,234,212,${a + 0.3})` : `rgba(${col},${a})`;
       const sz = (s.modo === "rada" ? 1.6 : 1.1) * dpr * (nuovo ? 1.6 : 1);
       x.fillRect(cx + x1 * R * k - sz / 2, cy + y1 * R * k - sz / 2, sz, sz);
     }
