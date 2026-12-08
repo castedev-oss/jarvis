@@ -5,8 +5,8 @@ import { cpus, platform, totalmem } from "node:os";
 import { Agente } from "./acp.ts";
 import { CERVELLI, installato, type Cervello } from "./agenti.ts";
 import type { Config } from "./config.ts";
-import { CATALOGO, installato as modelloInstallato, type IdModello } from "./modelli.ts";
-import type { InfoMacchina, InfoProfilo, StatoCervello } from "./protocollo.ts";
+import { CATALOGO, installato as modelloInstallato, mbDi, type IdModello } from "./modelli.ts";
+import type { InfoMacchina, InfoProfilo, InfoVoceBenvenuto, StatoCervello } from "./protocollo.ts";
 
 /** Il computer: processore, memoria, spazio libero dove finiscono i modelli. */
 export function macchina(cartella: string): InfoMacchina {
@@ -24,7 +24,25 @@ export function macchina(cartella: string): InfoMacchina {
     memoriaGb: Math.round(totalmem() / 2 ** 30),
     liberoGb,
     ollama: !!Bun.which("ollama"),
+    nvidia: !!Bun.which("nvidia-smi"),
   };
+}
+
+/** Qwen va in tempo reale solo su un Mac Apple Silicon (MLX) o con una scheda NVIDIA. */
+export const qwenVeloce = (m: InfoMacchina) => m.appleSilicon || m.nvidia;
+
+/** Il modello che serve a ogni voce. Qwen nella configurazione guidata parte con la voce descritta (il maggiordomo). */
+const MODELLO_VOCE: Partial<Record<Config["voce"], IdModello>> = { kokoro: "kokoro", supertonic: "supertonic", qwen: "qwen-descritta" };
+const NOME_VOCE: Partial<Record<Config["voce"], string>> = { sistema: "Voce del sistema", kokoro: "Voce Kokoro", supertonic: "Voce Supertonic", qwen: "Voce Qwen" };
+
+/** Le voci tra cui scegliere in "personalizza". */
+export function vociBenvenuto(m: InfoMacchina): InfoVoceBenvenuto[] {
+  return (["sistema", "kokoro", "supertonic", "qwen"] as const).map((id) => {
+    const modello = MODELLO_VOCE[id];
+    const disponibile = id !== "qwen" || qwenVeloce(m);
+    return { id, nome: { sistema: "del sistema", kokoro: "Kokoro", supertonic: "Supertonic", qwen: "Qwen" }[id], modello, mb: modello ? mbDi(modello) : 0,
+      disponibile, motivo: disponibile ? undefined : "serve una scheda NVIDIA" };
+  });
 }
 
 interface DefProfilo {
@@ -32,7 +50,8 @@ interface DefProfilo {
   nome: string;
   frase: string;
   whisper: Config["whisper"];
-  voce: Config["voce"];
+  /** la voce, o una funzione del computer (Qwen dove va veloce) */
+  voce: Config["voce"] | ((m: InfoMacchina) => Config["voce"]);
   cervello?: Cervello;
   misure: InfoProfilo["misure"];
   colore: string;
@@ -41,28 +60,31 @@ interface DefProfilo {
 const PROFILI: DefProfilo[] = [
   { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano. Voce naturale, tutta in locale.",
     whisper: "small", voce: "kokoro", misure: { capisce: 4, voce: 5, veloce: 4 }, colore: "#5EEAD4" },
-  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore e da lontano. Un po' più lento.",
-    whisper: "turbo", voce: "kokoro", misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
-  { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Usa la voce del sistema.",
-    whisper: "base", voce: "sistema", misure: { capisce: 3, voce: 3, veloce: 5 }, colore: "#60A5FA" },
+  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore. La voce più espressiva, ma pesa di più.",
+    whisper: "turbo", voce: (m) => (qwenVeloce(m) ? "qwen" : "kokoro"), misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
+  { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Voce Supertonic, leggera e veloce.",
+    whisper: "base", voce: "supertonic", misure: { capisce: 3, voce: 4, veloce: 5 }, colore: "#60A5FA" },
   { id: "locale", nome: "Tutto in locale", frase: "Niente esce dal computer, nemmeno il cervello. Più lento e meno bravo.",
     whisper: "small", voce: "kokoro", cervello: "opencode", misure: { capisce: 4, voce: 5, veloce: 2 }, colore: "#E2E8F0" },
 ];
 
 /** I modelli che servono per un ascolto e una voce, e quelli ancora da scaricare. */
 export function modelliPer(whisper: Config["whisper"], voce: Config["voce"]) {
-  const servono: IdModello[] = ["vad", `whisper-${whisper}` as IdModello, ...(voce === "kokoro" ? ["kokoro" as IdModello] : [])];
+  const v = MODELLO_VOCE[voce];
+  const servono: IdModello[] = ["vad", `whisper-${whisper}` as IdModello, ...(v ? [v] : [])];
   const mancano = servono.filter((id) => !modelloInstallato(id));
-  const mb = mancano.reduce((s, id) => s + (CATALOGO.find((m) => m.id === id)?.mb ?? 0), 0);
+  const mb = mancano.reduce((s, id) => s + mbDi(id), 0);
   return { servono, mancano, mb };
 }
 
 export function profili(m: InfoMacchina): InfoProfilo[] {
-  return PROFILI.map((p) => {
+  return PROFILI.map((def) => {
+    const p = { ...def, voce: typeof def.voce === "function" ? def.voce(m) : def.voce };
     const { servono, mancano, mb } = modelliPer(p.whisper, p.voce);
+    const mv = MODELLO_VOCE[p.voce];
     const pezzi = [
       { nome: `Ascolto Whisper ${p.whisper}`, mb: CATALOGO.find((x) => x.id === `whisper-${p.whisper}`)!.mb },
-      p.voce === "kokoro" ? { nome: "Voce Kokoro", mb: CATALOGO.find((x) => x.id === "kokoro")!.mb } : { nome: "Voce del sistema", mb: 0 },
+      { nome: NOME_VOCE[p.voce] ?? p.voce, mb: mv ? mbDi(mv) : 0 },
     ];
     if (p.cervello === "opencode") pezzi.unshift({ nome: "OpenCode + Ollama", mb: -1 });
     const disponibile = p.id !== "locale" || (m.ollama && installato("opencode"));

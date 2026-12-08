@@ -193,7 +193,8 @@ function mostraProfili() {
 /** Ascolto e voce scelti (da un profilo o da "personalizza") e cosa manca da scaricare. */
 function scelta() {
   const whisper = $<HTMLSelectElement>("p-whisper").value, voce = $<HTMLSelectElement>("p-voce").value;
-  const servono = ["vad", `whisper-${whisper}`, ...(voce === "kokoro" ? ["kokoro"] : [])];
+  const mv = dati?.voci.find((v) => v.id === voce)?.modello;
+  const servono = ["vad", `whisper-${whisper}`, ...(mv ? [mv] : [])];
   const mancano = modelli.filter((m) => servono.includes(m.id) && !m.installato);
   const profilo = dati?.profili.find((p) => p.id === profiloScelto);
   return { whisper, voce, cervello: profilo?.cervello, mancano, mb: mancano.reduce((s, m) => s + m.mb, 0) };
@@ -433,6 +434,11 @@ function connetti() {
         modelloAgente = m.config.modello;
         scegliCervello();
         profiloScelto = m.consigliato;
+        $("p-voce").replaceChildren(...m.voci.map((v) => {
+          const o = new Option(`${v.nome} · ${v.mb ? mb(v.mb) : "0 MB"}${v.disponibile ? "" : ` (${v.motivo})`}`, v.id);
+          o.disabled = !v.disponibile;
+          return o;
+        }));
         const consigliato = m.profili.find((x) => x.id === profiloScelto)!;
         $<HTMLSelectElement>("p-whisper").value = consigliato.whisper;
         $<HTMLSelectElement>("p-voce").value = consigliato.voce;

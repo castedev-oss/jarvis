@@ -47,6 +47,9 @@ function cartelle(modelli: string) {
   };
 }
 
+/** Il Python di Qwen c'è già (serve una volta sola per i due modelli). */
+export function pythonQwen(modelli: string) { return existsSync(cartelle(modelli).python); }
+
 export function qwenInstallato(modelli: string, t: TipoQwen) {
   const c = cartelle(modelli);
   return existsSync(c.python) && existsSync(join(c.modello(t), "config.json"));

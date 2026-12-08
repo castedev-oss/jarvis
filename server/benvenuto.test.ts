@@ -3,11 +3,11 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consigliato, macchina, modelliPer, profili, provaCervello } from "./benvenuto.ts";
+import { consigliato, macchina, modelliPer, profili, provaCervello, vociBenvenuto } from "./benvenuto.ts";
 import { impostaCartellaModelli } from "./modelli.ts";
 import type { InfoMacchina } from "./protocollo.ts";
 
-const mac = (x: Partial<InfoMacchina> = {}): InfoMacchina => ({ sistema: "Mac", processore: "Apple M3", appleSilicon: true, memoriaGb: 16, liberoGb: 200, ollama: false, ...x });
+const mac = (x: Partial<InfoMacchina> = {}): InfoMacchina => ({ sistema: "Mac", processore: "Apple M3", appleSilicon: true, memoriaGb: 16, liberoGb: 200, ollama: false, nvidia: false, ...x });
 
 test("profilo consigliato: Leggero sui computer piccoli, altrimenti Equilibrato", () => {
   expect(consigliato(mac())).toBe("equilibrato");
@@ -31,6 +31,18 @@ test("cosa manca da scaricare dipende da quello che c'è già", () => {
   // Tutto in locale solo con Ollama
   expect(p.find((x) => x.id === "locale")!.disponibile).toBe(false);
   expect(p.find((x) => x.id === "locale")!.motivo).toBe("serve Ollama");
+});
+
+test("Qwen solo dove va veloce: Mac Apple Silicon o scheda NVIDIA", () => {
+  impostaCartellaModelli(mkdtempSync(join(tmpdir(), "jv-voci-")));
+  const migliore = (m: InfoMacchina) => profili(m).find((x) => x.id === "migliore")!;
+  expect(migliore(mac()).voce).toBe("qwen");
+  expect(migliore(mac()).mancano).toContain("qwen-descritta");
+  const pc = mac({ sistema: "Linux", appleSilicon: false });
+  expect(migliore(pc).voce).toBe("kokoro");
+  expect(migliore({ ...pc, nvidia: true }).voce).toBe("qwen");
+  expect(vociBenvenuto(pc).find((v) => v.id === "qwen")!.disponibile).toBe(false);
+  expect(profili(mac()).find((x) => x.id === "leggero")!.voce).toBe("supertonic");
 });
 
 test("il computer: memoria e spazio libero", () => {

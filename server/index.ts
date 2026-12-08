@@ -30,7 +30,7 @@ import type { ExtraAgente } from "./acp.ts";
 import { CERVELLI, installato } from "./agenti.ts";
 import { apri } from "./apri.ts";
 import { applicaHud, fileLogo, infoAspetto } from "./aspetto.ts";
-import { AIUTO, consigliato, macchina, profili, provaCervello } from "./benvenuto.ts";
+import { AIUTO, consigliato, macchina, profili, provaCervello, vociBenvenuto } from "./benvenuto.ts";
 import type { StatoCervello } from "./protocollo.ts";
 import benvenutoHtml from "../web/benvenuto.html";
 import { voceIO } from "./nativo/voceio.ts";
@@ -428,7 +428,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
     case "benvenuto": {
       const m = macchina(p.cartella);
       rispondi({
-        t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), aiuto: AIUTO, modelli: elenco(),
+        t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), voci: vociBenvenuto(m), aiuto: AIUTO, modelli: elenco(),
         cervelli: (provati ?? CERVELLI.map((id) => ({ id, stato: "controllo" as const }))),
         config: { cervello: config.cervello, modello: config.modello, whisper: config.whisper, voce: config.voce, nome: config.nome },
       });

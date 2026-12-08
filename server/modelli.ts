@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { invia } from "./bus.ts";
 import { CARTELLA_SUPERTONIC } from "./nativo/sherpa.ts";
-import { installaQwen, MB_QWEN, motoreQwen, qwenInstallato, type TipoQwen } from "./voce/qwen.ts";
+import { installaQwen, MB_QWEN, motoreQwen, pythonQwen, qwenInstallato, type TipoQwen } from "./voce/qwen.ts";
 
 const NOTA_QWEN = motoreQwen() === "mlx"
   ? "Su questo Mac va con MLX: risponde in circa 0,3 s."
@@ -66,8 +66,14 @@ export function installato(id: IdModello) {
   return existsSync(join(cartellaModelli, v.archivio!.cartella, v.archivio!.controllo ?? "model.onnx"));
 }
 
+/** MB da scaricare adesso: per Qwen, la prima volta, anche il suo Python. */
+export function mbDi(id: IdModello) {
+  const v = CATALOGO.find((m) => m.id === id)!;
+  return v.qwen && !pythonQwen(cartellaModelli) ? v.mb + MB_QWEN.python : v.mb;
+}
+
 export function elenco() {
-  return CATALOGO.map(({ id, nome, descrizione, mb }) => ({ id, nome, descrizione, mb, installato: installato(id), inCorso: inCorso === id }));
+  return CATALOGO.map(({ id, nome, descrizione }) => ({ id, nome, descrizione, mb: mbDi(id), installato: installato(id), inCorso: inCorso === id }));
 }
 
 let inCorso: IdModello | null = null;
@@ -94,7 +100,7 @@ export async function scarica(id: IdModello) {
   const v = CATALOGO.find((m) => m.id === id);
   if (!v) throw new Error(`modello sconosciuto: ${id}`);
   inCorso = id;
-  const totale = v.mb * 1024 * 1024;
+  const totale = mbDi(id) * 1024 * 1024;
   let fatti = 0, ultimo = 0;
   const segnala = (n: number) => {
     const ora = Date.now();
