@@ -21,8 +21,6 @@ Listening and speech run locally: your voice never leaves the computer. The agen
 
 ### What your computer needs
 
-- **Seeing:** "cosa vedi sullo schermo?" (what do you see on the screen?), "leggimi questo errore" (read me this error), "riassumi quello che ho copiato" (sum up what I copied). Jarvis takes a picture of the main screen or reads the clipboard only when you ask; if the agent tries on its own, Jarvis asks you out loud first. For selected text, copy it first. On macOS the first time it needs the Screen Recording permission (System Settings, Privacy & Security); on Linux it needs one of `grim`, `gnome-screenshot`, `spectacle`, ImageMagick or `scrot`, and `wl-paste`, `xclip` or `xsel` for the clipboard.
-- **Habits and reminders:** "ogni sera alle sette riassumimi la giornata" (every evening at seven sum up my day), "ricordami alle cinque di chiamare il dentista" (remind me at five to call the dentist). Jarvis does them on its own at the right time: a reminder is just said, a job goes to the agent and you hear the result. If it is already talking or working it waits; anything missed by more than half an hour while the computer was asleep is skipped. "Cosa c'è in agenda?" (what is on the agenda?).
 - **Memory:** at least 8 GB; 16 GB if you want the Qwen voice.
 - **Disk:** from 300 MB to 5 GB, depending on the profile:
 
@@ -120,6 +118,8 @@ You can run the setup again from the settings.
   - For Claude and Codex, Jarvis knows how much of your subscription you have used (5 hour window and week) and when it resets.
   - For every agent it counts tokens and cost at API prices.
   - The full screen status bar has an indicator; the details are in the settings.
+- **Seeing:** "cosa vedi sullo schermo?" (what do you see on the screen?), "leggimi questo errore" (read me this error), "riassumi quello che ho copiato" (sum up what I copied). Jarvis takes a picture of the main screen or reads the clipboard when you ask (with permissions by voice, if the agent tries on its own, it asks you first). For selected text, copy it first. On macOS the first time it needs the Screen Recording permission (System Settings, Privacy & Security); on Linux it needs one of `grim`, `gnome-screenshot`, `spectacle`, ImageMagick or `scrot`, and `wl-paste`, `xclip` or `xsel` for the clipboard.
+- **Habits and reminders:** "ogni sera alle sette riassumimi la giornata" (every evening at seven sum up my day), "ricordami alle cinque di chiamare il dentista" (remind me at five to call the dentist). Jarvis does them on its own at the right time: a reminder is just said, a job goes to the agent and you hear the result. If it is already talking or working it waits; anything missed by more than half an hour while the computer was asleep is skipped. "Cosa c'è in agenda?" (what is on the agenda?).
 - **Memory:** "ricordati che..." (remember that...) saves a fact in `memoria/`. Before every command Jarvis gives the agent the memories and procedures that are relevant, so you do not have to repeat them. It also keeps a diary of your conversations (30 days, in `.jarvis/diario/`): "cosa abbiamo fatto ieri?" (what did we do yesterday?).
 - **"Ricordati come si fa"** (remember how to do it): after a job that went well Jarvis writes the steps down in `procedure/` and does it the same way next time, with any agent (with Claude it also becomes a skill). It may offer to do this after a long job. "Togli la procedura ..." archives it.
 - **"Aprimelo nel Finder"** (open it in Finder): Jarvis opens Finder with the file selected (only files in the working folder).
@@ -128,12 +128,12 @@ You can run the setup again from the settings.
   - "chiuditi", "spegniti", "vai via": it goes quiet and disappears;
   - also: "schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
 - **Echo:** on a Mac Jarvis does not hear itself, because the microphone uses the system echo cancellation, as in calls. On Windows and Linux, headphones are better for now.
-- **Permissions:** when the agent asks to do something, Jarvis asks you out loud. Answer yes or no.
+- **Permissions:** free by default. The agents work without asking: Claude in bypassPermissions mode, Codex with full access, OpenCode with everything allowed. They build sites and projects, run commands, fill in forms, send messages and contact shops or people for you. Jarvis asks you out loud only before spending money (paying, buying, subscribing). In the settings you can switch to "a voce" (by voice): every agent request becomes a question, and you answer yes, no or always.
 - **Web:** "Jarvis, vai su ... e trovami ..." (go to ... and find me ...).
   - Jarvis uses its own Chrome (Google Chrome must be installed), separate from yours, in a window on the left with its own moving cursor. Jarvis stays small in the top right corner.
   - "Chiudi il browser" closes it.
   - It never types passwords: you log in yourself in that window, once, and the profile remembers the session.
-  - Before sending, paying, confirming or downloading, it asks you out loud.
+  - With free permissions it asks only before paying; with permissions by voice it also asks before sending, confirming or downloading. To contact a shop it uses the shop's website, your email or WhatsApp Web in its window (you log in yourself the first time).
 
 ## Settings
 

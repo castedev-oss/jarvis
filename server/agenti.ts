@@ -38,16 +38,26 @@ export const COMANDI_RISCHIOSI = [
  * per i comandi rischiosi e per tutto quello che sta fuori dalla cartella di lavoro. In OpenCode vince
  * l'ultima regola che corrisponde, quindi "*" va per primo. "Sì, sempre" vale per il resto della sessione.
  */
-export const AMBIENTE_EXTRA: Partial<Record<Cervello, Record<string, string>>> = {
-  opencode: {
+export function ambienteExtra(c: Cervello, liberi: boolean): Record<string, string> {
+  if (c !== "opencode") return {};
+  return {
     OPENCODE_CONFIG_CONTENT: JSON.stringify({
-      permission: {
-        bash: { "*": "allow", ...Object.fromEntries(COMANDI_RISCHIOSI.map((c) => [c, "ask"])) },
-        edit: "allow", webfetch: "allow", external_directory: "ask",
-      },
+      permission: liberi
+        ? { bash: "allow", edit: "allow", webfetch: "allow", external_directory: "allow" }
+        : { bash: { "*": "allow", ...Object.fromEntries(COMANDI_RISCHIOSI.map((x) => [x, "ask"])) }, edit: "allow", webfetch: "allow", external_directory: "ask" },
     }),
-  },
-};
+  };
+}
+
+/** Con i permessi liberi si chiede solo prima di spendere soldi. */
+export const PAGAMENTO = /\b(paga|pagare|pagamento|paghi|pay|payment|acquista|acquisto|compra|buy|checkout|bonifico|trasferisci|transfer|abbonati)\b/i;
+
+/** Le modalità di sessione che fanno lavorare l'agente senza chiedere, in ordine di preferenza. */
+const MODI_LIBERI = [/^bypassPermissions$/, /full.?access/i, /bypass|yolo|dangerous/i];
+export function modoLibero(modi: { id: string }[]): string | undefined {
+  for (const r of MODI_LIBERI) { const m = modi.find((x) => r.test(x.id)); if (m) return m.id; }
+  return undefined;
+}
 
 /** Il CLI c'è? (Claude e Codex passano da npx, che scarica l'adattatore ACP ufficiale.) */
 export function installato(c: Cervello): boolean {

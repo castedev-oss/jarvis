@@ -25,6 +25,8 @@ export interface Config {
   cervello: Cervello;
   modello: string;
   operai_max: number;
+  /** liberi: gli agenti fanno tutto senza chiedere (Claude in bypassPermissions, Codex in accesso completo), solo i pagamenti a voce; chiedi: ogni permesso a voce */
+  permessi: "liberi" | "chiedi";
   voce: Voce;
   /** velocità della voce per tutti i motori: 1 = normale, da 0.7 a 1.5 */
   velocita: number;
@@ -62,6 +64,7 @@ export const DEFAULT: Config = {
   cervello: "claude",
   modello: "",
   operai_max: 2,
+  permessi: "liberi",
   // "sistema": la voce del sistema operativo, funziona senza scaricare niente.
   // Kokoro ed ElevenLabs si scelgono dalle Impostazioni (Kokoro va scaricato con un clic).
   voce: "sistema",
@@ -168,6 +171,7 @@ aspetto: ${c.aspetto}            # overlay | schermo_intero
 cervello: ${c.cervello}            # claude | codex | grok | opencode
 modello: ""
 operai_max: ${c.operai_max}
+permessi: ${c.permessi}             # liberi (fanno tutto da soli, chiedono solo per pagare) | chiedi (ogni permesso a voce)
 voce: ${c.voce}               # sistema | kokoro | supertonic | qwen | elevenlabs
 velocita: ${c.velocita}               # velocità della voce, da 0.7 a 1.5 (1 = normale)
 pausa: ${c.pausa}                # secondi di silenzio prima di rispondere, da 0.5 a 3

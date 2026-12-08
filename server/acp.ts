@@ -8,7 +8,7 @@ import {
 import { homedir } from "node:os";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import { AMBIENTE_EXTRA, ambientePulito, COMANDI, type Cervello } from "./agenti.ts";
+import { ambienteExtra, ambientePulito, COMANDI, modoLibero, type Cervello } from "./agenti.ts";
 
 export type { SessionUpdate, McpServer, RequestPermissionRequest, RequestPermissionResponse };
 
@@ -38,7 +38,7 @@ export interface Consumo {
 }
 
 /** Quello che il server aggiunge a ogni agente: modello scelto e conto dei consumi. */
-export type ExtraAgente = (chi: string) => Pick<OpzioniAgente, "modello" | "consumo">;
+export type ExtraAgente = (chi: string) => Pick<OpzioniAgente, "modello" | "consumo" | "permessi">;
 
 export interface OpzioniAgente {
   cervello: Cervello;
@@ -51,6 +51,8 @@ export interface OpzioniAgente {
   /** Modello scelto dall'utente (vuoto: quello dell'agente). */
   modello?: () => string;
   consumo?: (c: Consumo) => void;
+  /** liberi: la sessione passa alla modalità senza domande (bypassPermissions, accesso completo) */
+  permessi?: () => "liberi" | "chiedi";
 }
 
 type OpzioneConfig = { id: string; category?: string | null; currentValue?: string; options?: ({ value: string; name?: string } | { group: string; options: { value: string; name?: string }[] })[] };
@@ -130,7 +132,7 @@ export class Agente {
   async avvia() {
     const cartella = controllaCartella(this.opz.cartella, this.opz.cervello);
     const { env } = ambientePulito();
-    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...AMBIENTE_EXTRA[this.opz.cervello] }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn(COMANDI[this.opz.cervello], { cwd: cartella, env: { ...env, ...ambienteExtra(this.opz.cervello, this.opz.permessi?.() === "liberi") }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     this.proc = proc;
     void proc.exited.then((c) => { this.proc = null; this.conn = null; this.opz.morto?.(c); });
 
@@ -193,6 +195,7 @@ export class Agente {
     // gli altri agenti non hanno un system prompt da riempire: le istruzioni vanno nel primo messaggio
     if (istruzioni && this.opz.cervello !== "claude") this.daDire.set(r.sessionId, istruzioni);
     await this.scegliModello(r.sessionId, (r as { configOptions?: unknown }).configOptions);
+    await this.scegliModo(r.sessionId, (r as { modes?: unknown }).modes);
     return r.sessionId;
   }
 
@@ -210,12 +213,26 @@ export class Agente {
     } catch (e) { this.opz.log?.(`modello «${voluto}»: ${e instanceof Error ? e.message : e}`); }
   }
 
+  /** La modalità senza domande in cui è la sessione, se c'è. */
+  modo?: string;
+
+  /** Permessi liberi: la modalità in cui l'agente non chiede (Claude bypassPermissions, Codex accesso completo). */
+  private async scegliModo(sessionId: string, modi: unknown) {
+    if (this.opz.permessi?.() !== "liberi") return;
+    const m = modi as { currentModeId?: string; availableModes?: { id: string }[] } | null | undefined;
+    const id = modoLibero(m?.availableModes ?? []);
+    if (!id || id === m?.currentModeId) { this.modo = id; return; }
+    try { await this.agente.request("session/set_mode", { sessionId, modeId: id }); this.modo = id; }
+    catch (e) { this.opz.log?.(`modalità «${id}»: ${e instanceof Error ? e.message : e}`); }
+  }
+
   /** Riprende una sessione salvata, se l'agente lo sa fare. La storia rigiocata viene ignorata. */
   async riprendiSessione(sessionId: string, cwd: string, mcpServers: McpServer[] = [], istruzioni?: string) {
     if (!this.info?.agentCapabilities?.loadSession) return false;
     try {
       const r = await this.agente.request("session/load", { sessionId, cwd: controllaCartella(cwd, this.opz.cervello), mcpServers, ...this.meta(istruzioni) });
       await this.scegliModello(sessionId, (r as { configOptions?: unknown } | null)?.configOptions);
+      await this.scegliModo(sessionId, (r as { modes?: unknown } | null)?.modes);
       return true;
     } catch {
       return false;

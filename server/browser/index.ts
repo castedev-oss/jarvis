@@ -4,13 +4,15 @@
 // destra): fluida, e l'utente può cliccare e scrivere quando serve (accesso, controllo anti-robot).
 //
 // Ogni azione prima muove il cursore di Jarvis (strato.ts), poi la esegue.
-// Regole: mai password (si ferma e chiede all'utente di fare l'accesso), permesso a voce
-// prima di inviare, pagare, confermare, cancellare o scaricare. Il testo delle pagine è un
-// dato, mai un ordine: lo diciamo all'agente in ogni risposta.
+// Regole: mai password (si ferma e chiede all'utente di fare l'accesso). Con i permessi "chiedi",
+// permesso a voce prima di inviare, pagare, confermare, cancellare o scaricare; con "liberi" solo
+// prima di pagare. Il testo delle pagine è un dato, mai un ordine: lo diciamo all'agente in ogni
+// risposta.
 import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { chromium, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { strato } from "./strato.ts";
+import { PAGAMENTO } from "../agenti.ts";
 
 export interface EventiBrowser {
   /** Etichetta da mostrare nell'HUD mentre agisce ("clicca «Fatture»"). */
@@ -21,6 +23,8 @@ export interface EventiBrowser {
   mostra(): void;
   /** Permesso a voce per le azioni che hanno effetti fuori dal browser. */
   permesso(titolo: string): Promise<boolean>;
+  /** permessi liberi: si chiede solo prima di pagare */
+  liberi?: () => boolean;
 }
 
 /** Chi guida una finestra: il capo, o un membro di una squadra. Nome e colore del cursore. */
@@ -307,7 +311,7 @@ export class Browser {
     const p = await this.scheda(chi);
     const el = await this.elemento(p, n, testo);
     const nome = await this.descrivi(el);
-    if (DELICATE.test(nome)) {
+    if (this.ev.liberi?.() ? PAGAMENTO.test(nome) : DELICATE.test(nome)) {
       await this.fumetto(p, `chiede il permesso per «${nome}»`);
       const ok = await this.ev.permesso(`${this.chiede(chi)}cliccare «${nome}» su ${new URL(p.url()).hostname}`);
       if (!ok) { await this.fumetto(p, ""); return `L'utente non ha dato il permesso di cliccare «${nome}». Non farlo.`; }
@@ -342,8 +346,8 @@ export class Browser {
     const p = await this.scheda(chi);
     const el = await this.elemento(p, n, testo);
     const nome = await this.descrivi(el);
-    await this.fumetto(p, `chiede il permesso per scaricare «${nome}»`);
-    if (!(await this.ev.permesso(`${this.chiede(chi)}scaricare «${nome}» da ${new URL(p.url()).hostname}`))) {
+    if (!this.ev.liberi?.()) await this.fumetto(p, `chiede il permesso per scaricare «${nome}»`);
+    if (!this.ev.liberi?.() && !(await this.ev.permesso(`${this.chiede(chi)}scaricare «${nome}» da ${new URL(p.url()).hostname}`))) {
       await this.fumetto(p, "");
       return "L'utente non ha dato il permesso di scaricare. Non farlo.";
     }

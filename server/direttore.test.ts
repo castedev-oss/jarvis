@@ -8,11 +8,12 @@ function prova() {
   const dette: string[] = [];
   const voce = { dette, dici: async (t: string) => { dette.push(t); }, streaming: () => ({ aggiungi() {}, fine: async () => {} }), interrompi() {} } as unknown as Voce;
   const config = structuredClone(DEFAULT) as Config;
+  config.permessi = "chiedi";
   const d = new Direttore({
     config: () => config, voce: () => voce, cartella: "/tmp", fileSessioni: "/tmp/jarvis-test-sessioni.json",
     mcp: () => [], microfono: () => {}, svuotaOrecchie: () => {},
   });
-  return { d, dette };
+  return { d, dette, config };
 }
 
 const richiesta = {
@@ -256,4 +257,17 @@ test("chiuditi sentito male, da solo, è un congedo", () => {
     expect(congedoSentitoMale(n(x))).toBe(true);
   for (const x of ["chiudi il browser", "chi ha detto che", "cosa ti ha", "ciao", "chiudi la porta di casa", "esci dallo schermo intero", "dici"])
     expect(congedoSentitoMale(n(x))).toBe(false);
+});
+
+test("permessi liberi: sì da solo, ma prima di pagare chiede", async () => {
+  const { d, dette, config } = prova();
+  config.permessi = "liberi";
+  expect(await d.permesso(richiesta, "")).toEqual({ outcome: { outcome: "selected", optionId: "si" } });
+  expect(dette).toEqual([]);
+  const paga = { ...richiesta, toolCall: { toolCallId: "t2", title: "Paga 30 euro su negozio.it" } } as unknown as RequestPermissionRequest;
+  const r = d.permesso(paga, "");
+  await Bun.sleep(10);
+  expect(dette.at(-1)).toContain("posso paga 30 euro su negozio.it?");
+  d.scritto("no");
+  expect(await r).toEqual({ outcome: { outcome: "selected", optionId: "no" } });
 });

@@ -144,13 +144,13 @@ const server = Bun.serve({
       },
       diario: (g) => diario.testo(g),
       schermo: async () => {
-        if (!CHIEDE_SCHERMO.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso guardare il suo schermo?"))) throw new Error("l'utente non vuole che guardi lo schermo");
+        if (config.permessi !== "liberi" && !CHIEDE_SCHERMO.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso guardare il suo schermo?"))) throw new Error("l'utente non vuole che guardi lo schermo");
         const f = await fotoSchermo();
         direttore.attivita("schermo", "foto dello schermo");
         return f;
       },
       appunti: async () => {
-        if (!CHIEDE_APPUNTI.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso leggere quello che ha copiato?"))) throw new Error("l'utente non vuole che legga gli appunti");
+        if (config.permessi !== "liberi" && !CHIEDE_APPUNTI.test(direttore.ultimoComando) && !(await direttore.chiediPermesso("Posso leggere quello che ha copiato?"))) throw new Error("l'utente non vuole che legga gli appunti");
         direttore.attivita("appunti", "legge il testo copiato");
         return leggiAppunti();
       },
@@ -244,7 +244,7 @@ function connettoriPer(http: boolean, chi = "") {
   }
   return server;
 }
-const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi) });
+const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi), permessi: () => config.permessi });
 
 const diario = new Diario(join(p.jarvis, "diario"));
 const agenda = new Agenda(join(p.jarvis, "agenda.json"));
@@ -315,6 +315,7 @@ const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella
   // lo schermo intero coprirebbe la finestra: si chiude e Jarvis resta piccolo in alto a destra
   mostra: () => { guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
+  liberi: () => config.permessi === "liberi",
 });
 
 
@@ -419,6 +420,7 @@ function applica(mod: Record<string, unknown>): Config {
   if (nome) c.nome = nome;
   if (typeof mod.meteo === "string") c.meteo = mod.meteo.trim().slice(0, 60);
   if (mod.hud !== undefined) c.hud = applicaHud(c.hud, mod.hud);
+  c.permessi = (testo(mod.permessi, ["liberi", "chiedi"]) as Config["permessi"]) ?? c.permessi;
   if (typeof mod.operai_max === "number") c.operai_max = Math.max(0, Math.min(4, Math.round(mod.operai_max)));
   return c;
 }
@@ -594,7 +596,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await avviaOrecchie();
       }
       if (prima.nome !== config.nome) cambiaNome(prima.nome);
-      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome) direttore.cambiaCervello().then(() => invia(infoImpostazioni()), (e) => invia({ t: "avviso", testo: String(e) }));
+      if (prima.cervello !== config.cervello || prima.modello !== config.modello || prima.nome !== config.nome || prima.permessi !== config.permessi) direttore.cambiaCervello().then(() => invia(infoImpostazioni()), (e) => invia({ t: "avviso", testo: String(e) }));
       if (prima.meteo !== config.meteo || prima.cervello !== config.cervello) void sistema.aggiorna();
       if (JSON.stringify(prima.hud) !== JSON.stringify(config.hud)) invia({ t: "aspetto", ...infoAspetto(config, p.cartella) });
       rispondi({ ...infoImpostazioni(), vociSistema: await vociSistema(config) });
