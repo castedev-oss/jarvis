@@ -6,7 +6,9 @@ import { Agente } from "./acp.ts";
 import { CERVELLI, installato, type Cervello } from "./agenti.ts";
 import type { Config } from "./config.ts";
 import { CATALOGO, installato as modelloInstallato, mbDi, type IdModello } from "./modelli.ts";
+import { VOCI_SUPERTONIC } from "./nativo/sherpa.ts";
 import type { InfoMacchina, InfoProfilo, InfoVoceBenvenuto, StatoCervello } from "./protocollo.ts";
+import { DESCRIZIONI_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 
 /** Il computer: processore, memoria, spazio libero dove finiscono i modelli. */
 export function macchina(cartella: string): InfoMacchina {
@@ -35,14 +37,25 @@ export const qwenVeloce = (m: InfoMacchina) => m.appleSilicon || m.nvidia;
 const MODELLO_VOCE: Partial<Record<Config["voce"], IdModello>> = { kokoro: "kokoro", supertonic: "supertonic", qwen: "qwen-descritta" };
 const NOME_VOCE: Partial<Record<Config["voce"], string>> = { sistema: "Voce del sistema", kokoro: "Voce Kokoro", supertonic: "Voce Supertonic", qwen: "Voce Qwen" };
 
-/** Le voci tra cui scegliere in "personalizza". */
+const SUPERTONIC_NOMI: Record<string, string> = { F: "Donna", M: "Uomo" };
+
+/** I motori di voce con le voci da ascoltare (i campioni stanno in web/campioni). Qwen solo dove va veloce. */
 export function vociBenvenuto(m: InfoMacchina): InfoVoceBenvenuto[] {
-  return (["sistema", "kokoro", "supertonic", "qwen"] as const).map((id) => {
-    const modello = MODELLO_VOCE[id];
-    const disponibile = id !== "qwen" || qwenVeloce(m);
-    return { id, nome: { sistema: "del sistema", kokoro: "Kokoro", supertonic: "Supertonic", qwen: "Qwen" }[id], modello, mb: modello ? mbDi(modello) : 0,
-      disponibile, motivo: disponibile ? undefined : "serve una scheda NVIDIA" };
-  });
+  const veloce = qwenVeloce(m);
+  return [
+    { id: "sistema", nome: "Del sistema", frase: "La voce già presente sul computer. Niente da scaricare, ma suona più robotica.",
+      mb: 0, disponibile: true, voci: [{ id: "", nome: "Voce del sistema" }] },
+    { id: "kokoro", nome: "Kokoro", frase: "Naturale e veloce. Due voci italiane.", modello: "kokoro", mb: mbDi("kokoro"), disponibile: true,
+      voci: [{ id: "im_nicola", nome: "Nicola", campione: "kokoro-im_nicola.mp3", modello: "kokoro" }, { id: "if_sara", nome: "Sara", campione: "kokoro-if_sara.mp3", modello: "kokoro" }] },
+    { id: "supertonic", nome: "Supertonic", frase: "Leggera e rapidissima, anche su computer meno recenti.", modello: "supertonic", mb: mbDi("supertonic"), disponibile: true,
+      voci: VOCI_SUPERTONIC.map((v) => ({ id: v, nome: `${SUPERTONIC_NOMI[v[0]!]} ${v.slice(1)}`, campione: `supertonic-${v}.mp3`, modello: "supertonic" })) },
+    { id: "qwen", nome: "Qwen", frase: "La più espressiva. Pesa di più e installa un suo Python.", modello: "qwen-descritta", mb: mbDi("qwen-descritta"),
+      disponibile: veloce, motivo: veloce ? undefined : "serve una scheda NVIDIA",
+      voci: [
+        ...Object.entries(DESCRIZIONI_QWEN).map(([id, descrizione]) => ({ id, nome: id === "maggiordomo" ? "Maggiordomo" : "Assistente", campione: `qwen-descritta-${id}.mp3`, modello: "qwen-descritta", descrizione })),
+        ...VOCI_QWEN.map((v) => ({ id: v, nome: v.replace("_", " "), campione: `qwen-${v}.mp3`, modello: "qwen-voci" })),
+      ] },
+  ];
 }
 
 interface DefProfilo {
@@ -58,11 +71,11 @@ interface DefProfilo {
 }
 
 const PROFILI: DefProfilo[] = [
-  { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano. Voce naturale, tutta in locale.",
+  { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano. Tutto in locale, risponde svelto.",
     whisper: "small", voce: "kokoro", misure: { capisce: 4, voce: 5, veloce: 4 }, colore: "#5EEAD4" },
-  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore. La voce più espressiva, ma pesa di più.",
+  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore e chi parla veloce. Pesa di più.",
     whisper: "turbo", voce: (m) => (qwenVeloce(m) ? "qwen" : "kokoro"), misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
-  { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Voce Supertonic, leggera e veloce.",
+  { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Ascolto più leggero, voce leggera.",
     whisper: "base", voce: "supertonic", misure: { capisce: 3, voce: 4, veloce: 5 }, colore: "#60A5FA" },
   { id: "locale", nome: "Tutto in locale", frase: "Niente esce dal computer, nemmeno il cervello. Più lento e meno bravo.",
     whisper: "small", voce: "kokoro", cervello: "opencode", misure: { capisce: 4, voce: 5, veloce: 2 }, colore: "#E2E8F0" },

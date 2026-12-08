@@ -88,7 +88,10 @@ export interface InfoMacchina {
   nvidia: boolean;
 }
 /** Una voce che si può scegliere nella configurazione guidata, con il modello da scaricare. */
-export interface InfoVoceBenvenuto { id: "sistema" | "kokoro" | "supertonic" | "qwen"; nome: string; modello?: string; mb: number; disponibile: boolean; motivo?: string }
+/** Una voce da ascoltare nella configurazione guidata. `campione` è il file in /campioni (manca per la voce del sistema). */
+export interface VoceDaAscoltare { id: string; nome: string; campione?: string; modello?: string; descrizione?: string }
+/** Un motore di voce con le sue voci, per il passo "voce" della configurazione guidata. */
+export interface InfoVoceBenvenuto { id: "sistema" | "kokoro" | "supertonic" | "qwen"; nome: string; frase: string; modello?: string; mb: number; disponibile: boolean; motivo?: string; voci: VoceDaAscoltare[] }
 export interface InfoProfilo {
   id: "equilibrato" | "migliore" | "leggero" | "locale";
   nome: string;
@@ -143,7 +146,7 @@ export type Messaggio =
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
   | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociQwen: readonly string[]; descrizioniQwen: Record<string, string>; motoreQwen: "mlx" | "torch"; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
   | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; voci: InfoVoceBenvenuto[]; cervelli: StatoCervello[]; modelli: InfoModello[];
-      aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; nome: string } }
+      aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; dettaglioVoce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)
   /** solo in sviluppo: la pagina apre un'altra pagina */
   | { t: "vai"; dove: "/benvenuto" | "/impostazioni" }

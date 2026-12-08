@@ -8,7 +8,7 @@
 </head>
 <body>
   <nav id="passi" hidden>
-    <span data-p="cervello">cervello</span><span data-p="profilo">profilo</span><span data-p="download">download</span><span data-p="microfono">microfono</span><span data-p="nome">nome</span>
+    <span data-p="cervello">cervello</span><span data-p="voce">voce</span><span data-p="profilo">profilo</span><span data-p="download">download</span><span data-p="microfono">microfono</span><span data-p="nome">nome</span>
   </nav>
 
   <!-- 1. benvenuto -->
@@ -43,7 +43,21 @@
     </footer>
   </section>
 
-  <!-- 3. profilo -->
+  <!-- 3. voce -->
+  <section class="passo" data-passo="voce">
+    <div class="corpo">
+      <h2>Che voce ha <span class="nome-jarvis">Jarvis</span>?</h2>
+      <p class="sotto">Ascoltale e scegli. Per ora non si scarica niente.</p>
+      <div class="motori" id="motori"></div>
+    </div>
+    <footer>
+      <button class="bottone secondario" data-vai="cervello">← Indietro</button>
+      <span class="nota" id="nota-voce"></span>
+      <button class="bottone" id="avanti-voce">Continua <span class="freccia">→</span></button>
+    </footer>
+  </section>
+
+  <!-- 4. profilo -->
   <section class="passo" data-passo="profilo">
     <div class="corpo">
       <h2>Come lo vuoi?</h2>
@@ -55,24 +69,21 @@
           <label>Ascolto
             <select id="p-whisper"><option value="tiny">Whisper tiny · 105 MB</option><option value="base">Whisper base · 160 MB</option><option value="small">Whisper small · 370 MB</option><option value="turbo">Whisper turbo · 1 GB</option></select>
           </label>
-          <label>Voce
-            <select id="p-voce"></select>
-          </label>
         </div>
         <span class="nota">tutto si cambia dopo nelle Impostazioni</span>
       </div>
     </div>
     <footer>
-      <button class="bottone secondario" data-vai="cervello">← Indietro</button>
-      <button class="bottone" id="avanti-profilo">Scarica <span class="freccia">→</span></button>
+      <button class="bottone secondario" data-vai="voce">← Indietro</button>
+      <button class="bottone" id="avanti-profilo">Continua <span class="freccia">→</span></button>
     </footer>
   </section>
 
-  <!-- 4. download -->
+  <!-- 5. download: prima la lista, poi si scarica solo dal clic -->
   <section class="passo" data-passo="download">
     <div class="corpo scarica">
       <div>
-        <h2 id="titolo-download">Sto scaricando</h2>
+        <h2 id="titolo-download">Da scaricare</h2>
         <p class="sotto">Una volta sola. Poi <span class="nome-jarvis">Jarvis</span> ascolta senza internet: la tua voce non lascia il computer.</p>
         <div class="file" id="file"></div>
         <div class="totale"><span>totale <b id="totale"></b></span><span id="resta"></span></div>
@@ -84,12 +95,13 @@
       </div>
     </div>
     <footer>
+      <button class="bottone secondario" id="indietro-download" data-vai="profilo">← Indietro</button>
       <span class="nota">i modelli finiscono in .jarvis/modelli nella cartella di lavoro</span>
-      <button class="bottone" id="avanti-download" disabled>Continua <span class="freccia">→</span></button>
+      <button class="bottone" id="avanti-download">Scarica <span class="freccia">→</span></button>
     </footer>
   </section>
 
-  <!-- 5. microfono -->
+  <!-- 6. microfono -->
   <section class="passo centro" data-passo="microfono">
     <canvas class="sfera" data-modo="onda" data-colore="#5EEAD4" data-stati style="width:340px;height:200px"></canvas>
     <div class="grande">Prova a dire <em>«<span class="nome-jarvis">Jarvis</span>, che ore sono?»</em></div>
@@ -105,7 +117,7 @@
     </footer>
   </section>
 
-  <!-- 6. nome -->
+  <!-- 7. nome -->
   <section class="passo" data-passo="nome">
     <div class="nomina">
       <div>

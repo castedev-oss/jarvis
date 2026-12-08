@@ -1,13 +1,14 @@
-// Configurazione guidata al primo avvio: cervello, profilo (ascolto e voce), download con un clic,
-// prova del microfono, nome. Non scarica niente da sola: parte tutto dal clic su "Scarica".
+// Configurazione guidata al primo avvio: cervello, voce (si ascoltano i campioni e si sceglie),
+// profilo (l'ascolto, con la voce scelta), conferma del download, prova del microfono, nome.
+// Non scarica niente da sola: parte tutto dal clic su "Scarica" nel passo del download.
 import { estendi } from "./seguito.ts";
 import { logo } from "./loghi.ts";
 import { aggancia, ingressi, rinasci } from "./scena/sfere2d.ts";
-import type { InfoMacchina, InfoModello, InfoProfilo, Messaggio, StatoCervello } from "./tipi.ts";
+import type { InfoMacchina, InfoModello, InfoProfilo, InfoVoceBenvenuto, Messaggio, StatoCervello } from "./tipi.ts";
 
 type Dati = Extract<Messaggio, { t: "benvenuto" }>;
-type Passo = "inizio" | "cervello" | "profilo" | "download" | "microfono" | "nome";
-const ORDINE: Passo[] = ["inizio", "cervello", "profilo", "download", "microfono", "nome"];
+type Passo = "inizio" | "cervello" | "voce" | "profilo" | "download" | "microfono" | "nome";
+const ORDINE: Passo[] = ["inizio", "cervello", "voce", "profilo", "download", "microfono", "nome"];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", html = "") => {
@@ -31,6 +32,8 @@ let passo: Passo = "inizio";
 let nome = "Jarvis";
 let nomeChiesto = false;
 let micAcceso = false;
+/** La voce scelta nel passo "voce": motore e voce precisa (con il modello che le serve). */
+let voceScelta: { motore: InfoVoceBenvenuto["id"]; id: string; nome: string; modello?: string; descrizione?: string } = { motore: "kokoro", id: "im_nicola", nome: "Nicola", modello: "kokoro" };
 
 function invia(m: object) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
 
@@ -49,6 +52,7 @@ function vai(p: Passo) {
     s.className = j < i ? "fatto" : j === i ? "qui" : "";
   });
   if (p === "inizio") rinasci();
+  if (p !== "voce") ferma();
   if (p === "nome") {
     setTimeout(() => $<HTMLInputElement>("nome").focus(), 400);
     // la prima volta Jarvis chiede il nome anche a voce, se può sentire
@@ -143,11 +147,72 @@ $("ricontrolla").onclick = () => {
 };
 $("avanti-cervello").onclick = () => {
   invia({ t: "salva", modifiche: { cervello: cervelloScelto, modello: modelloAgente } });
+  vai("voce");
+};
+
+// ---------------- 3. voce ----------------
+
+const lettore = new Audio();
+let suonaOra: HTMLElement | null = null;
+function ferma() { lettore.pause(); suonaOra?.classList.remove("suona-ora"); suonaOra = null; }
+lettore.onended = ferma;
+
+function suona(file: string, carta: HTMLElement) {
+  const stessa = suonaOra === carta;
+  ferma();
+  if (stessa) return; // secondo clic sulla voce che suona: si ferma
+  lettore.src = `/campioni/${file}`;
+  void lettore.play().catch(() => {});
+  suonaOra = carta;
+  carta.classList.add("suona-ora");
+}
+
+function mostraVoci() {
+  if (!dati) return;
+  $("motori").replaceChildren(...dati.voci.map((mo) => {
+    const box = el("div", `motore ${mo.disponibile ? "" : "spento"}`);
+    const peso = !mo.disponibile ? (mo.motivo ?? "non disponibile") : mo.mb ? `da scaricare ${mb(mo.mb)}` : "niente da scaricare";
+    box.append(el("div", "testa", `<span class="nome">${testo(mo.nome)}</span><span class="frase">${testo(mo.frase)}</span><span class="mb">${testo(peso)}</span>`));
+    const griglia = el("div", "voci");
+    griglia.append(...mo.voci.map((v) => {
+      const scelta = voceScelta.motore === mo.id && voceScelta.id === v.id;
+      const c = el("button", `voce ${scelta ? "scelta" : ""}`, `<span class="suona">${v.campione ? "▶" : "●"}</span><span>${testo(v.nome)}${v.campione ? "" : "<small>senza anteprima</small>"}</span>`) as HTMLButtonElement;
+      c.disabled = !mo.disponibile;
+      c.onclick = () => {
+        voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello, descrizione: v.descrizione };
+        document.querySelectorAll("#motori .voce.scelta").forEach((x) => x.classList.remove("scelta"));
+        c.classList.add("scelta");
+        if (v.campione) suona(v.campione, c); else ferma();
+        notaVoce();
+      };
+      return c;
+    }));
+    box.append(griglia);
+    return box;
+  }));
+  notaVoce();
+}
+
+function notaVoce() {
+  const mo = dati?.voci.find((x) => x.id === voceScelta.motore);
+  $("nota-voce").innerHTML = mo ? `scelta: <b>${testo(voceScelta.nome)}</b> · ${testo(mo.nome)}` : "";
+}
+
+$("avanti-voce").onclick = () => {
+  ferma();
+  const v = voceScelta;
+  const modifiche: Record<string, string> = v.motore === "kokoro" ? { voceKokoro: v.id }
+    : v.motore === "supertonic" ? { voceSupertonic: v.id }
+    // le voci descritte: il maggiordomo è quella predefinita (descrizione vuota)
+    : v.motore === "qwen" ? (v.descrizione ? { voceQwen: "descritta", descrizioneQwen: v.id === "maggiordomo" ? "" : v.descrizione } : { voceQwen: v.id })
+    : {};
+  invia({ t: "salva", modifiche });
   mostraMacchina();
+  mostraProfili();
   vai("profilo");
 };
 
-// ---------------- 3. profilo ----------------
+// ---------------- 4. profilo ----------------
 
 function mostraMacchina() {
   const m = dati?.macchina as InfoMacchina | undefined;
@@ -155,15 +220,35 @@ function mostraMacchina() {
   const parti = [`${m.sistema} <b>${testo(m.processore)}</b>`, `memoria <b>${m.memoriaGb} GB</b>`];
   if (m.liberoGb !== undefined) parti.push(`spazio libero <b>${m.liberoGb} GB</b>`);
   parti.push(`cervello <b>${NOMI[cervelloScelto] ?? cervelloScelto}</b>`);
+  parti.push(`voce <b>${testo(voceScelta.nome)}</b> <button class="link" data-vai="voce">cambia</button>`);
   $("macchina").innerHTML = parti.map((p) => `<span>${p}</span>`).join("");
+  $("macchina").querySelector<HTMLElement>("[data-vai]")!.onclick = () => vai("voce");
 }
 
 const pallini = (n: number) => `<span class="pallini">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
 
+/** La voce di un profilo: quella scelta; nel Leggero, se è Qwen, l'alternativa leggera Supertonic. */
+function voceDel(p: InfoProfilo) {
+  if (p.id === "leggero" && voceScelta.motore === "qwen") return { motore: "supertonic" as const, nome: "Supertonic, più leggera", modello: "supertonic" };
+  const mo = dati?.voci.find((x) => x.id === voceScelta.motore);
+  return { motore: voceScelta.motore, nome: voceScelta.motore === "sistema" ? "Voce del sistema" : `${voceScelta.nome} · ${mo?.nome ?? ""}`, modello: voceScelta.modello };
+}
+const mbModello = (id: string) => modelli.find((m) => m.id === id)?.mb ?? 0;
+const daScaricare = (ids: string[]) => modelli.filter((m) => ids.includes(m.id) && !m.installato);
+
+/** Il profilo con la voce scelta al posto della sua: pezzi e peso da scaricare. */
+function conVoce(p: InfoProfilo) {
+  const v = voceDel(p);
+  const pezzi = p.pezzi.filter((x) => !x.nome.startsWith("Voce")).map((x) => ({ ...x }));
+  pezzi.push({ nome: `Voce ${v.nome}`, mb: v.modello ? mbModello(v.modello) : 0 });
+  const mancano = daScaricare(["vad", `whisper-${p.whisper}`, ...(v.modello ? [v.modello] : [])]);
+  return { ...p, voce: v.motore, pezzi, mb: mancano.reduce((s, m) => s + m.mb, 0) };
+}
+
 function mostraProfili() {
   if (!dati) return;
   const box = $("profili");
-  box.replaceChildren(...dati.profili.map((p) => {
+  box.replaceChildren(...dati.profili.map(conVoce).map((p) => {
     const c = el("button", `profilo ${p.id === profiloScelto ? "scelto" : ""} ${p.disponibile ? "" : "spento"}`);
     const badge = !p.disponibile ? `<span class="badge grigio">${testo(p.motivo ?? "non disponibile")}</span>`
       : p.id === dati!.consigliato ? '<span class="badge">consigliato</span>' : "";
@@ -181,7 +266,6 @@ function mostraProfili() {
       if (!p.disponibile) return;
       profiloScelto = p.id;
       $<HTMLSelectElement>("p-whisper").value = p.whisper;
-      $<HTMLSelectElement>("p-voce").value = p.voce;
       mostraProfili();
     };
     return c;
@@ -190,19 +274,19 @@ function mostraProfili() {
   aggiornaBottoneScarica();
 }
 
-/** Ascolto e voce scelti (da un profilo o da "personalizza") e cosa manca da scaricare. */
+/** Ascolto (dal profilo o da "personalizza"), voce scelta e cosa manca da scaricare. */
 function scelta() {
-  const whisper = $<HTMLSelectElement>("p-whisper").value, voce = $<HTMLSelectElement>("p-voce").value;
-  const mv = dati?.voci.find((v) => v.id === voce)?.modello;
-  const servono = ["vad", `whisper-${whisper}`, ...(mv ? [mv] : [])];
-  const mancano = modelli.filter((m) => servono.includes(m.id) && !m.installato);
+  const whisper = $<HTMLSelectElement>("p-whisper").value;
   const profilo = dati?.profili.find((p) => p.id === profiloScelto);
-  return { whisper, voce, cervello: profilo?.cervello, mancano, mb: mancano.reduce((s, m) => s + m.mb, 0) };
+  // "personalizza" tiene la voce scelta così com'è
+  const v = profilo ? voceDel(profilo) : { motore: voceScelta.motore, modello: voceScelta.modello };
+  const mancano = daScaricare(["vad", `whisper-${whisper}`, ...(v.modello ? [v.modello] : [])]);
+  return { whisper, voce: v.motore, cervello: profilo?.cervello, mancano, mb: mancano.reduce((s, m) => s + m.mb, 0) };
 }
 
 function aggiornaBottoneScarica() {
   const s = scelta();
-  $("avanti-profilo").innerHTML = s.mancano.length ? `Scarica ${mb(s.mb)} <span class="freccia">→</span>` : 'Continua <span class="freccia">→</span>';
+  $("avanti-profilo").innerHTML = s.mancano.length ? `Continua · ${mb(s.mb)} da scaricare <span class="freccia">→</span>` : 'Continua <span class="freccia">→</span>';
 }
 
 $("apri-personalizza").onclick = () => {
@@ -210,14 +294,11 @@ $("apri-personalizza").onclick = () => {
   $("personalizzato").hidden = !apri;
   $("apri-personalizza").innerHTML = `<span class="tasto">${apri ? "−" : "+"}</span> Personalizza`;
 };
-for (const id of ["p-whisper", "p-voce"]) {
-  $<HTMLSelectElement>(id).onchange = () => {
-    const s = scelta();
-    const uguale = dati?.profili.find((p) => p.disponibile && p.whisper === s.whisper && p.voce === s.voce);
-    profiloScelto = uguale?.id ?? "personalizzato";
-    mostraProfili();
-  };
-}
+$<HTMLSelectElement>("p-whisper").onchange = (e) => {
+  const w = (e.target as HTMLSelectElement).value;
+  profiloScelto = dati?.profili.find((p) => p.disponibile && !p.cervello && p.whisper === w && p.id !== "leggero")?.id ?? "personalizzato";
+  mostraProfili();
+};
 
 $("avanti-profilo").onclick = () => {
   const s = scelta();
@@ -227,33 +308,59 @@ $("avanti-profilo").onclick = () => {
     : {};
   invia({ t: "salva", modifiche: { whisper: s.whisper, voce: s.voce, ...locale } });
   if (!s.mancano.length) { vai("microfono"); return; }
+  preparaDownload(s.mancano);
   vai("download");
-  void scaricaTutto(s.mancano);
 };
 
-// ---------------- 4. download ----------------
+// ---------------- 5. download ----------------
 
 let attesa: { id: string; fatto: (ok: boolean, errore?: string) => void } | null = null;
 const avanzamento = new Map<string, number>();
 
 function barra(n = 40) { const b = el("span", "barra"); for (let i = 0; i < n; i++) b.append(el("i")); return b; }
 
-async function scaricaTutto(lista: InfoModello[]) {
-  const totale = lista.reduce((s, m) => s + m.mb, 0);
-  $("errore-download").hidden = true;
-  $("titolo-download").textContent = "Sto scaricando";
-  $<HTMLButtonElement>("avanti-download").disabled = true;
+/** Le righe dei file, con il peso di ognuno. */
+function righeDownload(lista: InfoModello[]) {
   const righe = new Map<string, { num: HTMLElement; barra: HTMLElement }>();
   $("file").replaceChildren(...lista.map((m) => {
     const r = el("div", "riga");
     const [n, sotto] = m.nome.includes("(") ? [m.nome.split(" (")[0]!, m.nome.split(" (")[1]!.replace(")", "")] : [m.nome.split(" ")[0] === "Whisper" ? "Ascolto" : m.nome, m.nome.split(" ")[0] === "Whisper" ? m.nome : ""];
     const nome = el("span", "nome", `${testo(n)}${sotto ? ` <small>${testo(sotto)}</small>` : ""}`);
-    const num = el("span", "num", "in coda");
+    const num = el("span", "num", mb(m.mb));
     const b = barra();
     r.append(nome, num, b);
     righe.set(m.id, { num, barra: b });
     return r;
   }));
+  return righe;
+}
+
+/** Il riepilogo prima di scaricare: cosa, quanto pesa, e il bottone che fa partire tutto. */
+function preparaDownload(lista: InfoModello[]) {
+  avanzamento.clear();
+  ingressi.livello = 0;
+  righeDownload(lista);
+  const totale = lista.reduce((s, m) => s + m.mb, 0);
+  $("titolo-download").textContent = "Da scaricare";
+  $("errore-download").hidden = true;
+  $("perc").textContent = "0";
+  $("totale").textContent = mb(totale);
+  $("resta").textContent = "";
+  $("indietro-download").hidden = false;
+  const b = $<HTMLButtonElement>("avanti-download");
+  b.disabled = false;
+  b.innerHTML = `Scarica ${mb(totale)} <span class="freccia">↓</span>`;
+  b.onclick = () => void scaricaTutto(lista);
+}
+
+async function scaricaTutto(lista: InfoModello[]) {
+  const totale = lista.reduce((s, m) => s + m.mb, 0);
+  $("errore-download").hidden = true;
+  $("titolo-download").textContent = "Sto scaricando";
+  $("indietro-download").hidden = true;
+  $<HTMLButtonElement>("avanti-download").disabled = true;
+  const righe = righeDownload(lista);
+  for (const r of righe.values()) r.num.textContent = "in coda";
   let inizio = performance.now(), fatti = 0;
   const aggiornaTotale = () => {
     const ora = lista.reduce((s, m) => s + m.mb * (avanzamento.get(m.id) ?? 0), 0);
@@ -306,9 +413,8 @@ async function scaricaTutto(lista: InfoModello[]) {
 }
 let progressoModello: (id: string, progresso: number) => void = () => {};
 const continua = () => vai("microfono");
-$("avanti-download").onclick = continua;
 
-// ---------------- 5. microfono ----------------
+// ---------------- 6. microfono ----------------
 
 let rumore = 0;
 function mostraMic(m: Extract<Messaggio, { t: "mic" }>) {
@@ -333,7 +439,7 @@ function mostraRumore() {
 mostraRumore();
 $("avanti-microfono").onclick = () => vai("nome");
 
-// ---------------- 6. nome ----------------
+// ---------------- 7. nome ----------------
 
 const SUGGERITI = ["Jarvis", "Friday", "Edith", "Max", "Ada"];
 const valido = (v: string) => /^\p{L}+(?:['-]\p{L}+)*(?: \p{L}+(?:['-]\p{L}+)*)*$/u.test(v) && v.length >= 2 && v.length <= 30;
@@ -434,17 +540,18 @@ function connetti() {
         modelloAgente = m.config.modello;
         scegliCervello();
         profiloScelto = m.consigliato;
-        $("p-voce").replaceChildren(...m.voci.map((v) => {
-          const o = new Option(`${v.nome} · ${v.mb ? mb(v.mb) : "0 MB"}${v.disponibile ? "" : ` (${v.motivo})`}`, v.id);
-          o.disabled = !v.disponibile;
-          return o;
-        }));
-        const consigliato = m.profili.find((x) => x.id === profiloScelto)!;
-        $<HTMLSelectElement>("p-whisper").value = consigliato.whisper;
-        $<HTMLSelectElement>("p-voce").value = consigliato.voce;
+        {
+          // la voce già in config (se il suo motore va su questo computer), altrimenti Nicola di Kokoro;
+          // quella del sistema è solo il ripiego della config nuova, non una scelta
+          const mo = m.voci.find((x) => x.id === m.config.voce && x.id !== "sistema" && x.disponibile);
+          const v = mo?.voci.find((x) => x.id === m.config.dettaglioVoce);
+          if (mo && v) voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello, descrizione: v.descrizione };
+        }
+        $<HTMLSelectElement>("p-whisper").value = m.profili.find((x) => x.id === profiloScelto)!.whisper;
         $<HTMLInputElement>("nome").value = m.config.nome;
         mostraNome(m.config.nome);
         mostraAgenti();
+        mostraVoci();
         mostraProfili();
         mostraMacchina();
         break;

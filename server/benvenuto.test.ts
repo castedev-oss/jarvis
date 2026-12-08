@@ -1,6 +1,6 @@
 // Configurazione guidata: profilo consigliato, cosa manca da scaricare, agenti che non ci sono.
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { consigliato, macchina, modelliPer, profili, provaCervello, vociBenvenuto } from "./benvenuto.ts";
@@ -43,6 +43,18 @@ test("Qwen solo dove va veloce: Mac Apple Silicon o scheda NVIDIA", () => {
   expect(migliore({ ...pc, nvidia: true }).voce).toBe("qwen");
   expect(vociBenvenuto(pc).find((v) => v.id === "qwen")!.disponibile).toBe(false);
   expect(profili(mac()).find((x) => x.id === "leggero")!.voce).toBe("supertonic");
+});
+
+test("voci da ascoltare: ogni voce con un campione ha il suo file", () => {
+  const voci = vociBenvenuto(mac());
+  expect(voci.map((v) => v.id)).toEqual(["sistema", "kokoro", "supertonic", "qwen"]);
+  const campioni = voci.flatMap((m) => m.voci).filter((v) => v.campione);
+  expect(campioni.length).toBe(2 + 10 + 2 + 9);
+  for (const v of campioni) expect(existsSync(join(import.meta.dir, "../web/campioni", v.campione!))).toBe(true);
+  // le voci pronte di Qwen usano il modello "voci", quelle descritte l'altro
+  const qwen = voci.find((m) => m.id === "qwen")!.voci;
+  expect(qwen.find((v) => v.id === "Aiden")!.modello).toBe("qwen-voci");
+  expect(qwen.find((v) => v.id === "maggiordomo")!.modello).toBe("qwen-descritta");
 });
 
 test("il computer: memoria e spazio libero", () => {

@@ -59,7 +59,7 @@ const originOk = (req: Request) => { const o = req.headers.get("origin"); return
 
 /** Campioni delle voci: dalle risorse dell'app o da web/campioni in sviluppo. */
 function campione(nome: string) {
-  if (!/^[a-z0-9_-]+\.mp3$/.test(nome)) return null;
+  if (!/^[A-Za-z0-9_-]+\.mp3$/.test(nome)) return null;
   const dirs = [process.env.JARVIS_RISORSE && join(process.env.JARVIS_RISORSE, "campioni"), join(import.meta.dir, "..", "web", "campioni")];
   for (const d of dirs) if (d && existsSync(join(d, nome))) return Bun.file(join(d, nome));
   return null;
@@ -271,6 +271,11 @@ const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella
 });
 
 
+// Gli agenti si provano una volta (in parallelo); "ricontrolla" ricomincia.
+// Dichiarati prima di siamoPronti: una pagina che si collega durante l'avvio li legge subito.
+let provati: StatoCervello[] | null = null;
+let provando: Promise<void> | null = null;
+
 siamoPronti();
 
 async function avviaOrecchie() {
@@ -430,7 +435,12 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       rispondi({
         t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), voci: vociBenvenuto(m), aiuto: AIUTO, modelli: elenco(),
         cervelli: (provati ?? CERVELLI.map((id) => ({ id, stato: "controllo" as const }))),
-        config: { cervello: config.cervello, modello: config.modello, whisper: config.whisper, voce: config.voce, nome: config.nome },
+        config: {
+          cervello: config.cervello, modello: config.modello, whisper: config.whisper, voce: config.voce, nome: config.nome,
+          // la voce precisa del motore scelto, per accendere la carta giusta nel passo "voce"
+          dettaglioVoce: config.voce === "kokoro" ? config.kokoro.voce : config.voce === "supertonic" ? config.supertonic.voce
+            : config.voce === "qwen" ? (config.qwen.voce === "descritta" ? (config.qwen.descrizione === DESCRIZIONI_QWEN.assistente ? "assistente" : "maggiordomo") : config.qwen.voce) : "",
+        },
       });
       if (!provati) void provaCervelli();
       break;
@@ -489,9 +499,6 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
   }
 }
 
-// Gli agenti si provano una volta (in parallelo); "ricontrolla" ricomincia.
-let provati: StatoCervello[] | null = null;
-let provando: Promise<void> | null = null;
 function provaCervelli() {
   provando ??= (async () => {
     const esiti = await Promise.all(CERVELLI.map(async (c) => {
