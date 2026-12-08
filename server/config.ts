@@ -13,7 +13,7 @@ import { $ } from "bun";
 import type { Cervello } from "./agenti.ts";
 import { siNo } from "./aspetto.ts";
 
-export type Voce = "kokoro" | "supertonic" | "elevenlabs" | "sistema";
+export type Voce = "kokoro" | "supertonic" | "qwen" | "elevenlabs" | "sistema";
 
 export interface Config {
   nome: string;
@@ -31,6 +31,8 @@ export interface Config {
   pausa: number;
   kokoro: { voce: string };
   supertonic: { voce: string };
+  /** voce preimpostata (Aiden, Serena...) o "descritta": la voce nasce da `descrizione` */
+  qwen: { voce: string; descrizione: string };
   sistema: { voce: string };
   elevenlabs: { voce: string; modello: string };
   cortesia: string[];
@@ -65,6 +67,7 @@ export const DEFAULT: Config = {
   pausa: 1.2,
   kokoro: { voce: "im_nicola" },
   supertonic: { voce: "M2" },
+  qwen: { voce: "descritta", descrizione: "" },
   sistema: { voce: "" },
   // George (libreria pubblica di ElevenLabs): i modelli multilingue parlano la lingua del testo
   elevenlabs: { voce: "JBFqnCBsd6RMkjVDRZzb", modello: "eleven_flash_v2_5" },
@@ -144,13 +147,16 @@ aspetto: ${c.aspetto}            # overlay | schermo_intero
 cervello: ${c.cervello}            # claude | codex | grok | opencode
 modello: ""
 operai_max: ${c.operai_max}
-voce: ${c.voce}               # sistema | kokoro | supertonic | elevenlabs
+voce: ${c.voce}               # sistema | kokoro | supertonic | qwen | elevenlabs
 velocita: ${c.velocita}               # velocità della voce, da 0.7 a 1.5 (1 = normale)
 pausa: ${c.pausa}                # secondi di silenzio prima di rispondere, da 0.5 a 3
 kokoro:
   voce: ${c.kokoro.voce}         # della stessa lingua: italiano im_nicola, if_sara
 supertonic:
   voce: ${c.supertonic.voce}                  # F1..F5 femminili, M1..M5 maschili
+qwen:
+  voce: ${c.qwen.voce}           # Aiden, Dylan, Eric, Ryan, Serena, Vivian, Uncle_Fu... o descritta
+  descrizione: ""           # per "descritta": com'è la voce, a parole (vuota: un maggiordomo)
 sistema:
   voce: ""                  # vuoto = voce di sistema per la lingua
 elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'app

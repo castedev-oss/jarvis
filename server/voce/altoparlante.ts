@@ -52,8 +52,11 @@ export function sovrapposizione(da: number, a: number) {
   return Math.min(1, dentro / (a - da));
 }
 
-/** Mette in coda una clip; restituisce quando finirà di suonare (ms, orologio locale). */
-export async function suona(clip: Clip, testo: string) {
+/**
+ * Mette in coda una clip; restituisce quando finirà di suonare (ms, orologio locale).
+ * Voci in streaming: il primo pezzo porta `parole` stimate, gli altri hanno `segue` (e l'ultimo, vuoto, le parole giuste).
+ */
+export async function suona(clip: Clip, testo: string, opz: { segue?: boolean; parole?: { w: string; t: number }[] } = {}) {
   // su macOS la voce passa da jarvis-audio: è lo stesso motore del microfono, così l'eco si toglie
   const io = voceIO();
   if (!io && !handle) apri();
@@ -67,17 +70,19 @@ export async function suona(clip: Clip, testo: string) {
 
   invia({
     t: "frase",
-    testo,
+    testo: opz.segue ? "" : testo,
     ritardo: Math.round(inizio - ora),
     durata: Math.round(durata * 1000),
-    parole: (clip.parole ?? stimaParole(testo, durata)).map((p) => ({ w: p.w, t: Math.round(p.t * 1000) })),
+    parole: (opz.parole ?? (opz.segue ? [] : clip.parole ?? stimaParole(testo, durata))).map((p) => ({ w: p.w, t: Math.round(p.t * 1000) })),
     analisi: analizza(clip.samples, clip.rate),
+    ...(opz.segue ? { segue: true } : {}),
   });
   if (!attivo) { attivo = true; altoparlante.emit("inizio"); }
   if (timerFine) clearTimeout(timerFine);
   timerFine = setTimeout(() => { attivo = false; altoparlante.emit("fine"); }, fineLinea - ora + 150);
 
   const pcm = aInt16(s);
+  if (!pcm.length) return fineLinea;
   if (io) { io.suona(pcm); return fineLinea; }
   // scrive a pezzi quando c'è posto nel buffer
   let off = 0;

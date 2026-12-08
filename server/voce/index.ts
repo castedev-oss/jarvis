@@ -2,9 +2,11 @@
 import type { Config } from "../config.ts";
 import { installato } from "../modelli.ts";
 import { interrompi as zittisci, suona } from "./altoparlante.ts";
+import { stimaParole } from "./audio.ts";
 import type { Clip } from "./audio.ts";
 import { Frasi } from "./frasi.ts";
-import { motoreElevenLabs, motoreKokoro, motoreSistema, motoreSupertonic, type Motore } from "./motori.ts";
+import { motoreElevenLabs, motoreKokoro, motoreQwen, motoreSistema, motoreSupertonic, type Motore } from "./motori.ts";
+import { qwenInstallato } from "./qwen.ts";
 
 export class Voce {
   private coda: Promise<unknown> = Promise.resolve();
@@ -28,6 +30,10 @@ export class Voce {
         if (installato("supertonic")) return new Voce(await motoreSupertonic(c, cartellaModelli));
         avviso = "Supertonic non è scaricato: uso la voce di sistema.";
       }
+      if (c.voce === "qwen") {
+        if (qwenInstallato(cartellaModelli, c.qwen.voce === "descritta" ? "descritta" : "voci")) return new Voce(await motoreQwen(c, cartellaModelli));
+        avviso = "La voce Qwen non è installata: uso la voce di sistema.";
+      }
       if (c.voce === "elevenlabs") return new Voce(await motoreElevenLabs(c));
     } catch (e) {
       avviso = `${c.voce}: ${e instanceof Error ? e.message : e}. Uso la voce di sistema.`;
@@ -37,6 +43,8 @@ export class Voce {
 
   /** Genera in anticipo le frasi fisse (cortesia), così partono subito. */
   async prepara(frasi: string[]) {
+    // in streaming la prima voce esce in pochi decimi di secondo: prepararle occuperebbe solo il modello
+    if (this.motore.flusso) return;
     for (const f of frasi) if (!this.cache.has(f)) this.cache.set(f, await this.motore.genera(f));
   }
 
@@ -46,6 +54,7 @@ export class Voce {
 
   /** Mette una frase in coda. La generazione parte subito; la riproduzione rispetta l'ordine. */
   dici(testo: string): Promise<void> {
+    if (this.motore.flusso && !this.cache.has(testo)) return this.diciAPezzi(testo);
     const mio = this.turno;
     const clip = this.genera(testo).catch((e) => { console.error("voce:", e); return null; });
     const fatto = this.coda.then(async () => {
@@ -58,6 +67,34 @@ export class Voce {
     this.coda = fatto;
     return fatto;
   }
+
+  /** Motori in streaming: ogni pezzo suona appena esce; l'HUD ha subito la frase con le parole stimate. */
+  private diciAPezzi(testo: string): Promise<void> {
+    const mio = this.turno;
+    const pezzi = inAnticipo(this.motore.flusso!(testo));
+    const fatto = this.coda.then(async () => {
+      let durata = 0, primo = true;
+      try {
+        for await (const c of pezzi) {
+          if (mio !== this.turno) return;
+          if (primo) {
+            this.dette.push({ testo, quando: Date.now() });
+            if (this.dette.length > 20) this.dette.shift();
+            await suona(c, testo, { parole: stimaParole(testo, durataStimata(testo)) });
+            primo = false;
+          } else await suona(c, testo, { segue: true });
+          durata += c.samples.length / c.rate;
+        }
+        // finita: le parole con i tempi giusti, ora che si sa quanto dura
+        if (!primo && mio === this.turno) await suona({ samples: new Float32Array(0), rate: 24000 }, testo, { segue: true, parole: stimaParole(testo, durata) });
+      } catch (e) { console.error("voce:", e); }
+      finally { await pezzi.return?.(undefined); }
+    });
+    this.coda = fatto;
+    return fatto;
+  }
+
+  chiudi() { this.motore.chiudi?.(); }
 
   /** Per lo streaming dell'agente: aggiungi pezzi di testo, poi fine(). */
   streaming() {
@@ -73,4 +110,31 @@ export class Voce {
     this.coda = Promise.resolve();
     zittisci();
   }
+}
+
+/** Circa 5,5 sillabe al secondo: basta per accendere le parole finché non si sa la durata vera. */
+function durataStimata(testo: string) {
+  return Math.max(0.5, (testo.match(/[aeiouàèéìòóùy]+/gi) ?? []).length / 5.5);
+}
+
+/** Comincia subito a consumare il generatore (la generazione non aspetta il suo turno di parlare). */
+function inAnticipo<T>(g: AsyncGenerator<T>): AsyncGenerator<T> {
+  const buf: T[] = [];
+  let fine = false, errore: unknown = null, fermo = false;
+  const s: { sveglia: (() => void) | null } = { sveglia: null };
+  void (async () => {
+    try { for await (const x of g) { if (fermo) break; buf.push(x); s.sveglia?.(); } }
+    catch (e) { errore = e; }
+    fine = true; s.sveglia?.();
+  })();
+  return (async function* () {
+    try {
+      while (true) {
+        if (buf.length) { yield buf.shift()!; continue; }
+        if (fine) { if (errore) throw errore; return; }
+        await new Promise<void>((ok) => { s.sveglia = ok; });
+        s.sveglia = null;
+      }
+    } finally { fermo = true; }
+  })();
 }

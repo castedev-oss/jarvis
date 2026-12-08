@@ -50,6 +50,7 @@
         <label><input type="radio" name="voce" value="sistema"><span><b>Sistema</b><small>nessun download</small></span></label>
         <label><input type="radio" name="voce" value="kokoro"><span><b>Kokoro</b><small>locale, naturale</small></span></label>
         <label><input type="radio" name="voce" value="supertonic"><span><b>Supertonic</b><small>locale, veloce</small></span></label>
+        <label><input type="radio" name="voce" value="qwen"><span><b>Qwen</b><small>locale, la più espressiva</small></span></label>
         <label><input type="radio" name="voce" value="elevenlabs"><span><b>ElevenLabs</b><small id="stato-elevenlabs"></small></span></label>
       </div>
       <div class="scheda">
@@ -64,6 +65,15 @@
         <div id="blocco-supertonic" class="riga colonna">
           <div class="testo"><b>Voce di Supertonic</b><p class="nota-voci">Ascolta i campioni prima di scaricare il modello.</p></div>
           <div id="voci-supertonic" class="voci"></div>
+        </div>
+        <div id="blocco-qwen" class="riga colonna">
+          <div class="testo"><b>Voce di Qwen</b><p class="nota-voci" id="nota-qwen"></p></div>
+          <div id="voci-qwen" class="voci"></div>
+          <div id="riga-descrizione" class="descrizione">
+            <div class="testo"><b>Com'è la voce</b><p>Descrivila a parole: età, timbro, tono. Qwen inventa una voce nuova, non copia quella di qualcuno.</p></div>
+            <textarea id="descrizione-qwen" rows="3" maxlength="400" spellcheck="false"></textarea>
+            <div class="pronte" id="descrizioni-pronte"></div>
+          </div>
         </div>
         <div id="blocco-elevenlabs" class="riga">
           <div class="testo"><b>ID della voce</b><p id="nota-elevenlabs">Dalla tua libreria di ElevenLabs.</p></div>

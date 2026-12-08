@@ -6,10 +6,14 @@ import { join } from "node:path";
 import { chiave, type Config } from "../config.ts";
 import { Kokoro, Supertonic } from "../nativo/sherpa.ts";
 import { leggiWav, type Clip } from "./audio.ts";
+import { DESCRIZIONI_QWEN, linguaQwen, Qwen } from "./qwen.ts";
 
 export interface Motore {
   nome: string;
   genera(testo: string): Promise<Clip>;
+  /** Motori in streaming: l'audio a pezzi, man mano che esce. */
+  flusso?(testo: string): AsyncGenerator<Clip>;
+  chiudi?(): void;
 }
 
 // ---------- voce di sistema: zero download ----------
@@ -111,6 +115,31 @@ export async function motoreSupertonic(c: Config, cartellaModelli: string): Prom
   return {
     nome: `supertonic (${c.supertonic.voce})`,
     genera: (testo) => s.genera(testo, c.supertonic.voce, c.velocita),
+  };
+}
+
+// ---------- Qwen3-TTS: Python locale, streaming ----------
+
+export async function motoreQwen(c: Config, cartellaModelli: string): Promise<Motore> {
+  const descritta = c.qwen.voce === "descritta";
+  const q = new Qwen(cartellaModelli, descritta ? "descritta" : "voci");
+  await q.avviato();
+  const voce = descritta ? "" : c.qwen.voce;
+  const istruzione = descritta ? (c.qwen.descrizione.trim() || DESCRIZIONI_QWEN.maggiordomo!) : "";
+  const flusso = (testo: string) => q.flusso(testo, voce, istruzione, linguaQwen(c.lingua), c.velocita);
+  return {
+    nome: `qwen (${descritta ? "voce descritta" : c.qwen.voce})`,
+    flusso,
+    async genera(testo) {
+      const pezzi: Float32Array[] = [];
+      let rate = 24000;
+      for await (const p of flusso(testo)) { pezzi.push(p.samples); rate = p.rate; }
+      const out = new Float32Array(pezzi.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of pezzi) { out.set(p, o); o += p.length; }
+      return { samples: out, rate };
+    },
+    chiudi: () => q.chiudi(),
   };
 }
 

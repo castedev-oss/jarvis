@@ -1,15 +1,19 @@
-// Modelli locali (VAD, Whisper, Kokoro, Supertonic). Non si scarica mai niente da solo:
+// Modelli locali (VAD, Whisper, Kokoro, Supertonic, Qwen). Non si scarica mai niente da solo:
 // è l'utente a scegliere dalle Impostazioni, che mostrano cosa serve e quanto pesa.
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { invia } from "./bus.ts";
 import { CARTELLA_SUPERTONIC } from "./nativo/sherpa.ts";
+import { installaQwen, MB_QWEN, motoreQwen, qwenInstallato, type TipoQwen } from "./voce/qwen.ts";
 
+const NOTA_QWEN = motoreQwen() === "mlx"
+  ? "Su questo Mac va con MLX: risponde in circa 0,3 s."
+  : "Su questo computer va con PyTorch: in tempo reale solo con una scheda NVIDIA, altrimenti è lenta.";
 const HF = "https://huggingface.co/csukuangfj";
 const GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 
-export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro" | "supertonic";
+export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-descritta";
 
 interface Voce {
   id: IdModello;
@@ -18,6 +22,7 @@ interface Voce {
   mb: number; // download approssimativo
   file?: { url: string; dest: string }[];
   archivio?: { url: string; cartella: string; controllo?: string }; // tar.bz2 che contiene `cartella`; `controllo` dice se è completo
+  qwen?: TipoQwen; // si installa con il suo Python (voce/qwen.ts)
 }
 
 const whisper = (m: string, mb: number, descrizione: string): Voce => ({
@@ -42,6 +47,10 @@ export const CATALOGO: Voce[] = [
     archivio: { url: `${GH}/tts-models/kokoro-multi-lang-v1_0.tar.bz2`, cartella: "kokoro-multi-lang-v1_0" } },
   { id: "supertonic", nome: "Voce Supertonic", descrizione: "Voce locale, 10 voci (5 maschili, 5 femminili), 31 lingue. Veloce anche sui PC senza scheda video.", mb: 129,
     archivio: { url: `${GH}/tts-models/${CARTELLA_SUPERTONIC}.tar.bz2`, cartella: CARTELLA_SUPERTONIC, controllo: "vocoder.int8.onnx" } },
+  { id: "qwen-voci", nome: "Voce Qwen: voci pronte", qwen: "voci", mb: MB_QWEN.modello,
+    descrizione: `Nove voci (Aiden, Serena, Uncle Fu...), in streaming. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
+  { id: "qwen-descritta", nome: "Voce Qwen: voce descritta", qwen: "descritta", mb: MB_QWEN.modello,
+    descrizione: `La voce la descrivi a parole ("un maggiordomo calmo") e la inventa lui. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
 ];
 
 let cartellaModelli = "";
@@ -50,6 +59,7 @@ export function percorsoModello(rel: string) { return join(cartellaModelli, rel)
 
 export function installato(id: IdModello) {
   const v = CATALOGO.find((m) => m.id === id)!;
+  if (v.qwen) return qwenInstallato(cartellaModelli, v.qwen);
   if (v.file) return v.file.every((f) => existsSync(join(cartellaModelli, f.dest)));
   return existsSync(join(cartellaModelli, v.archivio!.cartella, v.archivio!.controllo ?? "model.onnx"));
 }
@@ -92,7 +102,9 @@ export async function scarica(id: IdModello) {
   };
   try {
     invia({ t: "modello", id, stato: "scarico", progresso: 0 });
-    if (v.file) {
+    if (v.qwen) {
+      await installaQwen(cartellaModelli, v.qwen, (progresso) => invia({ t: "modello", id, stato: "scarico", progresso }));
+    } else if (v.file) {
       for (const f of v.file) {
         const dest = join(cartellaModelli, f.dest);
         if (existsSync(dest)) continue;

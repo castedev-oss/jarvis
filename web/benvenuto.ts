@@ -1,5 +1,6 @@
 // Configurazione guidata al primo avvio: cervello, profilo (ascolto e voce), download con un clic,
 // prova del microfono, nome. Non scarica niente da sola: parte tutto dal clic su "Scarica".
+import { estendi } from "./seguito.ts";
 import { logo } from "./loghi.ts";
 import { aggancia, ingressi, rinasci } from "./scena/sfere2d.ts";
 import type { InfoMacchina, InfoModello, InfoProfilo, Messaggio, StatoCervello } from "./tipi.ts";
@@ -388,6 +389,7 @@ function tickFrasi(ora: number) {
   rafFrasi = 0;
   while (codaFrasi.length && codaFrasi[0]!.inizio <= ora) {
     const { m, inizio } = codaFrasi.shift()!;
+    if (m.segue) { if (fraseOra) estendi(fraseOra.m, fraseOra.inizio, m, inizio); continue; }
     const parole = m.parole.map((p) => Object.assign(document.createElement("span"), { textContent: `${p.w} ` }));
     const box = boxParole();
     if (box) { box.classList.add("karaoke"); box.replaceChildren(...parole); }

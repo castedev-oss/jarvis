@@ -13,6 +13,7 @@ import { ascoltaGuscio, guscio, inBenvenuto } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
 import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
+import { DESCRIZIONI_QWEN, motoreQwen, VOCI_QWEN } from "./voce/qwen.ts";
 import { Operai } from "./operai.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
@@ -326,6 +327,9 @@ function infoImpostazioni() {
     modelli: elenco(),
     vociKokoro: vociKokoroPer(config.lingua),
     vociSupertonic: VOCI_SUPERTONIC,
+    vociQwen: VOCI_QWEN,
+    descrizioniQwen: DESCRIZIONI_QWEN,
+    motoreQwen: motoreQwen(),
     vociSistema: [] as string[],
     cervelli: CERVELLI.map((c) => ({ id: c, installato: installato(c) })),
     modelliCervello: direttore.modelli(),
@@ -339,11 +343,13 @@ function infoImpostazioni() {
 function applica(mod: Record<string, unknown>): Config {
   const c: Config = structuredClone(config);
   const testo = (v: unknown, ok?: string[]) => typeof v === "string" && (!ok || ok.includes(v)) ? v : undefined;
-  c.voce = (testo(mod.voce, ["sistema", "kokoro", "supertonic", "elevenlabs"]) as Config["voce"]) ?? c.voce;
+  c.voce = (testo(mod.voce, ["sistema", "kokoro", "supertonic", "qwen", "elevenlabs"]) as Config["voce"]) ?? c.voce;
   if (mod.velocita !== undefined) c.velocita = limitaVelocita(mod.velocita);
   if (mod.pausa !== undefined) c.pausa = limitaPausa(mod.pausa);
   c.kokoro.voce = testo(mod.voceKokoro, vociKokoroPer(c.lingua)) ?? c.kokoro.voce;
   c.supertonic.voce = testo(mod.voceSupertonic, [...VOCI_SUPERTONIC]) ?? c.supertonic.voce;
+  c.qwen.voce = testo(mod.voceQwen, [...VOCI_QWEN, "descritta"]) ?? c.qwen.voce;
+  if (typeof mod.descrizioneQwen === "string") c.qwen.descrizione = mod.descrizioneQwen.replace(/\s+/g, " ").trim().slice(0, 400);
   c.sistema.voce = typeof mod.voceSistema === "string" ? mod.voceSistema : c.sistema.voce;
   c.elevenlabs.voce = testo(mod.voceElevenlabs) ?? c.elevenlabs.voce;
   c.whisper = (testo(mod.whisper, ["tiny", "base", "small", "turbo"]) as Config["whisper"]) ?? c.whisper;
@@ -452,7 +458,8 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       try {
         await scarica(c.id as IdModello);
         if (!orecchie.pronte && !orecchie.mancanti().length) await avviaOrecchie();
-        if ((c.id === "kokoro" || c.id === "supertonic") && config.voce === c.id) voce = await Voce.crea(config, p.modelli);
+        const serveA = c.id === "qwen-voci" || c.id === "qwen-descritta" ? "qwen" : c.id;
+        if (config.voce === serveA) { voce.interrompi(); voce.chiudi(); voce = await Voce.crea(config, p.modelli); }
       } catch (e) { console.error("download:", e); }
       rispondi(infoImpostazioni());
       break;
@@ -460,8 +467,9 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       const prima = config;
       config = applica(c.modifiche ?? {});
       scriviConfig(config);
-      if (prima.voce !== config.voce || prima.velocita !== config.velocita || prima.kokoro.voce !== config.kokoro.voce || prima.supertonic.voce !== config.supertonic.voce || prima.sistema.voce !== config.sistema.voce || prima.elevenlabs.voce !== config.elevenlabs.voce) {
+      if (prima.voce !== config.voce || prima.velocita !== config.velocita || prima.kokoro.voce !== config.kokoro.voce || prima.supertonic.voce !== config.supertonic.voce || prima.qwen.voce !== config.qwen.voce || prima.qwen.descrizione !== config.qwen.descrizione || prima.sistema.voce !== config.sistema.voce || prima.elevenlabs.voce !== config.elevenlabs.voce) {
         voce.interrompi();
+        voce.chiudi();
         voce = await Voce.crea(config, p.modelli);
         if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
         void voce.prepara(config.cortesia).catch(() => {});
@@ -512,6 +520,7 @@ async function esci() {
   if (chiudendo) return;
   chiudendo = true;
   sistema.ferma();
+  voce.chiudi();
   server.stop(true);
   await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti(), squadre.fermaTutti(), browser.chiudi()]), Bun.sleep(2000)]);
   process.exit(0);

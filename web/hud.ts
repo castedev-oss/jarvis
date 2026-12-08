@@ -1,5 +1,6 @@
 // HUD: riceve stati, voce e attività dal server via WebSocket e li mostra.
 // La pagina non chiede mai il microfono e non suona audio: orecchie e voce stanno nel server.
+import { estendi } from "./seguito.ts";
 import { applicaColori, Entita, MODI } from "./scena/entita.ts";
 import { daImmagine } from "./scena/forme.ts";
 import { disegnaLavagna } from "./lavagna.ts";
@@ -105,7 +106,8 @@ function tickVoce(ora: number) {
   rafVoce = 0;
   while (coda.length && coda[0]!.inizio <= ora) {
     const x = coda.shift()!;
-    mostraFrase(x.m, x.inizio);
+    if (x.m.segue) { if (frase) estendi(frase.m, frase.inizio, x.m, x.inizio); }
+    else mostraFrase(x.m, x.inizio);
   }
   if (frase) {
     const t = ora - frase.inizio; // ms

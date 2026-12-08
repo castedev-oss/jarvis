@@ -29,7 +29,8 @@ console.log(`sidecar: ${out}`);
 // JARVIS_NATIVO / JARVIS_RISORSE / JARVIS_MODELLO_WORKSPACE impostate dal guscio:
 // - sherpa-onnx: l'addon carica le sue librerie dinamiche da una cartella vera;
 // - modello-workspace: istruzioni iniziali copiate nella cartella di lavoro;
-// - campioni: le voci Kokoro da ascoltare prima di scaricare il modello.
+// - campioni: le voci da ascoltare prima di scaricare il modello;
+// - qwen.py: il processo della voce Qwen.
 const risorse = join(radice, "app/src-tauri/risorse");
 rmSync(risorse, { recursive: true, force: true });
 mkdirSync(join(risorse, "nativo"), { recursive: true });
@@ -39,6 +40,8 @@ const sherpa = dirname(daSherpa.resolve(`${PACCHETTO_SHERPA}/package.json`));
 cpSync(sherpa, join(risorse, "nativo", PACCHETTO_SHERPA), { recursive: true, dereference: true });
 cpSync(join(radice, "modello-workspace"), join(risorse, "modello-workspace"), { recursive: true });
 cpSync(join(radice, "web/campioni"), join(risorse, "campioni"), { recursive: true });
+// voce Qwen: il processo Python, avviato con il Python che Jarvis installa al clic
+cpSync(join(radice, "server/voce/qwen.py"), join(risorse, "qwen.py"));
 // macOS: jarvis-audio, microfono e voce con la cancellazione dell'eco del sistema
 if (triple.includes("apple-darwin")) {
   await $`swiftc -O ${join(radice, "server/nativo/mac/jarvis-audio.swift")} -o ${join(risorse, "nativo", "jarvis-audio")}`.quiet();

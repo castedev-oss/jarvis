@@ -1,9 +1,11 @@
 // Genera i campioni delle voci Kokoro e Supertonic da includere nel repo (web/campioni/), così l'utente
 // le ascolta prima di decidere se scaricare il modello. Serve ffmpeg, solo per chi sviluppa.
-// Uso: bun server/scripts/campioni.ts <cartella modelli> [lingua] [kokoro|supertonic]
+// Uso: bun server/scripts/campioni.ts <cartella modelli> [lingua] [kokoro|supertonic|qwen]
+// Per qwen la cartella dei modelli deve avere qwen/venv, qwen/voci e qwen/descritta, come dopo l'installazione.
 import { $ } from "bun";
 import { Kokoro, Supertonic, VOCI_SUPERTONIC, vociKokoroPer } from "../nativo/sherpa.ts";
 import { aInt16 } from "../voce/audio.ts";
+import { DESCRIZIONI_QWEN, linguaQwen, Qwen, VOCI_QWEN } from "../voce/qwen.ts";
 
 const FRASI: Record<string, string> = {
   it: "Buonasera, signore. Ho finito il lavoro sul sito della pizzeria: vuole che lo apra?",
@@ -13,13 +15,30 @@ const M = process.argv[2], lingua = process.argv[3] ?? "it";
 if (!M) { console.error("uso: bun server/scripts/campioni.ts <cartella modelli> [lingua]"); process.exit(2); }
 const out = new URL("../../web/campioni/", import.meta.url).pathname;
 const quale = process.argv[4] ?? "kokoro";
-const [motore, voci] = quale === "supertonic"
-  ? [await Supertonic.crea(M, lingua), VOCI_SUPERTONIC]
-  : [await Kokoro.crea(M, lingua), vociKokoroPer(lingua)];
-for (const v of voci) {
-  const a = await motore.genera(FRASI[lingua] ?? FRASI.it!, v, 1.0);
+const testo = FRASI[lingua] ?? FRASI.it!;
+async function salva(nome: string, a: { samples: Float32Array; rate: number }) {
   const pcm = aInt16(a.samples);
-  const f = `${out}${quale}-${v}.mp3`;
+  const f = `${out}${nome}.mp3`;
   await $`ffmpeg -loglevel error -y -f s16le -ar ${a.rate} -ac 1 -i - -b:a 48k ${f} < ${new Response(pcm.buffer)}`;
   console.log(f);
 }
+async function tutto(g: AsyncGenerator<{ samples: Float32Array; rate: number }>) {
+  const p: Float32Array[] = []; let rate = 24000;
+  for await (const x of g) { p.push(x.samples); rate = x.rate; }
+  const s = new Float32Array(p.reduce((n, x) => n + x.length, 0)); let o = 0;
+  for (const x of p) { s.set(x, o); o += x.length; }
+  return { samples: s, rate };
+}
+if (quale === "qwen") {
+  const v = new Qwen(M, "voci");
+  for (const voce of VOCI_QWEN) await salva(`qwen-${voce}`, await tutto(v.flusso(testo, voce, "", linguaQwen(lingua))));
+  v.chiudi();
+  const d = new Qwen(M, "descritta");
+  for (const [nome, descr] of Object.entries(DESCRIZIONI_QWEN)) await salva(`qwen-descritta-${nome}`, await tutto(d.flusso(testo, "", descr, linguaQwen(lingua))));
+  d.chiudi();
+  process.exit(0);
+}
+const [motore, voci] = quale === "supertonic"
+  ? [await Supertonic.crea(M, lingua), VOCI_SUPERTONIC]
+  : [await Kokoro.crea(M, lingua), vociKokoroPer(lingua)];
+for (const v of voci) await salva(`${quale}-${v}`, await motore.genera(testo, v, 1.0));
