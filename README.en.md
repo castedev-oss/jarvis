@@ -148,6 +148,7 @@ Open them from the menu bar (Impostazioni) or at http://127.0.0.1:7777/impostazi
 - **Name.** What Jarvis is called. You can change it out loud too, the first time. The new name also goes into the instructions in the working folder.
 - **Agent.** The brain (Claude, Codex, Grok, OpenCode), its model and how many agents work at once.
 - **HUD look.** The state colours and the shape at rest: the sphere, or your own SVG or PNG logo from the working folder, drawn with dots. You can choose how many dots and whether to show the panels in full screen.
+- **Connectors (Connettori).** Services Jarvis uses for you with any agent: GitHub, Notion, Home Assistant, Brave Search, Context7, with one click. See below.
 - **Usage.** Subscription, tokens and cost by day and by agent.
 
 ### Agents
@@ -176,9 +177,29 @@ Inside the working folder:
 - `progetti/`: the workers' projects;
 - `.jarvis/`: config, sessions, models.
 
+### Connectors
+
+A connector is an [MCP](https://modelcontextprotocol.io) server that gives Jarvis new tools: reading GitHub issues, writing in Notion, switching on the lights with Home Assistant. Jarvis passes it to the main agent, the workers and the teams, whatever agent you use.
+
+- In the settings, Connettori section, pick one from the catalog and press "Aggiungi" (Add). If it needs a key, type it there: it goes into the `.env` file in the app data folder, outside the working folder, and is never shown again.
+- Before changing anything through a connector (creating, deleting, sending, switching on) Jarvis asks you out loud.
+- Other MCP servers can be added by hand under `connettori` in `.jarvis/config.yaml`. Keys are written as `${NAME}` and Jarvis reads them from `.env` only when it starts the agent:
+  ```yaml
+  connettori:
+    - nome: notion
+      comando: npx
+      argomenti: [-y, "@notionhq/notion-mcp-server"]
+      ambiente: { NOTION_TOKEN: "${NOTION_TOKEN}" }
+    - nome: casa
+      url: http://homeassistant.local:8123/api/mcp
+      intestazioni: { Authorization: "Bearer ${HASS_TOKEN}" }
+  ```
+- Connectors with a `url` work with agents that accept MCP over HTTP (Claude does; if an agent does not, the log says so); those with a `comando` (command) work with all of them. The `npx` ones need [Node.js](https://nodejs.org).
+- If you use Claude Code, the MCP servers, skills and plugins you already set up for Claude Code also work inside Jarvis.
+
 ### Jarvis keys
 
-Only for Jarvis's own services, never for the agents. For ElevenLabs, put `ELEVENLABS_API_KEY` in the `.env` file in the app data folder, or in the environment.
+Only for Jarvis's own services and for connectors, never for the agents: the agent keys (`ANTHROPIC_*`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `XAI_API_KEY`) cannot be used. For ElevenLabs, put `ELEVENLABS_API_KEY` in the `.env` file in the app data folder, or in the environment.
 
 ## Structure
 

@@ -6,12 +6,13 @@
 //   3. ~/jarvis-workspace
 // I dati dell'app (puntatore, eventuale .env con chiavi di Jarvis come ElevenLabs) stanno
 // FUORI dalla cartella di lavoro: gli agenti non devono poterli leggere.
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, statSync, chmodSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join, resolve } from "node:path";
 import { $ } from "bun";
 import type { Cervello } from "./agenti.ts";
 import { siNo } from "./aspetto.ts";
+import { chiaveVietata, leggiConnettori, type Connettore } from "./connettori.ts";
 
 export type Voce = "kokoro" | "supertonic" | "qwen" | "elevenlabs" | "sistema";
 
@@ -48,6 +49,8 @@ export interface Config {
   };
   /** città per il meteo nella barra di stato dello schermo intero; vuota = niente meteo (nessuna richiesta in rete) */
   meteo: string;
+  /** server MCP aggiunti dall'utente, per ogni cervello; i segreti sono "${NOME}" dal .env dei dati dell'app */
+  connettori: Connettore[];
 }
 
 export const DEFAULT: Config = {
@@ -74,6 +77,7 @@ export const DEFAULT: Config = {
   cortesia: ["Subito, signore.", "Certo, signore.", "Ci penso io, signore."],
   hud: { densita: "media", colori: {}, forma_riposo: "sfera", logo: "", pannelli: true },
   meteo: "",
+  connettori: [],
 };
 
 export function limitaPausa(v: unknown) {
@@ -113,6 +117,23 @@ export function chiave(nome: string): string | undefined {
     if (m && m[1] === nome) return m[2];
   }
   return undefined;
+}
+
+/**
+ * Salva una chiave nel .env dei dati dell'app (permessi 600), la sostituisce se c'è già.
+ * Vuota = la toglie. Mai le chiavi degli agenti.
+ */
+export function salvaChiave(nome: string, valore: string) {
+  if (!/^[A-Z][A-Z0-9_]{1,60}$/.test(nome) || chiaveVietata(nome)) throw new Error("nome di chiave non valido");
+  const v = valore.trim();
+  if (/["\n\r]/.test(v)) throw new Error("la chiave non può contenere virgolette o a capo");
+  mkdirSync(datiApp(), { recursive: true });
+  const f = join(datiApp(), ".env");
+  const righe = existsSync(f) ? readFileSync(f, "utf8").split("\n").filter((r) => !new RegExp(`^\\s*${nome}\\s*=`).test(r)) : [];
+  while (righe.length && !righe[righe.length - 1]!.trim()) righe.pop();
+  if (v) righe.push(`${nome}="${v}"`);
+  writeFileSync(f, righe.length ? righe.join("\n") + "\n" : "", { mode: 0o600 });
+  chmodSync(f, 0o600);
 }
 
 function unisci<T>(base: T, sopra: unknown): T {
@@ -168,6 +189,14 @@ hud:
   logo: ""                  # SVG o PNG nella cartella di lavoro, es. logo.svg
   pannelli: si              # si | no: squadre, operai e attività a schermo intero
 meteo: ""                   # città per il meteo a schermo intero (es. Bologna); vuoto = niente meteo
+connettori: []              # server MCP per ogni cervello, dalle Impostazioni o a mano, es.
+#  - nome: notion
+#    comando: npx
+#    argomenti: [-y, "@notionhq/notion-mcp-server"]
+#    ambiente: { NOTION_TOKEN: "\${NOTION_TOKEN}" }   # la chiave sta nel .env dei dati dell'app
+#  - nome: casa
+#    url: http://homeassistant.local:8123/api/mcp
+#    intestazioni: { Authorization: "Bearer \${HASS_TOKEN}" }
 `;
 
 /** Un nome valido: lettere (anche accentate), spazi, apostrofi; da 2 a 30 caratteri. */
@@ -246,6 +275,7 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   // la vecchia voce "descritta" (inventata a ogni frase) ora è una delle voci create
   const q = config.qwen as { voce: string; descrizione?: string };
   if (q.voce === "descritta") config.qwen = { voce: /femminile/i.test(q.descrizione ?? "") ? "assistente" : "maggiordomo" };
+  config.connettori = leggiConnettori(config.connettori);
   config.velocita = limitaVelocita(config.velocita);
   config.pausa = limitaPausa(config.pausa);
   return { config, p, nuova };

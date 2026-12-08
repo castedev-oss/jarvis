@@ -59,6 +59,7 @@ Jarvis also uses services and programs that you install yourself. They have thei
 - Ollama;
 - Google Chrome;
 - the operating system voices;
-- ElevenLabs, if you add your own key.
+- ElevenLabs, if you add your own key;
+- the connectors you add (MCP servers such as GitHub, Notion, Home Assistant, Brave Search, Context7): the agent downloads and runs them from their authors, under their own licenses and terms.
 
 The weather comes from [Open-Meteo](https://open-meteo.com), with data under the CC BY 4.0 license.

@@ -1,7 +1,7 @@
 // Pagina delle Impostazioni: legge e salva config.yaml attraverso il server,
 // scarica i modelli solo quando l'utente lo chiede.
 import { logo } from "./loghi.ts";
-import type { InfoConsumi, InfoModello, Messaggio } from "./tipi.ts";
+import type { InfoConnettore, InfoConsumi, InfoModello, Messaggio, PresetConnettore } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
@@ -172,6 +172,68 @@ function mostra(i: Info) {
   $<HTMLInputElement>("meteo").value = c.meteo ?? "";
   mostraAspetto(c.hud);
   mostraModelli(i.modelli);
+  mostraConnettori(i.connettori, i.catalogo);
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...figli: (Node | string)[]) => {
+  const e: HTMLElementTagNameMap[K] = document.createElement(tag);
+  Object.assign(e as object, props);
+  e.append(...figli);
+  return e;
+};
+
+/** Un campo per una chiave che manca: si scrive, va nel .env, non torna mai indietro. */
+function campoChiave(nome: string) {
+  const f = el("form", { className: "chiave" });
+  const i = el("input", { type: "password", placeholder: nome, autocomplete: "off", spellcheck: false });
+  f.append(i, el("button", { className: "bottone secondario", textContent: "Salva" }));
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (!i.value.trim()) return;
+    invia({ t: "chiave", nome, valore: i.value.trim() });
+    i.value = "";
+    avviso("chiave salvata");
+  };
+  return f;
+}
+
+function mostraConnettori(miei: InfoConnettore[], catalogo: PresetConnettore[]) {
+  const box = $("connettori-miei");
+  box.hidden = !miei.length;
+  box.replaceChildren(...miei.map((c) => {
+    const riga = el("div", { className: "connettore" });
+    const mancano = c.chiavi.filter((k) => !k.presente);
+    const stato = !c.attivo ? "spento" : mancano.length ? `manca ${mancano.map((k) => k.nome).join(", ")}` : "pronto";
+    const testo = el("div", {}, el("b", { textContent: catalogo.find((p) => p.id === c.da)?.nome ?? c.nome }),
+      el("p", { textContent: c.dove, title: c.dove }),
+      el("span", { className: `stato-c${c.attivo && !mancano.length ? " ok" : ""}`, textContent: stato }));
+    const azioni = el("div", { className: "azioni" });
+    if (c.attivo) for (const k of mancano) azioni.append(campoChiave(k.nome));
+    const interruttore = el("label", { className: "interruttore", title: c.attivo ? "Spegni" : "Accendi" });
+    const casella = el("input", { type: "checkbox", checked: c.attivo });
+    casella.onchange = () => invia({ t: "connettore-attivo", nome: c.nome, attivo: casella.checked });
+    interruttore.append(casella, el("i"));
+    const togli = el("button", { className: "togli", type: "button", textContent: "togli", title: "Togli il connettore (le chiavi restano nel .env)" });
+    togli.onclick = () => invia({ t: "connettore-togli", nome: c.nome });
+    azioni.append(interruttore, togli);
+    riga.append(testo, azioni);
+    return riga;
+  }));
+
+  const liberi = catalogo.filter((p) => !miei.some((c) => c.nome === p.id));
+  $("catalogo").replaceChildren(...liberi.map((p) => {
+    const riga = el("form", { className: "connettore" });
+    riga.append(el("div", {}, el("b", { textContent: p.nome }), el("p", { textContent: p.descrizione }),
+      el("small", { textContent: p.chiavi.length ? `Serve ${p.come}.` : "Non serve nessuna chiave." })));
+    const azioni = el("div", { className: "azioni" });
+    const url = p.chiediUrl ? el("input", { type: "url", placeholder: p.chiediUrl.replace(/^.*es\. /, ""), title: p.chiediUrl, required: true }) : null;
+    if (url) azioni.append(url);
+    azioni.append(el("button", { className: "bottone secondario", textContent: "Aggiungi" }));
+    riga.onsubmit = (e) => { e.preventDefault(); invia({ t: "connettore-aggiungi", id: p.id, url: url?.value.trim() }); };
+    riga.append(azioni);
+    return riga;
+  }));
+  $("catalogo").hidden = !liberi.length;
 }
 
 // Gli stessi default di web/scena/entita.ts (piano, sezione 11.4).

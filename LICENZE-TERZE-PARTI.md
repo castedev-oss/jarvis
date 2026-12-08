@@ -59,6 +59,7 @@ Jarvis usa anche servizi e programmi che installi tu. Hanno le loro condizioni e
 - Ollama;
 - Google Chrome;
 - le voci del sistema operativo;
-- ElevenLabs, se metti una tua chiave.
+- ElevenLabs, se metti una tua chiave;
+- i connettori che aggiungi (server MCP come GitHub, Notion, Home Assistant, Brave Search, Context7): li scarica e li avvia l'agente dai loro autori, con le loro licenze e condizioni.
 
 Il meteo viene da [Open-Meteo](https://open-meteo.com), con dati sotto licenza CC BY 4.0.

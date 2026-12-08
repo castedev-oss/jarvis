@@ -87,6 +87,19 @@ export interface InfoMacchina {
   /** c'è una scheda NVIDIA (nvidia-smi): Qwen va in tempo reale anche fuori dai Mac Apple Silicon */
   nvidia: boolean;
 }
+/** Un connettore (server MCP dell'utente) nelle Impostazioni: mai il valore delle chiavi, solo se ci sono. */
+export interface InfoConnettore {
+  nome: string;
+  attivo: boolean;
+  tipo: "http" | "programma";
+  dove: string;
+  da?: string;
+  chiavi: { nome: string; presente: boolean }[];
+}
+
+/** Un connettore del catalogo, da aggiungere con un clic. */
+export interface PresetConnettore { id: string; nome: string; descrizione: string; come: string; chiavi: string[]; chiediUrl?: string }
+
 /** Una voce che si può scegliere nella configurazione guidata, con il modello da scaricare. */
 /** Una voce da ascoltare nella configurazione guidata. `campione` è il file in /campioni (manca per la voce del sistema). */
 export interface VoceDaAscoltare { id: string; nome: string; campione?: string; modello?: string }
@@ -144,7 +157,7 @@ export type Messaggio =
   | { t: "consumi" } & InfoConsumi
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
-  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociQwen: readonly string[]; vociCreateQwen: Record<string, string>; motoreQwen: "mlx" | "torch"; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; elevenlabs: boolean; cartella: string; voceAttiva: string }
+  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociQwen: readonly string[]; vociCreateQwen: Record<string, string>; motoreQwen: "mlx" | "torch"; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; elevenlabs: boolean; cartella: string; voceAttiva: string; connettori: InfoConnettore[]; catalogo: PresetConnettore[] }
   | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; voci: InfoVoceBenvenuto[]; cervelli: StatoCervello[]; modelli: InfoModello[];
       aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; dettaglioVoce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)
@@ -162,6 +175,11 @@ export type Comando =
   | { t: "impostazioni" }
   | { t: "salva"; modifiche: Record<string, unknown> }
   | { t: "scarica"; id: string }
+  /** connettori: dal catalogo (con l'indirizzo se serve), acceso o spento, tolto; una chiave va nel .env dei dati dell'app */
+  | { t: "connettore-aggiungi"; id: string; url?: string }
+  | { t: "connettore-attivo"; nome: string; attivo: boolean }
+  | { t: "connettore-togli"; nome: string }
+  | { t: "chiave"; nome: string; valore: string }
   | { t: "prova-voce"; testo?: string }
   | { t: "scrivi"; testo: string }
   /** configurazione guidata: dati iniziali, ricontrolla gli agenti, chiedi il nome a voce, fine */

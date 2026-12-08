@@ -176,3 +176,20 @@ table { width: 100%; border-collapse: collapse; }
   .segmenti, .agenti { grid-template-columns: 1fr; }
   .avviso { left: 50%; }
 }
+
+/* connettori */
+.nota.primo { margin: 0 2px 14px; }
+.connettore { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 13px 18px; }
+.connettore + .connettore { border-top: 1px solid var(--bordo); }
+.connettore b { font-weight: 500; }
+.connettore p { margin: 2px 0 0; color: var(--tenue); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connettore small { display: block; margin-top: 3px; color: var(--scuro); font-size: 12px; }
+.connettore .azioni { display: flex; align-items: center; gap: 12px; }
+.connettore .chiave { display: flex; gap: 8px; }
+.connettore .chiave input { width: 190px; font-family: var(--mono); font-size: 12px; }
+.connettore input[type="url"] { width: 230px; }
+.connettore .togli { border: 0; background: none; color: var(--scuro); font-size: 12px; padding: 4px; }
+.connettore .togli:hover { color: var(--errore); }
+.stato-c { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font: 11.5px var(--mono); color: var(--permesso); }
+.stato-c.ok { color: var(--ok); }
+.stato-c::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

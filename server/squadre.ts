@@ -59,7 +59,9 @@ export interface OpzioniSquadre {
   /** quanti agenti possono lavorare insieme, e quanti operai lo stanno già facendo */
   max: () => number;
   altriAttivi: () => number;
-  mcp: (token: string) => McpServer[];
+  mcp: (token: string, http: boolean) => McpServer[];
+  /** impronta dei connettori, per la firma della sessione */
+  connettori?: () => string;
   /** strumenti MCP dei membri: entrano nella firma della sessione */
   strumenti: unknown;
   nomeCapo: () => string;
@@ -276,6 +278,7 @@ export class Squadre {
     const h = createHash("sha256");
     h.update(istruzioni);
     h.update(JSON.stringify(this.o.strumenti));
+    h.update(this.o.connettori?.() ?? "");
     return h.digest("hex").slice(0, 16);
   }
 
@@ -305,7 +308,7 @@ export class Squadre {
     m.agente = agente;
     try {
       await agente.avvia();
-      const mcp = agente.mcpHttp ? this.o.mcp(m.token) : [];
+      const mcp = this.o.mcp(m.token, agente.mcpHttp);
       const istruzioni = istruzioniMembro(m, this.squadre.get(m.squadra)?.nome ?? m.squadra, this.o.nomeCapo(), this.o.lingua());
       const firma = this.firma(m, istruzioni);
       const salvate = this.leggiSessioni();

@@ -3,7 +3,7 @@
 import { $ } from "bun";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { Agente, type ExtraAgente, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
+import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
 import type { Cervello } from "./agenti.ts";
 import type { InfoOperaio } from "./protocollo.ts";
 
@@ -23,7 +23,7 @@ export class Operai {
   private prossimo = 1;
 
   /** `altri`: agenti delle squadre al lavoro, che contano nello stesso limite */
-  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0, private extra: ExtraAgente = () => ({})) {}
+  constructor(private cartellaProgetti: string, private cervello: () => Cervello, private max: () => number, private ev: Eventi, private altri: () => number = () => 0, private extra: ExtraAgente = () => ({}), private mcp: (http: boolean) => McpServer[] = () => []) {}
 
   info(): InfoOperaio[] {
     return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, inizio }));
@@ -64,7 +64,7 @@ export class Operai {
     let ok = false;
     try {
       await o.agente.avvia();
-      const sid = await o.agente.nuovaSessione(dir);
+      const sid = await o.agente.nuovaSessione(dir, this.mcp(o.agente.mcpHttp));
       const motivo = await o.agente.prompt(sid, istruzioni, (u) => {
         switch (u.sessionUpdate) {
           case "agent_message_chunk":

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
 import { collega, invia, istantanea, STATI } from "./bus.ts";
-import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido, rinominaIstruzioni, type Config } from "./config.ts";
+import { caricaConfig, chiave, datiApp, limitaPausa, limitaVelocita, nomeValido, rinominaIstruzioni, salvaChiave, type Config } from "./config.ts";
+import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore } from "./direttore.ts";
 import { eventi } from "./eventi.ts";
@@ -203,6 +204,18 @@ let orecchie = new Orecchie(config.whisper, config.lingua, config.pausa);
 
 // consumi degli agenti: token, costo ai prezzi delle API, limiti dell'abbonamento
 const consumi = new Consumi(join(p.jarvis, "consumi.json"), (i) => invia({ t: "consumi", ...i }), () => config.cervello);
+/** I connettori dell'utente per una sessione; quelli saltati (chiave mancante...) si dicono una volta nel registro. */
+const saltatiDetti = new Set<string>();
+function connettoriPer(http: boolean, chi = "") {
+  const { server, saltati } = serverConnettori(config.connettori, chiave, http);
+  for (const s of saltati) {
+    const k = `${s.nome}:${s.perche}`;
+    if (saltatiDetti.has(k)) continue;
+    saltatiDetti.add(k);
+    console.log(`connettore ${s.nome} saltato${chi ? ` (${chi})` : ""}: ${s.perche}`);
+  }
+  return server;
+}
 const extra: ExtraAgente = (chi) => ({ modello: () => config.modello, consumo: consumi.per(chi) });
 
 const direttore = new Direttore({
@@ -218,7 +231,8 @@ const direttore = new Direttore({
   voce: () => voce,
   cartella: p.cartella,
   fileSessioni: p.sessioni,
-  mcp: () => [serverMcp(`http://${HOST}:${PORTA}/mcp`)],
+  mcp: (http) => [...(http ? [serverMcp(`http://${HOST}:${PORTA}/mcp`)] : []), ...connettoriPer(http, "capo")],
+  connettori: () => impronta(config.connettori, chiave),
   microfono: (acceso) => { microfono(acceso); guscio({ t: "mic", acceso }); },
   svuotaOrecchie: () => orecchie.svuota(),
   chiudiApp: () => void browser.chiudi(),
@@ -233,14 +247,15 @@ const operai: Operai = new Operai(p.progetti, () => config.cervello, () => confi
   finito: (o, riassunto, ok) => { direttore.annunciaFine(o.nome, riassunto, ok); squadre.avanza(); },
   permesso: (o, req) => direttore.permesso(req, `l'operaio su ${o.nome}`),
   attivita: (tipo, testo) => direttore.attivita(tipo, testo),
-}, () => squadre.attivi(), extra);
+}, () => squadre.attivi(), extra, (http) => connettoriPer(http));
 const squadre: Squadre = new Squadre({
   cartella: p.cartella,
   fileSessioni: join(p.jarvis, "squadre.json"),
   cervello: () => config.cervello,
   max: () => config.operai_max,
   altriAttivi: () => operai.attivi().length,
-  mcp: (token) => [serverMcp(`http://${HOST}:${PORTA}/mcp`, token)],
+  mcp: (token, http) => [...(http ? [serverMcp(`http://${HOST}:${PORTA}/mcp`, token)] : []), ...connettoriPer(http)],
+  connettori: () => impronta(config.connettori, chiave),
   strumenti: STRUMENTI_MEMBRO,
   nomeCapo: () => config.nome,
   lingua: () => config.lingua,
@@ -341,6 +356,8 @@ function infoImpostazioni() {
     elevenlabs: !!chiave("ELEVENLABS_API_KEY"),
     cartella: p.cartella,
     voceAttiva: voce.nome,
+    connettori: infoConnettori(config.connettori, chiave),
+    catalogo: catalogoVista(),
   };
 }
 
@@ -485,6 +502,28 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       } catch (e) { console.error("download:", e); }
       rispondi(infoImpostazioni());
       break;
+    case "connettore-aggiungi": {
+      const nuovo = daCatalogo(String(c.id), typeof c.url === "string" ? c.url : undefined);
+      if (!nuovo) { rispondi({ t: "avviso", testo: "Serve un indirizzo valido, che inizi con http:// o https://" }); break; }
+      if (config.connettori.some((x) => x.nome === nuovo.nome)) break;
+      cambiaConnettori([...config.connettori, nuovo]);
+      break;
+    }
+    case "connettore-attivo":
+      cambiaConnettori(config.connettori.map((x) => (x.nome === c.nome ? { ...x, attivo: !!c.attivo } : x)));
+      break;
+    case "connettore-togli":
+      cambiaConnettori(config.connettori.filter((x) => x.nome !== c.nome));
+      break;
+    case "chiave": {
+      // solo chiavi che un connettore usa: la pagina non scrive altro nel .env
+      const nome = String(c.nome);
+      if (!config.connettori.some((x) => chiaviDi(x).includes(nome))) break;
+      try { salvaChiave(nome, String(c.valore ?? "")); } catch (e) { rispondi({ t: "avviso", testo: e instanceof Error ? e.message : String(e) }); break; }
+      saltatiDetti.clear();
+      cambiaConnettori(config.connettori);
+      break;
+    }
     case "salva": {
       const prima = config;
       config = applica(c.modifiche ?? {});
@@ -509,6 +548,14 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       break;
     }
   }
+}
+
+/** Connettori cambiati: config salvata, e il capo riparte con i server nuovi (operai e squadre li prendono al prossimo compito). */
+function cambiaConnettori(lista: Config["connettori"]) {
+  config = { ...config, connettori: lista };
+  scriviConfig(config);
+  invia(infoImpostazioni());
+  direttore.cambiaCervello().catch((e) => invia({ t: "avviso", testo: String(e) }));
 }
 
 function provaCervelli() {
