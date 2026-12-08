@@ -1,5 +1,6 @@
 // Pagina delle Impostazioni: legge e salva config.yaml attraverso il server,
 // scarica i modelli solo quando l'utente lo chiede.
+import { logo } from "./loghi.ts";
 import type { InfoConsumi, InfoModello, Messaggio } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
@@ -41,10 +42,50 @@ function mostraModelliCervello(c: ConfigVista, m: Extract<Messaggio, { t: "impos
   sel.value = c.modello ?? "";
 }
 
+/** Avviso in basso che sparisce da solo ("salvato", o un errore del server). */
+let timerAvviso: ReturnType<typeof setTimeout> | undefined;
+function avviso(testo: string, errore = false) {
+  const a = $("salvato");
+  a.textContent = testo;
+  a.className = `avviso visibile${errore ? " errore" : ""}`;
+  clearTimeout(timerAvviso);
+  timerAvviso = setTimeout(() => { a.className = `avviso${errore ? " errore" : ""}`; }, errore ? 5000 : 1600);
+}
+
 function salva(modifiche: Record<string, unknown>) {
   invia({ t: "salva", modifiche });
-  $("salvato").textContent = "Salvato.";
-  setTimeout(() => { $("salvato").textContent = ""; }, 2000);
+  avviso("salvato");
+}
+
+const AGENTI: Record<string, { nome: string; nota: string }> = {
+  claude: { nome: "Claude", nota: "abbonamento Pro o Max" },
+  codex: { nome: "Codex", nota: "ChatGPT Plus o Pro" },
+  opencode: { nome: "OpenCode", nota: "Zen gratuiti o Ollama" },
+  grok: { nome: "Grok", nota: "SuperGrok, in beta" },
+};
+
+/** Gli agenti come nella configurazione guidata: logo, nome, a cosa serve. */
+function mostraAgenti(i: Info, scelto: string) {
+  const ordine = ["claude", "codex", "opencode", "grok"];
+  const cervelli = [...i.cervelli].sort((a, b) => ordine.indexOf(a.id) - ordine.indexOf(b.id));
+  $("cervello").replaceChildren(...cervelli.map((x) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `agente${x.id === scelto ? " scelto" : ""}`;
+    b.disabled = !x.installato && x.id !== scelto;
+    const a = AGENTI[x.id] ?? { nome: x.id, nota: "" };
+    b.innerHTML = `<div class="icona">${logo(x.id, 20)}</div><div><b></b><small></small></div>`;
+    b.querySelector("b")!.textContent = a.nome;
+    b.querySelector("small")!.textContent = x.installato ? a.nota : "non installato";
+    b.onclick = () => {
+      if (x.id === scelto) return;
+      // un altro agente ha altri modelli: si riparte da quello predefinito, l'elenco arriva quando l'agente è partito
+      salva({ cervello: x.id, modello: "" });
+      mostraAgenti(i, x.id);
+      $("modello").replaceChildren(new Option("predefinito (avvio l'agente…)", ""));
+    };
+    return b;
+  }));
 }
 
 const NOMI_KOKORO: Record<string, string> = { im_nicola: "Nicola", if_sara: "Sara" };
@@ -53,12 +94,14 @@ let campione: HTMLAudioElement | null = null;
 function mostra(i: Info) {
   info = i;
   const c = i.config as ConfigVista;
-  $("cartella").textContent = `Cartella di lavoro: ${i.cartella}`;
+  $("cartella").textContent = i.cartella;
+  $("marchio").textContent = c.nome;
   document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) => { r.checked = r.value === c.voce; });
   for (const m of ["sistema", "kokoro", "elevenlabs"]) $(`blocco-${m}`).hidden = c.voce !== m;
-  $("stato-elevenlabs").textContent = i.elevenlabs
-    ? "chiave trovata"
-    : "serve ELEVENLABS_API_KEY nel file .env dei dati dell'app";
+  $("stato-elevenlabs").textContent = i.elevenlabs ? "chiave trovata" : "serve una chiave";
+  $("nota-elevenlabs").textContent = i.elevenlabs
+    ? "Dalla tua libreria di ElevenLabs."
+    : "Serve ELEVENLABS_API_KEY nel file .env dei dati dell'app. Intanto parla la voce di sistema.";
   $("voce-attiva").textContent = i.voceAttiva;
 
   const sel = $<HTMLSelectElement>("voce-sistema");
@@ -83,6 +126,7 @@ function mostra(i: Info) {
       campione.play().catch(() => { ascolta.disabled = true; ascolta.title = "Nessun campione per questa voce"; });
     };
     const usa = document.createElement("button");
+    usa.className = "usa";
     usa.textContent = v === c.kokoro.voce ? "scelta" : "usa";
     usa.disabled = v === c.kokoro.voce;
     usa.onclick = () => salva({ voceKokoro: v });
@@ -90,7 +134,7 @@ function mostra(i: Info) {
     return div;
   }));
   if (!kokoroPronto && c.voce === "kokoro") {
-    $("blocco-kokoro").querySelector(".nota")!.textContent = "Il modello Kokoro non è installato: scaricalo qui sotto. Intanto parla la voce di sistema.";
+    $("blocco-kokoro").querySelector(".nota-kokoro")!.textContent = "Il modello Kokoro non è installato: scaricalo qui sotto. Intanto parla la voce di sistema.";
   }
 
   $<HTMLInputElement>("velocita").value = String(c.velocita);
@@ -99,15 +143,10 @@ function mostra(i: Info) {
   $<HTMLSelectElement>("whisper").value = c.whisper;
   $<HTMLInputElement>("pausa").value = String(c.pausa);
   $("pausa-val").textContent = `${c.pausa.toFixed(1)} s`;
-  $<HTMLSelectElement>("cervello").replaceChildren(...i.cervelli.map((x) => {
-    const o = new Option(x.installato ? x.id : `${x.id} (non installato)`, x.id);
-    o.disabled = !x.installato && x.id !== c.cervello;
-    return o;
-  }));
+  mostraAgenti(i, c.cervello);
   $<HTMLInputElement>("nome").value = c.nome;
   mostraModelliCervello(c, i.modelliCervello);
-  $<HTMLSelectElement>("cervello").value = c.cervello;
-  $<HTMLSelectElement>("aspetto").value = c.aspetto;
+  $<HTMLSelectElement>("aspetto-vista").value = c.aspetto;
   $<HTMLInputElement>("operai").value = String(c.operai_max);
   $<HTMLInputElement>("meteo").value = c.meteo ?? "";
   mostraAspetto(c.hud);
@@ -127,8 +166,11 @@ function mostraAspetto(h: ConfigVista["hud"]) {
     i.type = "color";
     i.value = (h.colori?.[k] ?? base).toLowerCase();
     i.onchange = () => salva({ hud: { colori: { [k]: i.value } } });
-    l.append(i, ` ${nome}`);
+    l.append(i, nome);
     return l;
+  }), Object.assign(document.createElement("button"), {
+    type: "button", className: "ripristina", textContent: "colori di default",
+    onclick: () => salva({ hud: { colori: Object.fromEntries(COLORI_STATI.map(([k]) => [k, ""])) } }),
   }));
   $<HTMLSelectElement>("forma-riposo").value = h.forma_riposo;
   $<HTMLInputElement>("logo").value = h.logo ?? "";
@@ -139,34 +181,27 @@ function mostraAspetto(h: ConfigVista["hud"]) {
 
 function mostraModelli(modelli: InfoModello[]) {
   $("modelli").replaceChildren(...modelli.map((m) => {
-    const tr = document.createElement("tr");
-    const nome = document.createElement("td");
-    nome.innerHTML = "<b></b><div class='nota'></div>";
-    nome.querySelector("b")!.textContent = m.nome;
-    nome.querySelector("div")!.textContent = m.descrizione;
-    const mb = document.createElement("td");
-    mb.className = "mb";
-    mb.textContent = m.mb >= 1000 ? `${(m.mb / 1000).toFixed(1)} GB` : `${m.mb} MB`;
-    const azione = document.createElement("td");
-    azione.className = "azione";
+    const riga = document.createElement("div");
+    riga.className = "modello";
+    riga.innerHTML = "<div><b></b><p></p></div><span class='mb'></span><div class='azione'></div>";
+    riga.querySelector("b")!.textContent = m.nome;
+    riga.querySelector("p")!.textContent = m.descrizione;
+    riga.querySelector(".mb")!.textContent = m.mb >= 1000 ? `${(m.mb / 1000).toFixed(1)} GB` : `${m.mb} MB`;
+    const azione = riga.querySelector<HTMLElement>(".azione")!;
     const p = progressi.get(m.id);
     if (m.installato || p?.stato === "pronto") {
-      azione.innerHTML = "<span class='ok'>installato</span>";
+      azione.innerHTML = "<span class='installato'>installato</span>";
     } else if (m.inCorso || p?.stato === "scarico" || p?.stato === "estraggo") {
-      const bar = document.createElement("progress");
-      if (p?.progresso !== undefined) bar.value = p.progresso;
+      const barra = document.createElement("div");
+      barra.className = "barra";
+      barra.innerHTML = `<i style="width:${Math.round((p?.progresso ?? 0) * 100)}%"></i>`;
       const t = document.createElement("span");
-      t.className = "nota";
-      t.textContent = p?.stato === "estraggo" ? " estraggo…" : p?.progresso !== undefined ? ` ${Math.round(p.progresso * 100)}%` : "";
-      azione.append(bar, t);
+      t.className = "stato";
+      t.textContent = p?.stato === "estraggo" ? "estraggo…" : p?.progresso !== undefined ? `${Math.round(p.progresso * 100)}%` : "inizio…";
+      azione.append(barra, t);
     } else {
-      if (p?.stato === "errore") {
-        const e = document.createElement("div");
-        e.className = "errore nota";
-        e.textContent = p.errore ?? "errore";
-        azione.append(e);
-      }
       const b = document.createElement("button");
+      b.className = "bottone secondario";
       b.textContent = "Scarica";
       b.onclick = () => {
         progressi.set(m.id, { stato: "scarico", progresso: 0 });
@@ -174,14 +209,17 @@ function mostraModelli(modelli: InfoModello[]) {
         invia({ t: "scarica", id: m.id });
       };
       azione.append(b);
+      if (p?.stato === "errore") azione.append(Object.assign(document.createElement("span"), { className: "errore", textContent: p.errore ?? "errore" }));
     }
-    tr.append(nome, mb, azione);
-    return tr;
+    return riga;
   }));
 }
 
 document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) => {
-  r.onchange = () => salva({ voce: r.value });
+  r.onchange = () => {
+    for (const m of ["sistema", "kokoro", "elevenlabs"]) $(`blocco-${m}`).hidden = r.value !== m;
+    salva({ voce: r.value });
+  };
 });
 $<HTMLSelectElement>("voce-sistema").onchange = (e) => salva({ voceSistema: (e.target as HTMLSelectElement).value });
 $<HTMLInputElement>("voce-elevenlabs").onchange = (e) => salva({ voceElevenlabs: (e.target as HTMLInputElement).value.trim() });
@@ -191,13 +229,17 @@ $("prova").onclick = () => invia({ t: "prova-voce" });
 $<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${Number((e.target as HTMLInputElement).value).toFixed(1)} s`; };
 $<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
 $<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
-// un altro agente ha altri modelli: si riparte da quello predefinito, l'elenco arriva quando l'agente è partito
-$<HTMLSelectElement>("cervello").onchange = (e) => {
-  salva({ cervello: (e.target as HTMLSelectElement).value, modello: "" });
-  $("modello").replaceChildren(new Option("predefinito (avvio l'agente…)", ""));
-};
-$<HTMLSelectElement>("aspetto").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
+$<HTMLSelectElement>("aspetto-vista").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
 $<HTMLInputElement>("operai").onchange = (e) => salva({ operai_max: Number((e.target as HTMLInputElement).value) });
+document.querySelectorAll<HTMLButtonElement>("[data-operai]").forEach((b) => {
+  b.onclick = () => {
+    const campo = $<HTMLInputElement>("operai");
+    const v = Math.max(0, Math.min(4, Number(campo.value || 0) + Number(b.dataset.operai)));
+    if (String(v) === campo.value) return;
+    campo.value = String(v);
+    salva({ operai_max: v });
+  };
+});
 $<HTMLInputElement>("nome").onchange = (e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) salva({ nome: v }); };
 $<HTMLSelectElement>("modello").onchange = (e) => salva({ modello: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("forma-riposo").onchange = (e) => {
@@ -208,7 +250,6 @@ $<HTMLSelectElement>("forma-riposo").onchange = (e) => {
 $<HTMLInputElement>("logo").onchange = (e) => salva({ hud: { logo: (e.target as HTMLInputElement).value.trim() } });
 $<HTMLSelectElement>("densita").onchange = (e) => salva({ hud: { densita: (e.target as HTMLSelectElement).value } });
 $<HTMLInputElement>("pannelli").onchange = (e) => salva({ hud: { pannelli: (e.target as HTMLInputElement).checked } });
-$("colori-default").onclick = () => salva({ hud: { colori: Object.fromEntries(COLORI_STATI.map(([k]) => [k, ""])) } });
 $<HTMLInputElement>("meteo").onchange = (e) => salva({ meteo: (e.target as HTMLInputElement).value.trim() });
 // nell'app apre la finestra apposta; in un browser normale basta la pagina
 $("apri-benvenuto").onclick = () => invia({ t: "apri-benvenuto" });
@@ -250,7 +291,7 @@ function mostraConsumi(c: InfoConsumi) {
   $("tabella-consumi").replaceChildren(
     riga(["", "turni", "token", "costo API"], true),
     riga(["Oggi", String(c.oggi.turni), migliaia(c.oggi.token), dollari(c.oggi.costo)]),
-    ...c.chi.map((x) => riga([`  ${x.nome}`, String(x.turni), migliaia(x.token), dollari(x.costo)])),
+    ...c.chi.map((x) => { const r = riga([x.nome, String(x.turni), migliaia(x.token), dollari(x.costo)]); r.firstElementChild!.className = "sotto"; return r; }),
     riga(["Ultimi 7 giorni", String(c.settimana.turni), migliaia(c.settimana.token), dollari(c.settimana.costo)]),
   );
 }
@@ -266,10 +307,22 @@ function connetti() {
       if (info) mostraModelli(info.modelli);
       if (m.stato === "pronto" || m.stato === "errore") invia({ t: "impostazioni" });
     }
-    if (m.t === "avviso") { $("salvato").textContent = m.testo; }
+    if (m.t === "avviso") avviso(m.testo, true);
     if (m.t === "consumi") mostraConsumi(m);
     if (m.t === "vai") location.href = m.dove;
   };
   ws.onclose = () => setTimeout(connetti, 800);
 }
 connetti();
+
+// il menu segue la sezione che si sta guardando
+const voci = [...document.querySelectorAll<HTMLAnchorElement>("#menu a")];
+const sezioni = voci.map((a) => document.querySelector<HTMLElement>(a.hash)!);
+function aggiornaMenu() {
+  const fondo = window.innerHeight + window.scrollY >= document.body.scrollHeight - 4;
+  let qui = fondo ? sezioni.length - 1 : 0;
+  if (!fondo) sezioni.forEach((s, i) => { if (s.getBoundingClientRect().top < 140) qui = i; });
+  voci.forEach((a, i) => a.classList.toggle("qui", i === qui));
+}
+window.addEventListener("scroll", aggiornaMenu, { passive: true });
+aggiornaMenu();

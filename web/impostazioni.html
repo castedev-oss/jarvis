@@ -7,110 +7,160 @@
 <link rel="stylesheet" href="./impostazioni.css">
 </head>
 <body>
+  <nav id="menu">
+    <div class="marchio"><i></i><span id="marchio">Jarvis</span></div>
+    <a href="#generale" class="qui">Generale</a>
+    <a href="#voce">Voce</a>
+    <a href="#ascolto">Ascolto</a>
+    <a href="#modelli-sezione">Modelli</a>
+    <a href="#aspetto">Aspetto</a>
+    <a href="#consumi">Consumi</a>
+    <a href="#altro">Altro</a>
+    <div class="cartella"><span>cartella di lavoro</span><code id="cartella"></code></div>
+  </nav>
+
   <main>
-    <h1>Impostazioni</h1>
-    <p class="nota" id="cartella"></p>
+    <section id="generale">
+      <h2>Generale</h2>
+      <div class="scheda">
+        <div class="riga">
+          <div class="testo"><b>Come si chiama</b><p>La parola che ascolta e il nome che usa. Meglio due o tre sillabe, diverso dalle parole di tutti i giorni.</p></div>
+          <div class="controllo"><input id="nome" type="text" maxlength="30" spellcheck="false" autocomplete="off"></div>
+        </div>
+      </div>
 
-    <section>
-      <h2>Nome</h2>
-      <div class="riga">
-        <label>Come si chiama <input id="nome" type="text" maxlength="30" size="18"></label>
-        <span class="nota">È la parola che ascolta e il nome che usa. Meglio due o tre sillabe, diverso dalle parole di tutti i giorni.</span>
-      </div>
-    </section>
-
-    <section>
-      <h2>Voce</h2>
-      <div class="riga">
-        <label><input type="radio" name="voce" value="sistema"> Sistema <small>la voce del sistema operativo, nessun download</small></label>
-        <label><input type="radio" name="voce" value="kokoro"> Kokoro <small>locale, più naturale, serve il modello</small></label>
-        <label><input type="radio" name="voce" value="elevenlabs"> ElevenLabs <small id="stato-elevenlabs"></small></label>
-      </div>
-      <div id="blocco-sistema" class="blocco">
-        <label>Voce del sistema <select id="voce-sistema"></select></label>
-      </div>
-      <div id="blocco-kokoro" class="blocco">
-        <p class="nota">Ascolta i campioni prima di scaricare il modello.</p>
-        <div id="voci-kokoro" class="voci"></div>
-      </div>
-      <div id="blocco-elevenlabs" class="blocco">
-        <label>ID della voce <input id="voce-elevenlabs" size="28"></label>
-      </div>
-      <div class="riga">
-        <label>Velocità <input id="velocita" type="range" min="0.7" max="1.5" step="0.05"> <span id="velocita-val"></span></label>
-        <button id="prova">Prova la voce</button>
-      </div>
-      <p class="nota">In uso adesso: <span id="voce-attiva"></span></p>
-    </section>
-
-    <section>
-      <h2>Ascolto</h2>
-      <label>Modello Whisper
-        <select id="whisper">
-          <option value="tiny">tiny (il più veloce)</option>
-          <option value="base">base</option>
-          <option value="small">small (consigliato)</option>
-          <option value="turbo">turbo (il più preciso, più lento)</option>
-        </select>
-      </label>
-      <div class="riga">
-        <label>Pausa prima di rispondere <input id="pausa" type="range" min="0.5" max="3" step="0.1"> <span id="pausa-val"></span></label>
-      </div>
-      <p class="nota">Quanto silenzio chiude una frase. Più lunga: puoi fermarti a pensare, ma risponde un po' dopo.</p>
-    </section>
-
-    <section>
-      <h2>Modelli</h2>
-      <p class="nota">Niente viene scaricato da solo: scegli tu cosa installare.</p>
-      <table id="modelli"></table>
-    </section>
-
-    <section>
-      <h2>Agente</h2>
-      <div class="riga">
-        <label>Cervello <select id="cervello"></select></label>
-        <label>Modello <select id="modello"></select></label>
-        <label>Agenti al lavoro insieme <input id="operai" type="number" min="0" max="4" step="1"></label>
-        <label>Città per il meteo <input id="meteo" type="text" placeholder="vuota: niente meteo" maxlength="60"></label>
-        <label>Aspetto
-          <select id="aspetto"><option value="overlay">overlay</option><option value="schermo_intero">schermo intero</option></select>
-        </label>
+      <h3>Agente</h3>
+      <div class="agenti" id="cervello"></div>
+      <div class="scheda">
+        <div class="riga">
+          <div class="testo"><b>Modello</b><p>Quelli che l'agente offre al tuo account. «predefinito» lascia scegliere all'agente.</p></div>
+          <div class="controllo"><select id="modello"></select></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Agenti al lavoro insieme</b><p>Quanti operai e membri delle squadre possono lavorare nello stesso momento.</p></div>
+          <div class="controllo"><div class="passi-num"><button type="button" data-operai="-1">−</button><input id="operai" type="number" min="0" max="4" step="1"><button type="button" data-operai="1">+</button></div></div>
+        </div>
       </div>
       <p class="nota">Claude e Codex usano il tuo abbonamento; Grok il tuo SuperGrok (serve il CLI <code>grok</code>); OpenCode i suoi modelli (OpenCode Zen, ChatGPT, SuperGrok o Ollama in locale), mai l'abbonamento Claude. Le chiavi di API nell'ambiente vengono tolte: niente costi a sorpresa.</p>
     </section>
 
-    <section>
-      <h2>Aspetto dell'HUD</h2>
-      <div class="riga" id="colori"></div>
-      <div class="riga">
-        <label>A riposo
-          <select id="forma-riposo"><option value="sfera">sfera</option><option value="logo">il mio logo</option></select>
-        </label>
-        <label id="riga-logo">File del logo <input id="logo" type="text" placeholder="logo.svg" size="22" maxlength="200"></label>
-        <label>Punti
-          <select id="densita"><option value="bassa">pochi</option><option value="media">normali</option><option value="alta">tanti</option></select>
-        </label>
-        <label><input id="pannelli" type="checkbox"> pannelli a schermo intero</label>
-        <button id="colori-default" type="button">Colori di default</button>
+    <section id="voce">
+      <h2>Voce</h2>
+      <div class="segmenti" role="radiogroup">
+        <label><input type="radio" name="voce" value="sistema"><span><b>Sistema</b><small>nessun download</small></span></label>
+        <label><input type="radio" name="voce" value="kokoro"><span><b>Kokoro</b><small>locale, più naturale</small></span></label>
+        <label><input type="radio" name="voce" value="elevenlabs"><span><b>ElevenLabs</b><small id="stato-elevenlabs"></small></span></label>
       </div>
-      <p class="nota">Il logo è un SVG o un PNG nella cartella di lavoro (con le parti vuote trasparenti): a riposo i punti prendono la sua forma. Più punti vuol dire più lavoro per la scheda video.</p>
+      <div class="scheda">
+        <div id="blocco-sistema" class="riga">
+          <div class="testo"><b>Voce del sistema</b><p>Quelle installate sul computer.</p></div>
+          <div class="controllo"><select id="voce-sistema"></select></div>
+        </div>
+        <div id="blocco-kokoro" class="riga colonna">
+          <div class="testo"><b>Voce di Kokoro</b><p class="nota-kokoro">Ascolta i campioni prima di scaricare il modello.</p></div>
+          <div id="voci-kokoro" class="voci"></div>
+        </div>
+        <div id="blocco-elevenlabs" class="riga">
+          <div class="testo"><b>ID della voce</b><p id="nota-elevenlabs">Dalla tua libreria di ElevenLabs.</p></div>
+          <div class="controllo"><input id="voce-elevenlabs" spellcheck="false"></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Velocità</b><p>Vale per tutte le voci.</p></div>
+          <div class="controllo cursore"><input id="velocita" type="range" min="0.7" max="1.5" step="0.05"><span class="valore" id="velocita-val"></span></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Prova</b><p>In uso adesso: <span id="voce-attiva"></span></p></div>
+          <div class="controllo"><button id="prova" class="bottone secondario" type="button">▶ Prova la voce</button></div>
+        </div>
+      </div>
     </section>
 
-    <section>
+    <section id="ascolto">
+      <h2>Ascolto</h2>
+      <div class="scheda">
+        <div class="riga">
+          <div class="testo"><b>Modello Whisper</b><p>Più grande capisce meglio, ma ci mette di più. Va scaricato qui sotto.</p></div>
+          <div class="controllo">
+            <select id="whisper">
+              <option value="tiny">tiny · il più veloce</option>
+              <option value="base">base</option>
+              <option value="small">small · consigliato</option>
+              <option value="turbo">turbo · il più preciso</option>
+            </select>
+          </div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Pausa prima di rispondere</b><p>Quanto silenzio chiude una frase. Più lunga: puoi fermarti a pensare, ma risponde un po' dopo.</p></div>
+          <div class="controllo cursore"><input id="pausa" type="range" min="0.5" max="3" step="0.1"><span class="valore" id="pausa-val"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="modelli-sezione">
+      <h2>Modelli</h2>
+      <p class="nota">Niente viene scaricato da solo: scegli tu cosa installare. Finiscono in <code>.jarvis/modelli</code> nella cartella di lavoro.</p>
+      <div class="scheda" id="modelli"></div>
+    </section>
+
+    <section id="aspetto">
+      <h2>Aspetto</h2>
+      <div class="scheda">
+        <div class="riga">
+          <div class="testo"><b>Dove compare</b><p>Piccolo in alto a destra, o a tutto schermo.</p></div>
+          <div class="controllo"><select id="aspetto-vista"><option value="overlay">overlay</option><option value="schermo_intero">schermo intero</option></select></div>
+        </div>
+        <div class="riga colonna">
+          <div class="testo"><b>Colori</b><p>Uno per ogni stato. Clicca un cerchio per cambiarlo.</p></div>
+          <div class="colori" id="colori"></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>A riposo</b><p>La sfera di punti, o il tuo logo fatto di punti.</p></div>
+          <div class="controllo"><select id="forma-riposo"><option value="sfera">sfera</option><option value="logo">il mio logo</option></select></div>
+        </div>
+        <div class="riga" id="riga-logo">
+          <div class="testo"><b>File del logo</b><p>SVG o PNG nella cartella di lavoro, con le parti vuote trasparenti.</p></div>
+          <div class="controllo"><input id="logo" type="text" placeholder="logo.svg" maxlength="200" spellcheck="false"></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Punti</b><p>Più punti vuol dire più lavoro per la scheda video.</p></div>
+          <div class="controllo"><select id="densita"><option value="bassa">pochi</option><option value="media">normali</option><option value="alta">tanti</option></select></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Pannelli a schermo intero</b><p>Squadre, operai e conversazione ai lati.</p></div>
+          <div class="controllo"><label class="interruttore"><input id="pannelli" type="checkbox"><i></i></label></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Meteo</b><p>La città per la barra di stato. Vuota: niente meteo.</p></div>
+          <div class="controllo"><input id="meteo" type="text" placeholder="nessuna" maxlength="60"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="consumi">
       <h2>Consumi</h2>
-      <div id="limiti" class="limiti"></div>
-      <table id="tabella-consumi"></table>
-      <p class="nota">Dagli agenti stessi, dopo ogni risposta. Il costo è ai prezzi delle API: con l'abbonamento non lo paghi, serve a capire quanto pesa un lavoro. La percentuale dell'abbonamento arriva da Claude e da Codex; per gli altri ci sono solo token e costo.</p>
+      <div class="scheda">
+        <div id="limiti" class="limiti"></div>
+        <table id="tabella-consumi"></table>
+      </div>
+      <p class="nota">Dagli agenti stessi, dopo ogni risposta. Il costo è ai prezzi delle API: con l'abbonamento non lo paghi, serve a capire quanto pesa un lavoro.</p>
     </section>
 
-    <section>
-      <h2>Scrivi un comando</h2>
-      <form id="form-comando" class="riga"><input id="comando" placeholder="come se lo dicessi a voce" size="50"><button>Invia</button></form>
+    <section id="altro">
+      <h2>Altro</h2>
+      <div class="scheda">
+        <div class="riga">
+          <div class="testo"><b>Scrivi un comando</b><p>Come se lo dicessi a voce.</p></div>
+          <form id="form-comando" class="controllo comando"><input id="comando" placeholder="che ore sono?"><button class="bottone">Invia</button></form>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Configurazione guidata</b><p>Agente, profilo, download, microfono e nome, un passo alla volta.</p></div>
+          <div class="controllo"><button id="apri-benvenuto" class="bottone secondario" type="button">Rifai</button></div>
+        </div>
+      </div>
     </section>
-
-    <p class="nota"><button id="apri-benvenuto" type="button">Rifai la configurazione guidata</button></p>
-    <p id="salvato" class="nota"></p>
   </main>
+
+  <div id="salvato" class="avviso" role="status"></div>
   <script type="module" src="./impostazioni.ts"></script>
 </body>
 </html>

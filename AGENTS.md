@@ -16,7 +16,7 @@ Assistente vocale open source. L'utente parla, il server ascolta in locale, pass
 ## Architettura
 
 - `server/` (Bun, TypeScript): il direttore d'orchestra. HTTP + WebSocket su `127.0.0.1:7777`, orecchie, voce, client ACP verso gli agenti (processi figli), MCP locale. Non pensa: sposta testo e audio.
-- `web/`: HUD (`index.html`, servito su `/`, `/overlay`, `/schermo`) e Impostazioni (`impostazioni.html`). Pagine web pure, si sviluppano anche in un browser normale.
+- `web/`: HUD (`index.html`, servito su `/`, `/overlay`, `/schermo`) e Impostazioni (`impostazioni.html`: menu a sinistra che segue la sezione, righe con testo e controllo, stessi colori e loghi della configurazione guidata). Pagine web pure, si sviluppano anche in un browser normale.
 - `app/`: guscio Tauri v2 (Rust). Avvia il server come sidecar, icona nella barra dei menu, scorciatoia globale, finestre overlay, schermo intero e impostazioni. Le finestre caricano le pagine dal server.
 - `modello-workspace/`: istruzioni e memoria iniziali dell'agente, copiate nella cartella di lavoro dell'utente.
 
