@@ -154,42 +154,67 @@ $("avanti-cervello").onclick = () => {
 
 const lettore = new Audio();
 let suonaOra: HTMLElement | null = null;
-function ferma() { lettore.pause(); suonaOra?.classList.remove("suona-ora"); suonaOra = null; }
+// il campione passa da un analizzatore: la sfera in alto si muove con la voce che suona
+let analisi: { a: AnalyserNode; buf: Float32Array<ArrayBuffer> } | null = null;
+let rafVoce = 0;
+function ferma() {
+  lettore.pause();
+  suonaOra?.classList.remove("suona-ora");
+  const icona = suonaOra?.querySelector(".suona");
+  if (icona) icona.textContent = "▶";
+  suonaOra = null;
+  cancelAnimationFrame(rafVoce);
+  ingressi.voce = 0; ingressi.parla = false;
+}
 lettore.onended = ferma;
+
+function livello() {
+  if (!analisi || !suonaOra) return;
+  analisi.a.getFloatTimeDomainData(analisi.buf);
+  let somma = 0;
+  for (const x of analisi.buf) somma += x * x;
+  ingressi.voce = Math.min(1, Math.sqrt(somma / analisi.buf.length) * 5);
+  rafVoce = requestAnimationFrame(livello);
+}
 
 function suona(file: string, carta: HTMLElement) {
   const stessa = suonaOra === carta;
   ferma();
   if (stessa) return; // secondo clic sulla voce che suona: si ferma
+  if (!analisi) {
+    const ctx = new AudioContext();
+    const a = ctx.createAnalyser();
+    a.fftSize = 1024;
+    ctx.createMediaElementSource(lettore).connect(a);
+    a.connect(ctx.destination);
+    analisi = { a, buf: new Float32Array(a.fftSize) };
+  }
+  void (analisi.a.context as AudioContext).resume();
   lettore.src = `/campioni/${file}`;
   void lettore.play().catch(() => {});
   suonaOra = carta;
   carta.classList.add("suona-ora");
+  carta.querySelector(".suona")!.textContent = "■";
+  ingressi.parla = true;
+  livello();
 }
 
 function mostraVoci() {
   if (!dati) return;
-  $("motori").replaceChildren(...dati.voci.map((mo) => {
-    const box = el("div", `motore ${mo.disponibile ? "" : "spento"}`);
-    const peso = !mo.disponibile ? (mo.motivo ?? "non disponibile") : mo.mb ? `da scaricare ${mb(mo.mb)}` : "niente da scaricare";
-    box.append(el("div", "testa", `<span class="nome">${testo(mo.nome)}</span><span class="frase">${testo(mo.frase)}</span><span class="mb">${testo(peso)}</span>`));
-    const griglia = el("div", "voci");
-    griglia.append(...mo.voci.map((v) => {
-      const scelta = voceScelta.motore === mo.id && voceScelta.id === v.id;
-      const c = el("button", `voce ${scelta ? "scelta" : ""}`, `<span class="suona">${v.campione ? "▶" : "●"}</span><span>${testo(v.nome)}${v.campione ? "" : "<small>senza anteprima</small>"}</span>`) as HTMLButtonElement;
-      c.disabled = !mo.disponibile;
-      c.onclick = () => {
-        voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello, descrizione: v.descrizione };
-        document.querySelectorAll("#motori .voce.scelta").forEach((x) => x.classList.remove("scelta"));
-        c.classList.add("scelta");
-        if (v.campione) suona(v.campione, c); else ferma();
-        notaVoce();
-      };
-      return c;
-    }));
-    box.append(griglia);
-    return box;
-  }));
+  $("voci").replaceChildren(...dati.voci.flatMap((mo) => mo.voci.map((v) => {
+    const scelta = voceScelta.motore === mo.id && voceScelta.id === v.id;
+    const sotto = !mo.disponibile ? (mo.motivo ?? "non disponibile") : `${mo.nome}${mo.mb ? ` · ${mb(v.modello ? (modelli.find((x) => x.id === v.modello)?.mb ?? mo.mb) : mo.mb)}` : ""}`;
+    const c = el("button", `voce ${scelta ? "scelta" : ""}`, `<span class="suona">▶</span><span><span class="nome">${testo(v.nome)}</span><span class="motore">${testo(sotto)}</span></span>`) as HTMLButtonElement;
+    c.disabled = !mo.disponibile;
+    c.onclick = () => {
+      voceScelta = { motore: mo.id, id: v.id, nome: v.nome, modello: v.modello, descrizione: v.descrizione };
+      document.querySelectorAll("#voci .voce.scelta").forEach((x) => x.classList.remove("scelta"));
+      c.classList.add("scelta");
+      if (v.campione) suona(v.campione, c); else ferma();
+      notaVoce();
+    };
+    return c;
+  })));
   notaVoce();
 }
 
