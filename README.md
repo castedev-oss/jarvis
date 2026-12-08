@@ -1,5 +1,7 @@
 # Jarvis
 
+**Italiano** | [English](README.en.md)
+
 Un assistente vocale con un HUD a particelle, che gira sul tuo computer. Gli parli ("Jarvis, ..."), lui passa la richiesta all'agente AI che hai già (Claude Code, Codex, Grok o OpenCode) e ti risponde a voce mentre la risposta arriva. I lavori lunghi li affida a un operaio in background e ti avvisa quando ha finito. Numeri, tabelle e grafici li mette su una lavagna a schermo intero.
 
 Usa l'abbonamento che hai già: Jarvis si collega agli agenti con l'[Agent Client Protocol](https://agentclientprotocol.com) e avvia solo i loro CLI ufficiali, con il login che hai già fatto. Non legge e non tocca mai i loro token o le loro credenziali. Prima di avviare un agente toglie le chiavi di API dall'ambiente, così non paghi a consumo per sbaglio.

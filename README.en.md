@@ -1,0 +1,210 @@
+# Jarvis
+
+[Italiano](README.md) | **English**
+
+A voice assistant with a particle HUD that runs on your own computer. You talk to it ("Jarvis, ..."), it hands your request to the AI agent you already have (Claude Code, Codex, Grok or OpenCode) and answers out loud while the reply comes in. Long jobs go to a worker in the background, and Jarvis tells you when they are done. Numbers, tables and charts go on a full screen board.
+
+It runs on the subscription you already pay for. Jarvis connects to agents through the [Agent Client Protocol](https://agentclientprotocol.com) and only starts their official CLIs, using the login you have already done. It never reads or touches their tokens or credentials. Before starting an agent it removes API keys from the environment, so you never end up paying per use by mistake.
+
+Listening and speech run locally: your voice never leaves the computer. The agent only receives text, as if you had typed it.
+
+**Language.** Jarvis is built for Italian for now: the setup screens, the settings and the voice commands ("stop", "basta", "schermo intero"...) are in Italian. The agent itself understands any language. The Italian words in this guide are what you actually say.
+
+## Supported systems
+
+| System | Status | Notes |
+|---|---|---|
+| macOS, Apple Silicon | tested | system echo cancellation, so no headphones needed; every voice, Qwen included |
+| macOS, Intel | should work | the Light profile is recommended; Qwen is too slow |
+| Linux x64 or arm64 | untested | the code is there, but nobody has tried it yet; headphones are better (no echo cancellation); Qwen runs in real time only with an NVIDIA card |
+| Windows 10 or 11, x64 | untested | same as Linux |
+
+### What your computer needs
+
+- **Memory:** at least 8 GB; 16 GB if you want the Qwen voice.
+- **Disk:** from 300 MB to 5 GB, depending on the profile:
+
+  | Profile | Listening | Voice | Download |
+  |---|---|---|---|
+  | Leggero (Light) | Whisper base | Supertonic | about 300 MB |
+  | Equilibrato (Balanced) | Whisper small | Kokoro | about 700 MB |
+  | Il migliore (Best) | Whisper turbo | Qwen, or Kokoro where Qwen is slow | 1.4 to 5 GB |
+
+  The first time, Qwen also installs its own Python: about 650 MB on a Mac, 2.6 GB elsewhere.
+- **A microphone and speakers.** On Linux and Windows headphones are better: without them Jarvis can hear its own voice.
+- **An agent installed, already logged in** (see the agents table below).
+- **Internet** for the agent and for downloading the models the first time. After that, listening and speech work offline.
+- **Google Chrome**, only if you want Jarvis to browse the web for you.
+
+## Installation
+
+There are no ready-made packages yet: you build Jarvis from source. You need:
+
+- [Bun](https://bun.sh) 1.3 or newer;
+- stable [Rust](https://rustup.rs);
+- the [Tauri v2](https://v2.tauri.app/start/prerequisites/) prerequisites for your system, listed below.
+
+```sh
+git clone https://github.com/castedev-oss/jarvis.git
+cd jarvis
+bun install
+```
+
+### macOS
+
+1. Install the Xcode command line tools: `xcode-select --install`. They are also needed for the small Swift program that does echo cancellation.
+2. Build and open the app:
+   ```sh
+   bun run app:build
+   open app/src-tauri/target/release/bundle/macos/Jarvis.app
+   ```
+   Or run it without packaging: `bun run app`.
+3. The first time, macOS asks for microphone access. If the app cannot hear you, check System Settings, Privacy & Security, Microphone. An app you build yourself is not signed, so after every new build you have to turn the permission on again.
+
+### Linux
+
+1. System packages (Debian and Ubuntu; for other distributions see the Tauri page):
+   ```sh
+   sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+     libayatana-appindicator3-dev librsvg2-dev espeak-ng
+   ```
+   `espeak-ng` is used by the system voice, the one with nothing to download.
+2. Run the app: `bun run app`. Or build a package:
+   ```sh
+   bun run --cwd app tauri build --bundles deb      # or appimage
+   ```
+
+### Windows
+
+1. Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++". You also need WebView2, which Windows 11 already has.
+2. Run the app: `bun run app`. Or build the installer:
+   ```sh
+   bun run --cwd app tauri build --bundles nsis
+   ```
+
+### Without the app
+
+`bun run dev` starts only the server and the HUD at http://127.0.0.1:7777. The page also has a box for typing commands. It is handy for trying Jarvis or working on it.
+
+## First run
+
+A guided setup opens. Jarvis:
+
+1. checks which agents you have and whether you are logged in. If something is missing, it shows the command to type in the Terminal;
+2. lets you listen to the voices and pick one;
+3. suggests a profile that suits your computer (Balanced, Best, Light, Fully local), or lets you choose the listening model;
+4. shows what needs downloading and how big it is. Nothing downloads until you press "Scarica" (Download): Jarvis never downloads on its own;
+5. tests the microphone;
+6. asks what to call it, out loud too ("chiamami Friday", call me Friday).
+
+You can run the setup again from the settings.
+
+## How to use it
+
+- **"Jarvis" on its own:** it listens for a few seconds without needing the name again. If you stay silent it answers "Sì, signore?".
+- **"Jarvis, ..."** with the command in the same sentence.
+- **⌥Space** works like saying the name. While Jarvis is talking or working, it stops it.
+- **Full screen:** menu bar, Schermo intero, or say "Jarvis, schermo intero". Press Esc or say "riduciti" to leave. With the "schermo intero" look in the settings it opens like this for every command. The layout:
+  - at the top, a status bar with the agent, battery, microphone and, if you set a city in the settings, the weather from Open-Meteo;
+  - on the left, the workers with the steps of their plan;
+  - on the right, the conversation and the activity.
+- **Interrupting:** just talk over it. On macOS (with echo cancellation) after half a second of your voice it goes quiet and takes your sentence as a new command. Everywhere, while it is talking, "stop", "basta", "smetti", "fermo" and "aspetta" stop it even without the name.
+- **Board:** ask for numbers, comparisons or charts ("mettimelo in un grafico", put it in a chart) and Jarvis shows them full screen. It can show charts, tables, notes, images and files from the working folder. "Togli" or "pulisci lo schermo" brings the sphere back.
+- **Teams:** "crea un team vendite: uno controlla le mie ads, uno scrive i post" (create a sales team: one checks my ads, one writes the posts).
+  - The members stay around, each with its own memory and its own Chrome window, and they work in parallel.
+  - You can talk to one directly: "chiedi a quello delle ads com'è andata la settimana" (ask the ads one how the week went).
+  - They can hand work to each other. How many work at once, workers included, is set in the settings.
+- **Usage:** "quanto ho consumato oggi?" (how much have I used today?).
+  - For Claude and Codex, Jarvis knows how much of your subscription you have used (5 hour window and week) and when it resets.
+  - For every agent it counts tokens and cost at API prices.
+  - The full screen status bar has an indicator; the details are in the settings.
+- **"Aprimelo nel Finder"** (open it in Finder): Jarvis opens Finder with the file selected (only files in the working folder).
+- **Other commands:**
+  - "stop", "basta": it stops and the conversation ends (after that you need the name again);
+  - "chiuditi", "spegniti", "vai via": it goes quiet and disappears;
+  - also: "schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
+- **Echo:** on a Mac Jarvis does not hear itself, because the microphone uses the system echo cancellation, as in calls. On Windows and Linux, headphones are better for now.
+- **Permissions:** when the agent asks to do something, Jarvis asks you out loud. Answer yes or no.
+- **Web:** "Jarvis, vai su ... e trovami ..." (go to ... and find me ...).
+  - Jarvis uses its own Chrome (Google Chrome must be installed), separate from yours, in a window on the left with its own moving cursor. Jarvis stays small in the top right corner.
+  - "Chiudi il browser" closes it.
+  - It never types passwords: you log in yourself in that window, once, and the profile remembers the session.
+  - Before sending, paying, confirming or downloading, it asks you out loud.
+
+## Settings
+
+Open them from the menu bar (Impostazioni) or at http://127.0.0.1:7777/impostazioni.
+
+- **Voice.** There are five engines:
+  - the operating system voice, with nothing to download;
+  - Kokoro, natural and fast;
+  - Supertonic, light and very fast even on older computers;
+  - Qwen, the most expressive: its ready-made voices, plus the Butler (Maggiordomo) and the Assistant (Assistente);
+  - ElevenLabs, which needs your own key.
+
+  You can listen to Kokoro, Supertonic and Qwen before downloading them. Speed goes from 0.7 to 1.5.
+- **Listening.** Whisper tiny, base, small (recommended) or turbo. You can also set the pause before Jarvis answers (1.2 s by default), that is how much silence ends a sentence.
+- **Models.** The list with their sizes. They download only when you click.
+- **Name.** What Jarvis is called. You can change it out loud too, the first time. The new name also goes into the instructions in the working folder.
+- **Agent.** The brain (Claude, Codex, Grok, OpenCode), its model and how many agents work at once.
+- **HUD look.** The state colours and the shape at rest: the sphere, or your own SVG or PNG logo from the working folder, drawn with dots. You can choose how many dots and whether to show the panels in full screen.
+- **Usage.** Subscription, tokens and cost by day and by agent.
+
+### Agents
+
+| | Login | Notes |
+|---|---|---|
+| Claude | `claude` (Pro or Max subscription) | recommended |
+| Codex | `codex login` (ChatGPT) | the working folder becomes a git repo |
+| Grok | `grok login` | needs the `grok` CLI |
+| OpenCode | `opencode auth login` | its own models (OpenCode Zen, some free) or Ollama locally; never the Claude subscription. With Jarvis, terminal commands always ask for permission |
+
+Everything is saved in `.jarvis/config.yaml` in the working folder, which you can also edit by hand.
+
+### Working folder
+
+Agents only work there, never in your home folder. By default it is `~/jarvis-workspace`. To change it, write the path in the `cartella` file in the app data folder, or use the `JARVIS_CARTELLA` variable. The app data folder is:
+
+- macOS: `~/Library/Application Support/jarvis/`
+- Windows: `%APPDATA%\jarvis\`
+- Linux: `~/.config/jarvis/`
+
+Inside the working folder:
+
+- `CLAUDE.md` and `AGENTS.md`: the agent instructions;
+- `memoria/`: memory, one fact per file;
+- `progetti/`: the workers' projects;
+- `.jarvis/`: config, sessions, models.
+
+### Jarvis keys
+
+Only for Jarvis's own services, never for the agents. For ElevenLabs, put `ELEVENLABS_API_KEY` in the `.env` file in the app data folder, or in the environment.
+
+## Structure
+
+```
+server/             Bun + TypeScript, on 127.0.0.1:7777
+  orecchie/         microphone, voice detection + Whisper (sherpa-onnx), name recognition
+  voce/             voice engines (system, Kokoro, Supertonic, Qwen, ElevenLabs), streaming sentences, speaker
+  direttore.ts      from what was heard to the agent and back: states, voice, permissions, local commands
+  acp.ts            ACP client; agenti.ts: commands and cleaned environment
+  operai.ts         background agents in progetti/<name>
+  mcp-jarvis.ts     local MCP for the agent: workers, memory, usage, teams, board, browser
+  benvenuto.ts      guided setup
+web/                HUD, board, settings and guided setup
+app/                Tauri v2 shell: icon, shortcut, windows, server start
+modello-workspace/  copied into the working folder on the first run
+```
+
+The code and its comments are in Italian. For development, `bun test` runs the tests and `bun run typecheck` checks the types. The project rules are in `CLAUDE.md` (same as `AGENTS.md`).
+
+## License
+
+Jarvis's code is under the [PolyForm Noncommercial 1.0.0](LICENSE) license.
+
+- **You can:** use it, study it, change it and share it freely, for yourself, for study, for research or in a nonprofit organization.
+- **You cannot:** use it for commercial purposes. That means selling it, offering it as a paid service or putting it inside a commercial product.
+
+The libraries and models Jarvis uses or downloads keep their own licenses. The full list is in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+
+Jarvis is not affiliated with Anthropic, OpenAI, xAI, OpenCode or anyone else: their names only say which agent you use. No movie artwork, no voices cloned from real people.
