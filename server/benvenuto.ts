@@ -39,11 +39,11 @@ interface DefProfilo {
 }
 
 const PROFILI: DefProfilo[] = [
-  { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano e parla con la voce del sistema.",
-    whisper: "small", voce: "sistema", misure: { capisce: 4, voce: 3, veloce: 4 }, colore: "#5EEAD4" },
-  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore. Voce naturale, tutta in locale.",
+  { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano. Voce naturale, tutta in locale.",
+    whisper: "small", voce: "kokoro", misure: { capisce: 4, voce: 5, veloce: 4 }, colore: "#5EEAD4" },
+  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore e da lontano. Un po' più lento.",
     whisper: "turbo", voce: "kokoro", misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
-  { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Risponde subito, capisce un po' meno.",
+  { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Usa la voce del sistema.",
     whisper: "base", voce: "sistema", misure: { capisce: 3, voce: 3, veloce: 5 }, colore: "#60A5FA" },
   { id: "locale", nome: "Tutto in locale", frase: "Niente esce dal computer, nemmeno il cervello. Più lento e meno bravo.",
     whisper: "small", voce: "kokoro", cervello: "opencode", misure: { capisce: 4, voce: 5, veloce: 2 }, colore: "#E2E8F0" },

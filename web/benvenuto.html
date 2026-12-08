@@ -44,15 +44,17 @@
       <h2>Come lo vuoi?</h2>
       <div class="macchina" id="macchina"></div>
       <div class="profili" id="profili"></div>
-      <button class="link personalizza" id="apri-personalizza"><span class="tasto">+</span> Personalizza: scegli tu ascolto e voce</button>
-      <div class="personalizzato" id="personalizzato" hidden>
-        <label>Ascolto
-          <select id="p-whisper"><option value="tiny">Whisper tiny · 105 MB</option><option value="base">Whisper base · 160 MB</option><option value="small">Whisper small · 370 MB</option><option value="turbo">Whisper turbo · 1 GB</option></select>
-        </label>
-        <label>Voce
-          <select id="p-voce"><option value="sistema">del sistema · 0 MB</option><option value="kokoro">Kokoro · 333 MB</option></select>
-        </label>
-        <span class="nota">Il modello del cervello e le altre voci si scelgono poi nelle Impostazioni.</span>
+      <div class="sotto-profili">
+        <button class="link personalizza" id="apri-personalizza"><span class="tasto">+</span> Personalizza</button>
+        <div class="personalizzato" id="personalizzato" hidden>
+          <label>Ascolto
+            <select id="p-whisper"><option value="tiny">Whisper tiny · 105 MB</option><option value="base">Whisper base · 160 MB</option><option value="small">Whisper small · 370 MB</option><option value="turbo">Whisper turbo · 1 GB</option></select>
+          </label>
+          <label>Voce
+            <select id="p-voce"><option value="sistema">del sistema · 0 MB</option><option value="kokoro">Kokoro · 333 MB</option></select>
+          </label>
+        </div>
+        <span class="nota">tutto si cambia dopo nelle Impostazioni</span>
       </div>
     </div>
     <footer>

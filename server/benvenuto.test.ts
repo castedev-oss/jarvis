@@ -27,7 +27,7 @@ test("cosa manca da scaricare dipende da quello che c'è già", () => {
 
   const p = profili(mac());
   expect(p.map((x) => x.id)).toEqual(["equilibrato", "migliore", "leggero", "locale"]);
-  expect(p.find((x) => x.id === "equilibrato")!.mb).toBe(0);
+  expect(p.find((x) => x.id === "equilibrato")!.mancano).toEqual(["kokoro"]);
   // Tutto in locale solo con Ollama
   expect(p.find((x) => x.id === "locale")!.disponibile).toBe(false);
   expect(p.find((x) => x.id === "locale")!.motivo).toBe("serve Ollama");

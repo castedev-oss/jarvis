@@ -131,7 +131,7 @@ function mostraProfili() {
     const badge = !p.disponibile ? `<span class="badge grigio">${testo(p.motivo ?? "non disponibile")}</span>`
       : p.id === dati!.consigliato ? '<span class="badge">consigliato</span>' : "";
     const modo = p.id === "migliore" ? "densa" : p.id === "leggero" ? "rada" : "pulita";
-    c.innerHTML = `${badge}<div class="anteprima"><canvas class="sfera" data-modo="${modo}" data-colore="${p.colore}" style="width:110px;height:110px"></canvas></div>
+    c.innerHTML = `${badge}<div class="anteprima"><canvas class="sfera" data-modo="${modo}" data-colore="${p.colore}" style="width:78px;height:78px"></canvas></div>
       <div class="testa"><div class="nome">${testo(p.nome)}</div><div class="frase">${testo(p.frase)}</div></div>
       <div class="misure">
         <div class="misura">capisce${pallini(p.misure.capisce)}</div>
@@ -167,7 +167,11 @@ function aggiornaBottoneScarica() {
   $("avanti-profilo").innerHTML = s.mancano.length ? `Scarica ${mb(s.mb)} <span class="freccia">→</span>` : 'Continua <span class="freccia">→</span>';
 }
 
-$("apri-personalizza").onclick = () => { $("personalizzato").hidden = !$("personalizzato").hidden; };
+$("apri-personalizza").onclick = () => {
+  const apri = $("personalizzato").hidden;
+  $("personalizzato").hidden = !apri;
+  $("apri-personalizza").innerHTML = `<span class="tasto">${apri ? "−" : "+"}</span> Personalizza`;
+};
 for (const id of ["p-whisper", "p-voce"]) {
   $<HTMLSelectElement>(id).onchange = () => {
     const s = scelta();
