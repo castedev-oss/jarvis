@@ -98,4 +98,4 @@ modello-workspace/  copiato nella cartella di lavoro alla prima esecuzione
 
 ## Licenza
 
-MIT. Modelli e librerie hanno le loro licenze: sherpa-onnx e PvRecorder/PvSpeaker Apache-2.0, Whisper MIT, Kokoro Apache-2.0, Silero VAD MIT.
+MIT. I loghi degli agenti vengono da [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) e servono solo a indicare quale agente scegli; i marchi sono dei rispettivi proprietari. Modelli e librerie hanno le loro licenze: sherpa-onnx e PvRecorder/PvSpeaker Apache-2.0, Whisper MIT, Kokoro Apache-2.0, Silero VAD MIT.

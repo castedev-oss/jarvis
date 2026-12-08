@@ -1,5 +1,6 @@
 // Configurazione guidata al primo avvio: cervello, profilo (ascolto e voce), download con un clic,
 // prova del microfono, nome. Non scarica niente da sola: parte tutto dal clic su "Scarica".
+import { logo } from "./loghi.ts";
 import { aggancia, ingressi, rinasci } from "./scena/sfere2d.ts";
 import type { InfoMacchina, InfoModello, InfoProfilo, Messaggio, StatoCervello } from "./tipi.ts";
 
@@ -56,12 +57,6 @@ document.querySelectorAll<HTMLElement>("[data-vai]").forEach((b) => { b.onclick 
 // ---------------- 2. cervello ----------------
 
 const NOMI: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok", opencode: "OpenCode" };
-const ICONE: Record<string, string> = {
-  claude: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
-  codex: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
-  opencode: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10l3 2-3 2M13 15h3"/>',
-  grok: '<path d="M5 19L19 5M9 5h10v10"/>',
-};
 const ETICHETTE: Record<StatoCervello["stato"], string> = { controllo: "controllo", pronto: "pronto", login: "serve il login", manca: "non installato", errore: "non risponde" };
 
 function mostraAgenti() {
@@ -71,7 +66,7 @@ function mostraAgenti() {
     const s = cervelli.get(id) ?? { id, stato: "controllo" as const };
     const a = el("button", `agente ${s.stato === "pronto" ? "" : "no"} ${id === cervelloScelto ? "scelto" : ""}`);
     const aiuto = dati!.aiuto[id];
-    a.innerHTML = `<div class="icona"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${ICONE[id]}</svg></div>
+    a.innerHTML = `<div class="icona">${logo(id)}</div>
       <div><div class="nome">${NOMI[id]}</div><div class="det">${testo(aiuto?.nota ?? "")}</div></div>
       <span class="stato ${s.stato}">${ETICHETTE[s.stato]}</span>`;
     // cosa fare: il comando ufficiale da scrivere nel Terminale

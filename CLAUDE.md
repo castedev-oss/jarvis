@@ -71,6 +71,6 @@ Debug: `JARVIS_DEBUG=1` stampa gli aggiornamenti ACP; `JARVIS_MIC=0` parte col m
 - Niente chiavi, token o credenziali nel codice o nei file del repo. Niente `.env` nel repo.
 - Jarvis non legge mai le credenziali degli agenti. Lancia solo i CLI ufficiali. Prima di avviare un agente, toglie dall'ambiente del figlio le variabili che forzerebbero le API a pagamento: `ANTHROPIC_*` (Claude), `OPENAI_API_KEY` e `CODEX_API_KEY` (Codex), `XAI_API_KEY` (Grok).
 - Gli agenti lavorano solo nella cartella di lavoro configurata, mai nella home.
-- Nessun asset di terzi protetto (loghi, grafica di film, voci clonate). Icone e forme sono nostre.
+- Nessuna grafica di film né voci clonate. I loghi degli agenti (Claude, Codex, OpenCode, Grok) si usano solo per indicare quale agente si sceglie, monocromatici, da `web/loghi.ts` (Lobe Icons, MIT); tutte le altre icone e forme sono nostre.
 - HUD: cambi di forma lenti (circa 1 secondo); grafica ferma quando nascosta, leggera a riposo.
 - TypeScript stretto. Nomi e testi del dominio in italiano, come nel resto del codice.
