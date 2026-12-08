@@ -4,6 +4,12 @@ import { inventata, siNo, trovaNome } from "./nome.ts";
 test("trova il nome e il comando tutto di fila", () => {
   expect(trovaNome("Jarvis, apri Spotify.", "Jarvis")).toEqual({ trovato: true, comando: "apri Spotify." });
   expect(trovaNome("Ehi Giarvis apri la posta", "Jarvis")).toEqual({ trovato: true, comando: "apri la posta" });
+  // lettere scambiate e parole simili (dalla prova con le voci sintetiche italiane)
+  expect(trovaNome("Giavris, che ore sono?", "Jarvis").trovato).toBe(true);
+  expect(trovaNome("Javis, che ore sono?", "Jarvis").trovato).toBe(true);
+  expect(trovaNome("E.Jarvis, a priori browser.", "Jarvis")).toEqual({ trovato: true, comando: "a priori browser." });
+  expect(trovaNome("Davis ha vinto la partita", "Jarvis").trovato).toBe(false);
+  expect(trovaNome("Il servizio è sul canale due", "Jarvis").trovato).toBe(false);
   expect(trovaNome("Jervis che ore sono?", "Jarvis").trovato).toBe(true);
   expect(trovaNome("apri Spotify, Jarvis", "Jarvis")).toEqual({ trovato: true, comando: "apri spotify" });
 });

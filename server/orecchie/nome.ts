@@ -22,8 +22,11 @@ function distanza(a: string, b: string) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0]![j] = j;
   for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++)
+    for (let j = 1; j <= b.length; j++) {
       d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      // due lettere scambiate contano un errore solo ("Giavris" per "Jarvis")
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+    }
   return d[a.length]![b.length]!;
 }
 
@@ -52,8 +55,12 @@ export function trovaNome(testo: string, nome: string): Trovato {
 
 /** Testo originale dopo le prime k parole. */
 function dopoNome(testo: string, k: number) {
-  const m = testo.trim().split(/\s+/);
-  return m.slice(k).join(" ").replace(/^[\s,.:;!?-]+/, "").trim();
+  // le parole contate come in normalizza: anche "E.Jarvis" sono due
+  const parole = [...testo.matchAll(/[\p{L}\p{M}\p{N}']+/gu)];
+  if (k >= parole.length) return "";
+  if (k === 0) return testo.trim();
+  const fine = parole[k - 1]!;
+  return testo.slice(fine.index! + fine[0].length).replace(/^[\s,.:;!?-]+/, "").trim();
 }
 
 /** Frasi che Whisper inventa sul silenzio o sul rumore (soprattutto in italiano). */
