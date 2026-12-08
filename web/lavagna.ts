@@ -14,9 +14,33 @@ type D = Record<string, unknown>;
 const num = (v: unknown) => (Array.isArray(v) ? (v as number[]) : []);
 const str = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
+// ---------------- movimento ----------------
+// Un momento solo, quando arriva qualcosa: la sfera sale, le carte nuove escono da lei una dopo
+// l'altra e dentro si costruiscono (barre che crescono, linee che si disegnano, numeri che contano).
+const FERMO = matchMedia("(prefers-reduced-motion: reduce)");
+/** Dopo quanto parte la prima carta se la lavagna era chiusa: il tempo che la sfera sale. */
+const ATTESA_SFERA = 380;
+const PASSO_CARTE = 110;
+const facile = (t: number) => 1 - (1 - t) ** 3;
+
+/** Chiama `f(p)` con p da 0 a 1 per `durata` ms, dopo `ritardo`. Senza movimento: subito 1. */
+function anima(durata: number, ritardo: number, f: (p: number) => void) {
+  if (FERMO.matches) { f(1); return; }
+  f(0);
+  const t0 = performance.now() + ritardo;
+  const giro = (ora: number) => {
+    const t = Math.min(1, Math.max(0, (ora - t0) / durata));
+    f(facile(t));
+    if (t < 1) requestAnimationFrame(giro);
+  };
+  requestAnimationFrame(giro);
+}
+
 /** Mostra la lavagna; restituisce true se c'è almeno un widget. */
 export function disegnaLavagna(box: HTMLElement, widget: Widget[]): boolean {
   const vecchi = new Map([...box.children].map((c) => [(c as HTMLElement).dataset.id!, c as HTMLElement]));
+  let nuove = 0;
+  const base = vecchi.size ? 0 : ATTESA_SFERA;
   const centro = widget.length === 1 ? widget[0] : widget.find((w) => w.centro);
   const { posti, righe } = impagina(widget, centro);
   box.style.gridTemplateRows = righe;
@@ -24,7 +48,7 @@ export function disegnaLavagna(box: HTMLElement, widget: Widget[]): boolean {
     const firma = JSON.stringify(w);
     const v = vecchi.get(w.id);
     // non ridisegnare quello che non è cambiato (niente animazione d'entrata a vuoto)
-    const carta = v && v.dataset.firma === firma ? v : creaCarta(w);
+    const carta = v && v.dataset.firma === firma ? v : creaCarta(w, base + PASSO_CARTE * nuove++);
     carta.dataset.firma = firma;
     carta.classList.toggle("centro", w === centro);
     carta.style.gridColumn = col;
@@ -99,10 +123,13 @@ export function impagina(widget: Widget[], centro?: Widget): { posti: Posto[]; r
   };
 }
 
-function creaCarta(w: Widget): HTMLElement {
+function creaCarta(w: Widget, ritardo: number): HTMLElement {
   const c = document.createElement("article");
   c.className = `carta tipo-${w.tipo}`;
   c.dataset.id = w.id;
+  c.style.animationDelay = `${ritardo}ms`;
+  // il contenuto si costruisce quando la carta è quasi arrivata
+  const dentro = ritardo + 260;
   const testa = document.createElement("header");
   const h = document.createElement("h3");
   h.textContent = w.titolo;
@@ -118,12 +145,12 @@ function creaCarta(w: Widget): HTMLElement {
   c.append(testa, corpo);
   const d = w.dati as D;
   switch (w.tipo) {
-    case "barre": tela(corpo, (x, W, H) => barre(x, W, H, d)); break;
-    case "linee": tela(corpo, (x, W, H) => linee(x, W, H, d)); break;
-    case "torta": torta(corpo, d); break;
-    case "numero": numero(corpo, d); break;
-    case "tabella": tabella(corpo, d); break;
-    case "nota": nota(corpo, d); break;
+    case "barre": tela(corpo, (x, W, H, p) => barre(x, W, H, d, p), dentro, 900); break;
+    case "linee": tela(corpo, (x, W, H, p) => linee(x, W, H, d, p), dentro, 1100); break;
+    case "torta": torta(corpo, d, dentro); break;
+    case "numero": numero(corpo, d, dentro); break;
+    case "tabella": tabella(corpo, d); cascata(corpo, "tbody tr", dentro); break;
+    case "nota": nota(corpo, d); cascata(corpo, ".nota > *", dentro); break;
     case "immagine": immagine(corpo, d); break;
     case "file": file(corpo, d); break;
     case "html": html(corpo, d); break;
@@ -133,10 +160,19 @@ function creaCarta(w: Widget): HTMLElement {
 
 // ---------------- canvas ----------------
 
-/** Canvas che segue la misura del contenitore e si ridisegna a ogni cambio. */
-function tela(dove: HTMLElement, disegna: (x: CanvasRenderingContext2D, W: number, H: number) => void) {
+/** Le righe arrivano una dopo l'altra (classe e ritardo; il movimento è nel CSS). */
+function cascata(dove: HTMLElement, sel: string, ritardo: number) {
+  dove.querySelectorAll<HTMLElement>(sel).forEach((e, i) => {
+    e.classList.add("arriva");
+    e.style.animationDelay = `${ritardo + Math.min(i, 14) * 45}ms`;
+  });
+}
+
+/** Canvas che segue la misura del contenitore e si ridisegna a ogni cambio; `p` va da 0 a 1 all'entrata. */
+function tela(dove: HTMLElement, disegna: (x: CanvasRenderingContext2D, W: number, H: number, p: number) => void, ritardo = 0, durata = 0) {
   const c = document.createElement("canvas");
   dove.append(c);
+  let p = durata ? 0 : 1;
   const ridisegna = () => {
     const W = dove.clientWidth, H = dove.clientHeight;
     if (!W || !H) return;
@@ -146,10 +182,11 @@ function tela(dove: HTMLElement, disegna: (x: CanvasRenderingContext2D, W: numbe
     const x = c.getContext("2d")!;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, W, H);
-    disegna(x, W, H);
+    disegna(x, W, H, p);
   };
   new ResizeObserver(ridisegna).observe(dove);
   void document.fonts?.ready.then(ridisegna);
+  if (durata) anima(durata, ritardo, (v) => { p = v; ridisegna(); });
   return c;
 }
 
@@ -181,7 +218,7 @@ function assi(x: CanvasRenderingContext2D, sx: number, base: number, alto: numbe
   }
 }
 
-function barre(x: CanvasRenderingContext2D, W: number, H: number, d: D) {
+function barre(x: CanvasRenderingContext2D, W: number, H: number, d: D, p = 1) {
   const valori = num(d.valori), etichette = str(d.etichette), unita = String(d.unita ?? "");
   const max = Math.max(...valori, 0) * 1.08 || 1;
   const forte = typeof d.evidenzia === "number" ? d.evidenzia : valori.indexOf(Math.max(...valori));
@@ -192,7 +229,9 @@ function barre(x: CanvasRenderingContext2D, W: number, H: number, d: D) {
   const colonne = Math.max(1, Math.floor((slot * 0.6) / passo));
   x.textAlign = "center";
   valori.forEach((v, i) => {
-    const cx = sx + slot * (i + 0.5), h = (Math.max(0, v) / max) * alto, top = i === forte;
+    // ogni barra cresce con un piccolo sfasamento dalla precedente
+    const q = Math.min(1, Math.max(0, p * (1 + valori.length * 0.08) - i * 0.08));
+    const cx = sx + slot * (i + 0.5), h = (Math.max(0, v) / max) * alto * facile(q), top = i === forte;
     for (let yy = 0; yy < h; yy += passo) {
       for (let k = 0; k < colonne; k++) {
         const px = cx + (k - (colonne - 1) / 2) * passo;
@@ -201,13 +240,15 @@ function barre(x: CanvasRenderingContext2D, W: number, H: number, d: D) {
     }
     x.font = `11px ${MONO}`;
     x.fillStyle = top ? ACCENTO : TENUE;
-    x.fillText(`${breve(v)}${unita ? ` ${unita}` : ""}`, cx, base - h - 8);
+    x.globalAlpha = q;
+    x.fillText(`${breve(v * facile(q))}${unita ? ` ${unita}` : ""}`, cx, base - h - 8);
+    x.globalAlpha = 1;
     x.fillStyle = SCURO;
     x.fillText((etichette[i] ?? "").slice(0, Math.max(4, Math.floor(slot / 7))), cx, base + 18);
   });
 }
 
-function linee(x: CanvasRenderingContext2D, W: number, H: number, d: D) {
+function linee(x: CanvasRenderingContext2D, W: number, H: number, d: D, p = 1) {
   const serie = (d.serie as { nome: string; valori: number[] }[]) ?? [];
   const etichette = str(d.etichette), unita = String(d.unita ?? "");
   const tutti = serie.flatMap((s) => s.valori);
@@ -230,19 +271,22 @@ function linee(x: CanvasRenderingContext2D, W: number, H: number, d: D) {
     x.stroke(); x.setLineDash([]);
   });
   // la prima: puntini fitti lungo la linea, l'ultimo punto acceso
-  const p = serie[0]!.valori;
-  for (let i = 0; i < p.length - 1; i++) {
-    const a = [X(i), Y(p[i]!)] as const, b = [X(i + 1), Y(p[i + 1]!)] as const;
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    for (let s = 0; s < l; s += 5) punto(x, a[0] + ((b[0] - a[0]) * s) / l, a[1] + ((b[1] - a[1]) * s) / l, 1.6, ACCENTO, 0.85);
+  // la linea si disegna da sinistra; il punto acceso arriva per ultimo
+  const v = serie[0]!.valori;
+  const fine = p * (v.length - 1);
+  for (let i = 0; i < v.length - 1 && i < fine; i++) {
+    const a = [X(i), Y(v[i]!)] as const, b = [X(i + 1), Y(v[i + 1]!)] as const;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), fin = l * Math.min(1, fine - i);
+    for (let s = 0; s < fin; s += 5) punto(x, a[0] + ((b[0] - a[0]) * s) / l, a[1] + ((b[1] - a[1]) * s) / l, 1.6, ACCENTO, 0.85);
   }
-  const ux = X(p.length - 1), uy = Y(p[p.length - 1]!);
+  if (p < 1) return;
+  const ux = X(v.length - 1), uy = Y(v[v.length - 1]!);
   punto(x, ux, uy, 11, ACCENTO, 0.18);
   punto(x, ux, uy, 4, ACCENTO, 1);
   const destra = !bassa && ux > W - 140;
   x.textAlign = destra ? "right" : "left";
   x.font = `500 13px system-ui, sans-serif`; x.fillStyle = "#E7E9EE";
-  x.fillText(`${breve(p[p.length - 1]!)}${unita ? ` ${unita}` : ""}`, ux + (destra ? -16 : 14), bassa ? uy + 4 : uy - 8);
+  x.fillText(`${breve(v[v.length - 1]!)}${unita ? ` ${unita}` : ""}`, ux + (destra ? -16 : 14), bassa ? uy + 4 : uy - 8);
   if (bassa) return;
   // legenda
   x.textAlign = "right"; x.font = `11px ${MONO}`;
@@ -251,7 +295,7 @@ function linee(x: CanvasRenderingContext2D, W: number, H: number, d: D) {
 
 // ---------------- torta: anello a puntini ----------------
 
-function torta(dove: HTMLElement, d: D) {
+function torta(dove: HTMLElement, d: D, ritardo = 0) {
   const valori = num(d.valori), etichette = str(d.etichette), unita = String(d.unita ?? "");
   const tot = valori.reduce((a, b) => a + Math.max(0, b), 0) || 1;
   const forte = typeof d.evidenzia === "number" ? d.evidenzia : valori.indexOf(Math.max(...valori));
@@ -261,11 +305,12 @@ function torta(dove: HTMLElement, d: D) {
   const area = document.createElement("div");
   area.className = "anello";
   riga.append(area);
-  tela(area, (x, W, H) => {
+  tela(area, (x, W, H, p) => {
     const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 6, r0 = R * 0.58;
     let inizio = -Math.PI / 2;
     valori.forEach((v, i) => {
-      const ang = (Math.max(0, v) / tot) * Math.PI * 2;
+      // l'anello si riempie in senso orario
+      const ang = (Math.max(0, v) / tot) * Math.PI * 2 * p;
       for (let rr = r0; rr <= R; rr += 6) {
         const passo = 6 / rr;
         for (let a = inizio + passo / 2; a < inizio + ang - passo / 3; a += passo) {
@@ -275,8 +320,8 @@ function torta(dove: HTMLElement, d: D) {
       inizio += ang;
     });
     x.textAlign = "center"; x.fillStyle = "#E7E9EE"; x.font = `500 ${Math.round(R * 0.22)}px ${MONO}`;
-    x.fillText(`${Math.round((Math.max(0, valori[forte] ?? 0) / tot) * 100)}%`, cx, cy + R * 0.08);
-  });
+    x.fillText(`${Math.round((Math.max(0, valori[forte] ?? 0) / tot) * 100 * p)}%`, cx, cy + R * 0.08);
+  }, ritardo, 1000);
   const leg = document.createElement("ul");
   leg.className = "legenda";
   valori.forEach((v, i) => {
@@ -294,11 +339,23 @@ function torta(dove: HTMLElement, d: D) {
 
 // ---------------- html ----------------
 
-function numero(dove: HTMLElement, d: D) {
+function numero(dove: HTMLElement, d: D, ritardo = 0) {
   const v = document.createElement("div");
   v.className = "numero";
   v.innerHTML = "<span class='valore'></span><span class='unita'></span>";
-  v.querySelector(".valore")!.textContent = String(d.valore ?? "");
+  const testo = String(d.valore ?? "");
+  const el = v.querySelector<HTMLElement>(".valore")!;
+  el.textContent = testo;
+  // un numero semplice ("412", "1.250", "3,5") conta fino al suo valore; il resto appare com'è
+  const m = /^([-+−]?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(testo.trim());
+  if (m) {
+    const intero = Number(m[2]!.replace(/\./g, "")), dec = m[3]?.length ?? 0;
+    const fine = intero + (dec ? Number(`0.${m[3]}`) : 0);
+    el.style.minWidth = `${testo.length}ch`;
+    anima(900, ritardo, (p) => {
+      el.textContent = p >= 1 ? testo : `${m[1]}${(fine * p).toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+    });
+  }
   v.querySelector(".unita")!.textContent = String(d.unita ?? "");
   dove.append(v);
   if (d.variazione) {
