@@ -1,11 +1,13 @@
-// Modelli locali (VAD, Whisper, Cohere Transcribe, Kokoro, Supertonic, Qwen). Non si scarica mai niente da solo:
-// è l'utente a scegliere dalle Impostazioni, che mostrano cosa serve e quanto pesa.
+// Modelli locali (VAD, Whisper, Cohere Transcribe, Kokoro, Supertonic, Qwen) e il componente del
+// controllo del browser. Non si scarica mai niente da solo: è l'utente a scegliere dalle Impostazioni
+// o dalla configurazione guidata, che mostrano cosa serve e quanto pesa.
 import { trova } from "./percorso.ts";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { invia } from "./bus.ts";
 import { CARTELLA_SUPERTONIC } from "./nativo/sherpa.ts";
+import { cartellaPlaywright, installaPlaywright, PLAYWRIGHT, playwrightPronto } from "./browser/playwright.ts";
 import { installaQwen, MB_QWEN, motoreQwen, pythonQwen, qwenInstallato, type TipoQwen } from "./voce/qwen.ts";
 
 const NOTA_QWEN = motoreQwen() === "mlx"
@@ -16,7 +18,7 @@ const NOTA_QWEN = motoreQwen() === "mlx"
 const HF = "https://huggingface.co/csukuangfj";
 const GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 
-export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "cohere-nano" | "cohere-2b" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-create";
+export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "cohere-nano" | "cohere-2b" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-create" | "browser";
 
 interface Voce {
   id: IdModello;
@@ -26,6 +28,7 @@ interface Voce {
   file?: { url: string; dest: string }[];
   archivio?: { url: string; cartella: string; controllo?: string }; // tar.bz2 che contiene `cartella`; `controllo` dice se è completo
   qwen?: TipoQwen; // si installa con il suo Python (voce/qwen.ts)
+  playwright?: true; // il controllo del browser, nei dati dell'app (browser/playwright.ts)
 }
 
 const whisper = (m: string, mb: number, descrizione: string): Voce => ({
@@ -69,6 +72,8 @@ export const CATALOGO: Voce[] = [
     descrizione: `Nove voci (Aiden, Serena, Uncle Fu...), in streaming. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
   { id: "qwen-create", nome: "Voce Qwen: maggiordomo e assistente", qwen: "create", mb: MB_QWEN.modello,
     descrizione: `Due voci inventate per Jarvis, sempre uguali da una frase all'altra, in streaming. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
+  { id: "browser", nome: "Controllo del browser", playwright: true, mb: PLAYWRIGHT.mb,
+    descrizione: "Facoltativo. Jarvis usa Chrome per te: cerca, legge le pagine, compila i moduli. Serve Google Chrome installato." },
 ];
 
 /** Il modello che trascrive: le taglie di Whisper o Cohere Transcribe (`whisper` nella config, nome storico). */
@@ -85,6 +90,7 @@ export function percorsoModello(rel: string) { return join(cartellaModelli, rel)
 
 export function installato(id: IdModello) {
   const v = CATALOGO.find((m) => m.id === id)!;
+  if (v.playwright) return playwrightPronto();
   if (v.qwen) return qwenInstallato(cartellaModelli, v.qwen);
   if (v.file) return v.file.every((f) => existsSync(join(cartellaModelli, f.dest)));
   return existsSync(join(cartellaModelli, v.archivio!.cartella, v.archivio!.controllo ?? "model.onnx"));
@@ -134,7 +140,12 @@ export async function scarica(id: IdModello) {
   };
   try {
     invia({ t: "modello", id, stato: "scarico", progresso: 0 });
-    if (v.qwen) {
+    if (v.playwright) {
+      const tgz = `${cartellaPlaywright()}.tgz`;
+      await scaricaFile(PLAYWRIGHT.url, tgz, segnala);
+      invia({ t: "modello", id, stato: "estraggo", progresso: 0.99 });
+      await installaPlaywright(tgz);
+    } else if (v.qwen) {
       await installaQwen(cartellaModelli, v.qwen, (progresso) => invia({ t: "modello", id, stato: "scarico", progresso }));
     } else if (v.file) {
       for (const f of v.file) {

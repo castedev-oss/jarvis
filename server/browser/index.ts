@@ -16,7 +16,8 @@
 // all'agente in ogni risposta.
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { chromium, type BrowserContext, type Locator, type Page } from "playwright-core";
+import type { BrowserContext, Locator, Page } from "playwright-core";
+import { caricaPlaywright, MANCA_PLAYWRIGHT } from "./playwright.ts";
 import { strato } from "./strato.ts";
 import { PAGAMENTO } from "../agenti.ts";
 
@@ -128,6 +129,10 @@ export class Browser {
 
   private async contesto(chi: string): Promise<BrowserContext> {
     if (this.ctx) return this.ctx;
+    // il componente facoltativo: se manca, lo si dice all'agente (che lo dice all'utente)
+    const pw = await caricaPlaywright();
+    if (!pw) throw new Error(MANCA_PLAYWRIGHT);
+    const { chromium } = pw;
     this.avvio ??= (async () => {
       mkdirSync(this.profilo, { recursive: true });
       const nascosto = (this.ev.dietro?.(chi) ?? false) && !this.inVistaFinoAllaChiusura;

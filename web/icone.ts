@@ -15,6 +15,7 @@ const ICONE: Record<string, string> = {
   rilevatore: `<path d="M3 12h3M18 12h3"/><path d="M8 9v6M12 6v12M16 9v6"/><circle cx="12" cy="12" r="10" stroke-dasharray="2 3"/>`,
   computer: `<rect x="3" y="4" width="18" height="12" rx="1.8"/><path d="M9 20h6M12 16v4"/>`,
   chiave: `<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5"/>`,
+  finestra: `<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18M6.5 6.8h.01M9 6.8h.01"/><path d="M10 12.5l4.5 2-2 .6-.6 2z"/>`,
 };
 
 export const icona = (id: string, misura = 18) =>

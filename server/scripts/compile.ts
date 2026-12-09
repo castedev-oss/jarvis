@@ -23,8 +23,9 @@ const radice = fileURLToPath(new URL("../..", import.meta.url));
 const ext = triple.includes("windows") ? ".exe" : "";
 const out = `${radice}app/src-tauri/binaries/jarvis-server-${triple}${ext}`;
 
-// il worker del microfono va passato come entrypoint per finire dentro l'eseguibile
-await $`bun build ${radice}server/index.ts ${radice}server/orecchie/microfono-worker.ts --compile --minify --target=${target} --define process.env.NODE_ENV='"production"' --outfile ${out}`;
+// il worker del microfono va passato come entrypoint per finire dentro l'eseguibile;
+// playwright-core resta fuori: è il componente "Controllo del browser", scaricato dall'utente (browser/playwright.ts)
+await $`bun build ${radice}server/index.ts ${radice}server/orecchie/microfono-worker.ts --compile --minify --external playwright-core --target=${target} --define process.env.NODE_ENV='"production"' --outfile ${out}`;
 console.log(`sidecar: ${out}`);
 
 // Risorse accanto all'eseguibile (bundle.resources di Tauri), lette dal server con

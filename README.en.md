@@ -34,7 +34,7 @@ Listening and speech run locally: your voice never leaves the computer. The agen
 - **A microphone and speakers.** On Linux and Windows headphones are better: without them Jarvis can hear its own voice.
 - **An agent installed, already logged in:** Claude Code, Codex, OpenCode or Grok. Step by step in [Connecting an agent](#connecting-an-agent).
 - **Internet** for the agent and for downloading the models the first time. After that, listening and speech work offline.
-- **Google Chrome**, only if you want Jarvis to browse the web for you.
+- **Google Chrome**, only if you want Jarvis to browse the web for you. It also needs "Browser control" (3 MB, optional), which you pick in the guided setup or download later in Settings, under Models.
 
 ## Installation
 
@@ -250,7 +250,7 @@ Official guide: [docs.x.ai/build/overview](https://docs.x.ai/build/overview).
 - **Echo:** on a Mac Jarvis does not hear itself, because the microphone uses the system echo cancellation, as in calls. On Windows and Linux, headphones are better for now.
 - **Permissions:** each agent starts in its own default mode (Claude: Auto, Codex: Auto review, OpenCode: asks for risky commands). In the settings, under Permessi (permissions), you pick among the modes the agent offers, and the change applies right away, even in the middle of a job: for example Bypass permissions for Claude or full access for Codex, and the agents build sites and projects, run commands, fill in forms, send messages and contact shops or people without asking; Jarvis asks you out loud only before spending money (paying, buying, subscribing). In the other modes agent requests become spoken questions: you answer yes, no or always. For OpenCode the change restarts the agent.
 - **Web:** "Jarvis, vai su ... e trovami ..." (go to ... and find me ...).
-  - Jarvis uses its own Chrome (Google Chrome must be installed), separate from yours. By default it works behind the scenes, with no windows, so it never steals focus while you work.
+  - Jarvis uses its own Chrome (Google Chrome must be installed, plus the browser control downloaded in the setup or in Settings), separate from yours. By default it works behind the scenes, with no windows, so it never steals focus while you work.
   - When Jarvis is full screen, the page sits on the board, live, with its cursor and what it is doing. Click the page to use it yourself (click, scroll, type); click outside to let it go. When Jarvis is not full screen and you asked at the computer, the browser opens in its own window.
   - It sees pages the way an agent does with Claude in Chrome: the page structure and a picture of what is on screen. It clicks, types, scrolls, presses keys and picks from menus. It opens more tabs when needed, and every agent (Jarvis, team members, workers) has its own window with its own tabs, so they work at the same time without taking pages from each other.
   - The window shows up on the left, with its own moving cursor, only when you are needed (a login, an anti-bot check) or when you say "fammi vedere" (show me). In the settings you can keep it always visible.

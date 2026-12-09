@@ -444,10 +444,10 @@ function mostraAspetto(h: ConfigVista["hud"]) {
 
 /** Il segno di un modello del catalogo: OpenAI per Whisper, Cohere, Qwen, i nostri per gli altri. */
 const segnoModello = (id: string) =>
-  id.startsWith("whisper") ? logo("openai", 18) : id.startsWith("cohere") ? logo("cohere", 18) : id.startsWith("qwen") ? logo("qwen", 18) : icona(id === "vad" ? "rilevatore" : "onda", 18);
+  id.startsWith("whisper") ? logo("openai", 18) : id.startsWith("cohere") ? logo("cohere", 18) : id.startsWith("qwen") ? logo("qwen", 18) : icona(id === "vad" ? "rilevatore" : id === "browser" ? "finestra" : "onda", 18);
 
 function mostraModelli(modelli: InfoModello[]) {
-  const gruppo = (id: string) => (id === "vad" || id.startsWith("whisper") || id.startsWith("cohere") ? "Ascolto" : "Voci");
+  const gruppo = (id: string) => (id === "vad" || id.startsWith("whisper") || id.startsWith("cohere") ? "Ascolto" : id === "browser" ? "Browser" : "Voci");
   const righe: HTMLElement[] = [];
   let ultimo = "";
   for (const m of modelli) {

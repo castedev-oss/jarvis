@@ -358,14 +358,22 @@ function scelta() {
   const profilo = dati?.profili.find((p) => p.id === profiloScelto);
   // "personalizza" tiene la voce scelta così com'è
   const v = profilo ? voceDel(profilo) : { motore: voceScelta.motore, modello: voceScelta.modello };
-  const mancano = daScaricare(["vad", idAscolto(whisper), ...(v.modello ? [v.modello] : [])]);
+  // il controllo del browser è facoltativo: va nella lista solo se la casella è spuntata
+  const browser = $<HTMLInputElement>("p-browser").checked ? ["browser"] : [];
+  const mancano = daScaricare(["vad", idAscolto(whisper), ...(v.modello ? [v.modello] : []), ...browser]);
   return { whisper, voce: v.motore, cervello: profilo?.cervello, mancano, mb: mancano.reduce((s, m) => s + m.mb, 0) };
 }
 
 function aggiornaBottoneScarica() {
+  // già installato: la casella resta spuntata e ferma
+  const b = modelli.find((m) => m.id === "browser"), casella = $<HTMLInputElement>("p-browser");
+  if (b?.installato) { casella.checked = true; casella.disabled = true; $("peso-browser").textContent = "installato"; }
+  else if (b) $("peso-browser").textContent = `facoltativo · ${mb(b.mb)}`;
   const s = scelta();
   $("avanti-profilo").innerHTML = s.mancano.length ? `Continua · ${mb(s.mb)} da scaricare <span class="freccia">→</span>` : 'Continua <span class="freccia">→</span>';
 }
+
+$<HTMLInputElement>("p-browser").onchange = () => aggiornaBottoneScarica();
 
 $("apri-personalizza").onclick = () => {
   const apri = $("personalizzato").hidden;

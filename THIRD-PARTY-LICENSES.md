@@ -20,7 +20,7 @@ Libraries bundled in the app or installed with `bun install`.
 | [ONNX Runtime](https://onnxruntime.ai) (inside sherpa-onnx) | runs the models | MIT |
 | [PvRecorder and PvSpeaker](https://github.com/Picovoice) by Picovoice | microphone and speaker | Apache-2.0 |
 | [Agent Client Protocol SDK](https://github.com/agentclientprotocol) | talks to the agents | Apache-2.0 |
-| [Playwright](https://playwright.dev) (`playwright-core`) | Jarvis's browser | Apache-2.0 |
+| [Playwright](https://playwright.dev) (`playwright-core`) | Jarvis's browser (optional component, downloaded from npm only if the user picks it) | Apache-2.0 |
 | [three.js](https://threejs.org) | the particle sphere | MIT |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) | the logos of the agents, OpenAI (Whisper), Cohere, Qwen, ElevenLabs, Ollama, MCP and Microsoft | MIT |
 | [Simple Icons](https://simpleicons.org) | the logos of Apple, Linux, GitHub, Notion, Home Assistant, Brave, Telegram and Upstash (Context7) | CC0-1.0 |

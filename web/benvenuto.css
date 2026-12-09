@@ -134,6 +134,10 @@ canvas.sfera { display: block; }
 .sotto-profili .nota { margin-left: auto; }
 .personalizza { font-size: 13px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; white-space: nowrap; }
 .personalizzato { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--tenue); white-space: nowrap; }
+.opzione-browser { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--testo); white-space: nowrap; cursor: pointer; }
+.opzione-browser input { accent-color: var(--accento, #5EEAD4); width: 15px; height: 15px; margin: 0; }
+.opzione-browser small { color: var(--tenue); font-size: 12px; margin-left: 4px; }
+.opzione-browser:has(input:disabled) { cursor: default; }
 .personalizzato select { font: inherit; color: var(--testo); background: #14161B; border: 1px solid var(--bordo2); border-radius: 8px; padding: 4px 8px; margin-left: 6px; }
 
 /* 5. download */
