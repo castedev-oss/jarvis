@@ -233,6 +233,11 @@ export interface Lontano {
   scrivi: (testo: string) => void;
 }
 
+/** Strumento MCP di Jarvis, come lo scrivono gli agenti nel titolo ("jarvis: browser_guarda", "mcp__jarvis__lavagna_metti"). */
+export function strumentoDiJarvis(titolo: string) {
+  return /^\s*(mcp__jarvis__\w+|jarvis\s*[:.\/]\s*\w+|\w+\s*\(jarvis( mcp)?\))/i.test(titolo);
+}
+
 export class Direttore {
   private capo: Agente | null = null;
   private sessione: string | null = null;
@@ -901,6 +906,12 @@ export class Direttore {
 
   private async chiedi(req: RequestPermissionRequest, chi: string): Promise<RequestPermissionResponse> {
     const titolo = (req.toolCall.title ?? "procedere").replace(/`/g, "");
+    // gli strumenti di Jarvis stesso (browser, lavagna, memoria...): niente domanda. Quelli con effetti
+    // chiedono già a voce da soli (pagare, inviare, guardare lo schermo), solo quando serve
+    if (strumentoDiJarvis(titolo)) {
+      const si = ["allow_always", "allow_once"].map((k) => req.options.find((o) => o.kind === k)).find(Boolean);
+      if (si) return { outcome: { outcome: "selected", optionId: si.optionId } };
+    }
     // modalità senza domande (bypass, accesso completo): se l'agente chiede lo stesso, sì da solo;
     // solo prima di spendere soldi si chiede a voce
     if (modoLibero(this.d.config().modo) && !PAGAMENTO.test(titolo)) {

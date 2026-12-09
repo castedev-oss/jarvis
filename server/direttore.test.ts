@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { RequestPermissionRequest } from "./acp.ts";
 import { DEFAULT, type Config } from "./config.ts";
-import { congedoSentitoMale, Direttore } from "./direttore.ts";
+import { congedoSentitoMale, Direttore, strumentoDiJarvis } from "./direttore.ts";
 import type { Voce } from "./voce/index.ts";
 
 function prova() {
@@ -393,4 +393,9 @@ test("\"aspetta\" e poi una frase con il nome: è un comando", () => {
   d.sentito({ testo: "Jarvis, che ore sono?", durata: 1.2, ms: 300 });
   expect(fatti).toEqual(["sospendi", "lascia"]);
   expect(comandi).toEqual(["che ore sono?"]);
+});
+
+test("gli strumenti di Jarvis non chiedono permesso; gli altri sì", () => {
+  for (const t of ["jarvis: browser_guarda", "mcp__jarvis__lavagna_metti", "Jarvis: browser_apri", "browser_foto (jarvis MCP)"]) expect(strumentoDiJarvis(t)).toBe(true);
+  for (const t of ["rm -rf progetti", "Write index.html", "github: create_issue", "mcp__github__create_issue", "Bash: jarvis: x"]) expect(strumentoDiJarvis(t)).toBe(false);
 });
