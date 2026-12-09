@@ -76,7 +76,6 @@ let coda: { m: Frase; inizio: number }[] = [];
 let frase: { m: Frase; inizio: number; parole: HTMLSpanElement[]; accese: number; pagina: number } | null = null;
 let rafVoce = 0;
 /** righe visibili dei sottotitoli: una frase più lunga va a pagine */
-const RIGHE = 3;
 
 function nuovaFrase(m: Frase) {
   coda.push({ m, inizio: performance.now() + m.ritardo });
@@ -97,16 +96,21 @@ function mostraFrase(m: Frase, inizio: number) {
   if (inAttesa().length && performance.now() - ultimoRilascio > 500) rilasciaPannello();
 }
 
-/** Porta in vista la pagina di righe che contiene la parola appena detta. */
+/**
+ * Porta in vista la pagina di righe che contiene la parola appena detta: quando la parola
+ * esce dal fondo del riquadro, la sua riga diventa la prima. Le misure vengono dal CSS
+ * (altezza di riga e righe visibili), così vale per overlay, schermo intero e lavagna.
+ */
 function sfoglia(span: HTMLSpanElement) {
   if (!frase) return;
   const box = $("sottotitoli");
-  const primo = frase.parole[0]!;
-  const riga = span.offsetHeight || 21;
-  const pagina = Math.floor((span.offsetTop - primo.offsetTop + 2) / (riga * RIGHE));
-  if (pagina !== frase.pagina) {
-    frase.pagina = pagina;
-    box.scrollTop = pagina * riga * RIGHE;
+  const riga = parseFloat(getComputedStyle(box).lineHeight) || 21;
+  // l'inizio della riga: offsetTop di uno span è il suo contenuto, sotto metà dell'interlinea
+  const inizio = Math.max(0, span.offsetTop - Math.max(0, (riga - span.offsetHeight) / 2));
+  const fondo = inizio + riga;
+  if (fondo > box.scrollTop + box.clientHeight + 1 || inizio < box.scrollTop - 1) {
+    box.scrollTop = inizio;
+    frase.pagina++;
   }
 }
 
@@ -256,16 +260,21 @@ setInterval(() => {
 }, 5000);
 
 // --- Conversazione: quello che il capo ha sentito come comando e quello che Jarvis ha detto ---
-let ultimoChat: { chi: "tu" | "lui"; div: HTMLElement } | null = null;
+let ultimoChat: { chi: "tu" | "lui"; div: HTMLElement; tutto: string } | null = null;
+const CHAT_MAX = 190;
 function scriviChat(chi: "tu" | "lui", testo: string) {
   const box = $("chat");
   // le frasi di fila di Jarvis vanno nello stesso fumetto
+  // il fumetto mostra quattro righe: di una risposta lunga si vede la fine, quella che sta dicendo
+  const coda = (t: string) => (t.length > CHAT_MAX ? `…${t.slice(t.length - CHAT_MAX + 1).replace(/^\S*\s/, "")}` : t);
   if (chi === "lui" && ultimoChat?.chi === "lui" && ultimoChat.div.isConnected) {
-    ultimoChat.div.textContent = `${ultimoChat.div.textContent} ${testo}`.slice(-400);
+    ultimoChat.tutto = `${ultimoChat.tutto} ${testo}`.slice(-2000);
+    ultimoChat.div.textContent = coda(ultimoChat.tutto);
   } else {
-    const div = el("div", chi, testo);
+    const div = el("div", chi, coda(testo));
+    div.title = testo;
     box.append(div);
-    ultimoChat = { chi, div };
+    ultimoChat = { chi, div, tutto: testo };
   }
   while (box.children.length > 6) box.firstElementChild?.remove();
 }

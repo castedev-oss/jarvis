@@ -40,7 +40,8 @@ body.schermo #etichetta, body.sviluppo #etichetta { font-size: 15px; }
 
 /* Sottotitoli: le parole si accendono mentre Jarvis le dice */
 /* tre righe: una frase più lunga scorre a pagine mentre Jarvis la dice (hud.ts, sfoglia) */
-#sottotitoli { position: relative; font-size: 15px; line-height: 1.4; margin-top: 6px; color: #5A606B; max-height: 4.2em; overflow: hidden; scroll-behavior: smooth; }
+#sottotitoli { position: relative; font-size: 15px; line-height: 1.4; margin-top: 6px; color: #5A606B; max-height: 4.2em; overflow: hidden; scroll-behavior: smooth;
+  overflow-wrap: anywhere; }
 #sottotitoli:empty { display: none; }
 #sottotitoli span { transition: color 0.15s; }
 #sottotitoli span.detta { color: var(--testo); }
@@ -95,7 +96,7 @@ body.schermo #pannello-attivita, body.sviluppo #pannello-attivita { right: 3vw; 
 .passi .ora-qui::before { content: "▸ "; color: #5EEAD4; }
 #chat { display: flex; flex-direction: column; gap: 12px; font: 14px/1.45 system-ui, -apple-system, sans-serif; }
 #chat:empty::before { content: "ancora niente"; color: #5A606B; font: 12px var(--mono); }
-#chat div { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#chat div { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 #chat .tu { color: var(--tenue); }
 #chat .tu::before { content: "tu  "; font: 11px var(--mono); color: #5EEAD4; letter-spacing: 0.1em; }
 #chat .lui { color: var(--testo); }
@@ -123,9 +124,10 @@ body.con-lavagna .pannello, body.con-lavagna #sentito { opacity: 0; pointer-even
 body.senza-pannelli .pannello { display: none !important; }
 .pannello, #sentito { transition: opacity 0.5s; }
 body.schermo.con-lavagna #scheda, body.sviluppo.con-lavagna #scheda { bottom: auto; top: 24.5vh; }
-body.con-lavagna #sottotitoli { font-size: 17px; max-width: 70vw; text-align: center; }
+/* sopra la lavagna due righe sole: tre finivano sopra le carte */
+body.con-lavagna #sottotitoli { font-size: 16px; max-width: 70vw; text-align: center; max-height: 2.8em; }
 body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
-  display: grid; position: absolute; left: 3vw; right: 3vw; top: 33vh; bottom: 4vh; z-index: 1;
+  display: grid; position: absolute; left: 3vw; right: 3vw; top: max(33vh, calc(24.5vh + 100px)); bottom: 4vh; z-index: 1;
   grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
   align-content: start; gap: 16px; overflow-y: auto; scrollbar-width: none; }
 #lavagna::-webkit-scrollbar { display: none; }
