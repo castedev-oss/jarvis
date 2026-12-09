@@ -151,8 +151,8 @@ Open them from the menu bar (Impostazioni) or at http://127.0.0.1:7777/impostazi
   - Qwen, the most expressive: its ready-made voices, plus the Butler (Maggiordomo) and the Assistant (Assistente);
   - ElevenLabs, which needs your own key.
 
-  You can listen to Kokoro, Supertonic and Qwen before downloading them. Speed goes from 0.7 to 1.5.
-- **Listening.** Whisper tiny, base, small (recommended) or turbo. You can also set the pause before Jarvis answers (1.2 s by default), that is how much silence ends a sentence.
+  You can listen to Kokoro, Supertonic and Qwen before downloading them. Speed goes from 0.7 to 1.5. In Italian, times, dates, numbers, percentages, euros, units, abbreviations and file names are spoken as words ("alle dieci e trenta", "dodici virgola cinque per cento"), while the subtitles show the text as written.
+- **Listening.** Whisper tiny, base, small (recommended) or turbo. You can also set the pause before Jarvis answers (1.2 s by default), that is how much silence ends a sentence. Whisper starts transcribing during the pause, so the text is ready almost at once.
 - **Models.** The list with their sizes. They download only when you click.
 - **Name.** What Jarvis is called. You can change it out loud too, the first time. The new name also goes into the instructions in the working folder.
 - **Agent.** The brain (Claude, Codex, Grok, OpenCode), its model and how many agents work at once.

@@ -131,8 +131,8 @@ Si aprono dal menu della barra, alla voce Impostazioni, oppure su http://127.0.0
   - Qwen, la più espressiva: le voci pronte, più il Maggiordomo e l'Assistente;
   - ElevenLabs, che richiede una tua chiave.
 
-  Kokoro, Supertonic e Qwen si ascoltano prima di scaricarli. La velocità va da 0,7 a 1,5.
-- **Ascolto.** Whisper tiny, base, small (consigliato) o turbo. Puoi regolare anche la pausa prima della risposta (1,2 s di partenza), cioè quanto silenzio chiude una frase.
+  Kokoro, Supertonic e Qwen si ascoltano prima di scaricarli. La velocità va da 0,7 a 1,5. Ore, date, numeri, percentuali, euro, unità di misura, abbreviazioni e nomi dei file si dicono a parole ("alle dieci e trenta", "dodici virgola cinque per cento"), mentre i sottotitoli mostrano il testo com'è.
+- **Ascolto.** Whisper tiny, base, small (consigliato) o turbo. Puoi regolare anche la pausa prima della risposta (1,2 s di partenza), cioè quanto silenzio chiude una frase. Whisper comincia a trascrivere già durante la pausa, così il testo è pronto quasi subito.
 - **Modelli.** L'elenco con le dimensioni. Si scaricano solo con un clic.
 - **Nome.** Come si chiama Jarvis. Si può cambiare anche a voce, la prima volta. Il nome nuovo finisce anche nelle istruzioni della cartella di lavoro.
 - **Agente.** Il cervello (Claude, Codex, Grok, OpenCode), il suo modello e quanti agenti lavorano insieme.

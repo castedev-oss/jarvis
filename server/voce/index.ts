@@ -5,6 +5,7 @@ import { interrompi as zittisci, suona } from "./altoparlante.ts";
 import { stimaParole } from "./audio.ts";
 import type { Clip } from "./audio.ts";
 import { Frasi } from "./frasi.ts";
+import { perLaVoce } from "./leggibile.ts";
 import { motoreElevenLabs, motoreKokoro, motoreQwen, motoreSistema, motoreSupertonic, type Motore } from "./motori.ts";
 import { qwenInstallato, voceCreata } from "./qwen.ts";
 
@@ -15,11 +16,19 @@ export class Voce {
   /** Frasi dette di recente: servono a riconoscere l'eco della nostra voce nel microfono. */
   readonly dette: { testo: string; quando: number }[] = [];
 
+  /** La lingua delle regole di `perLaVoce` (ore, numeri, simboli detti a parole). */
+  private lingua = "it";
   private constructor(private motore: Motore, readonly avviso?: string) {}
 
   get nome() { return this.motore.nome; }
 
   static async crea(c: Config, cartellaModelli: string): Promise<Voce> {
+    const v = await Voce.scegli(c, cartellaModelli);
+    v.lingua = c.lingua;
+    return v;
+  }
+
+  private static async scegli(c: Config, cartellaModelli: string): Promise<Voce> {
     let avviso: string | undefined;
     try {
       if (c.voce === "kokoro") {
@@ -52,7 +61,7 @@ export class Voce {
   clip(testo: string): Promise<Clip> { return this.genera(testo); }
 
   private async genera(testo: string) {
-    return this.cache.get(testo) ?? this.motore.genera(testo);
+    return this.cache.get(testo) ?? this.motore.genera(perLaVoce(testo, this.lingua));
   }
 
   /** Mette una frase in coda. La generazione parte subito; la riproduzione rispetta l'ordine. */
@@ -74,7 +83,7 @@ export class Voce {
   /** Motori in streaming: ogni pezzo suona appena esce; l'HUD ha subito la frase con le parole stimate. */
   private diciAPezzi(testo: string): Promise<void> {
     const mio = this.turno;
-    const pezzi = inAnticipo(this.motore.flusso!(testo));
+    const pezzi = inAnticipo(this.motore.flusso!(perLaVoce(testo, this.lingua)));
     const fatto = this.coda.then(async () => {
       let durata = 0, primo = true;
       try {
