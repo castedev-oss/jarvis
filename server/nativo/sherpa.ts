@@ -122,6 +122,37 @@ export class Whisper {
   }
 }
 
+/**
+ * Cohere Transcribe (Apache-2.0, 14 lingue, italiano compreso): encoder e decoder ONNX nella
+ * cartella data (2B int8 di sherpa-onnx: `encoder.int8.onnx`; Nano 2.0 della comunità: `encoder.onnx`).
+ * La lingua va detta, non la riconosce da solo; mette da sé la punteggiatura.
+ */
+export class Cohere {
+  private constructor(private h: Handle) {}
+  /** `pulito`: testo ripulito (useItn, nel Nano 2.0 il prompt <|clean|>); false: parola per parola (<|verbatim|>). */
+  static async crea(dir: string, lingua: string, pulito = true) {
+    const f = (n: string) => (existsSync(join(dir, `${n}.int8.onnx`)) ? join(dir, `${n}.int8.onnx`) : join(dir, `${n}.onnx`));
+    const h = await sherpa().createOfflineRecognizerAsync({
+      featConfig: { sampleRate: 16000, featureDim: 128 },
+      modelConfig: {
+        cohereTranscribe: { encoder: f("encoder"), decoder: f("decoder"), language: lingua, usePunct: 1, useItn: pulito ? 1 : 0 },
+        tokens: join(dir, "tokens.txt"),
+        numThreads: fili(),
+        provider: "cpu",
+        debug: 0,
+      },
+    });
+    return new Cohere(h);
+  }
+  async trascrivi(samples: Float32Array, sampleRate = 16000): Promise<string> {
+    const a = sherpa();
+    const s = a.createOfflineStream(this.h);
+    a.acceptWaveformOffline(s, { sampleRate, samples });
+    await a.decodeOfflineStreamAsync(this.h, s);
+    return (JSON.parse(a.getOfflineStreamResultAsJson(s)).text as string).trim();
+  }
+}
+
 /** Cartella di Parakeet TDT v3 (NVIDIA, CC-BY-4.0) dentro la cartella dei modelli. */
 export const CARTELLA_PARAKEET = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8";
 

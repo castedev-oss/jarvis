@@ -1,10 +1,11 @@
 // Whisper e Parakeet a confronto su frasi lunghe dettate (voce Alice di say, solo macOS):
 // errori per parola, pulito e con rumore, testo inventato sul solo rumore, e tempi per durata.
-// Uso: bun server/prove/dettato.ts <cartella modelli con whisper-turbo e Parakeet v3>
+// Uso: bun server/prove/dettato.ts <cartella modelli con whisper-turbo e Parakeet v3> [cartelle di Cohere Transcribe...]
+// (SALTA=parakeet per lasciare fuori Parakeet; PULITO=0: Cohere parola per parola)
 import { $ } from "bun";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Parakeet, Whisper } from "../nativo/sherpa.ts";
+import { Cohere, Parakeet, Whisper } from "../nativo/sherpa.ts";
 import { normalizza } from "../orecchie/nome.ts";
 import { leggiWav, ricampiona } from "../voce/audio.ts";
 
@@ -50,7 +51,11 @@ function errori(a: string, b: string) {
   return { e: d[x.length]![y.length]!, n: x.length };
 }
 
-for (const [nome, crea] of [["whisper turbo", () => Whisper.crea(M, "turbo", "it")], ["parakeet v3", () => Parakeet.crea(M)]] as const) {
+type Trascrittore = { trascrivi(s: Float32Array, r: number): Promise<string> };
+const modelli: [string, () => Promise<Trascrittore>][] = [["whisper turbo", () => Whisper.crea(M, "turbo", "it")]];
+if (!process.env.SALTA?.includes("parakeet")) modelli.push(["parakeet v3", () => Parakeet.crea(M)]);
+for (const dir of process.argv.slice(3)) modelli.push([`cohere ${dir.split("/").filter(Boolean).pop()!.slice(0, 20)}`, () => Cohere.crea(dir, "it", process.env.PULITO !== "0")]);
+for (const [nome, crea] of modelli) {
   const t = await crea();
   await t.trascrivi(audio[0]!, 16000); // riscaldamento
   for (const snr of [0, 20, 10]) {
@@ -64,13 +69,13 @@ for (const [nome, crea] of [["whisper turbo", () => Whisper.crea(M, "turbo", "it
       const r = errori(FRASI[i]!, testo); e += r.e; n += r.n;
       if (r.e) sbagli.push(`«${testo}»`);
     }
-    console.log(`${nome.padEnd(14)} ${(snr ? `${snr} dB` : "pulito").padEnd(7)} errori ${((100 * e) / n).toFixed(1).padStart(4)}%  ${Math.round(ms / FRASI.length)} ms/frase`);
+    console.log(`${nome.padEnd(24)} ${(snr ? `${snr} dB` : "pulito").padEnd(7)} errori ${((100 * e) / n).toFixed(1).padStart(4)}%  ${Math.round(ms / FRASI.length)} ms/frase`);
     if (process.env.DETTAGLI) for (const s of sbagli) console.log(`    ${s}`);
   }
   // solo rumore (2 s): la trascrizione giusta è niente
   seme = 3;
   const nulla = new Float32Array(32000).map(() => (caso() - 0.5) * 0.04);
-  console.log(`${nome.padEnd(14)} solo rumore: «${await t.trascrivi(nulla, 16000)}»`);
+  console.log(`${nome.padEnd(24)} solo rumore: «${await t.trascrivi(nulla, 16000)}»`);
   // tempi per durata: 1 s, 3 s, 8 s di voce
   const tempi: string[] = [];
   for (const sec of [1, 3, 8]) {
@@ -81,6 +86,6 @@ for (const [nome, crea] of [["whisper turbo", () => Whisper.crea(M, "turbo", "it
     await t.trascrivi(pezzo, 16000);
     tempi.push(`${sec} s: ${Math.round(performance.now() - t0)} ms`);
   }
-  console.log(`${nome.padEnd(14)} tempi ${tempi.join(", ")}`);
+  console.log(`${nome.padEnd(24)} tempi ${tempi.join(", ")}`);
 }
 process.exit(0);

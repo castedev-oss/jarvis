@@ -2,7 +2,7 @@
 // una voce sintetica, sporcata con del rumore, trascritta da Whisper e passata al
 // riconoscimento del nome e dei comandi locali, come succede con il microfono.
 //
-// Uso: bun server/prove/parlato.ts <cartella modelli> [--whisper small] [--trascrittore parakeet] [--voci Alice]
+// Uso: bun server/prove/parlato.ts <cartella modelli> [--whisper small] [--trascrittore parakeet|cohere] [--cohere <cartella>] [--voci Alice]
 //        [--rumore 0,20] [--soglia 0.8]
 //   --voci    voci del sistema (macOS: say; Windows: SAPI; Linux: espeak-ng) e/o di Kokoro
 //             (im_nicola, if_sara) se Kokoro è nella cartella dei modelli. Su macOS Alice è la
@@ -14,7 +14,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifica } from "../direttore.ts";
-import { Kokoro, Parakeet, Whisper } from "../nativo/sherpa.ts";
+import { Cohere, Kokoro, Parakeet, Whisper } from "../nativo/sherpa.ts";
 import { ritrovaNome } from "../orecchie/index.ts";
 import { normalizza, senzaRipetizioni, trovaNome } from "../orecchie/nome.ts";
 import { leggiWav, ricampiona } from "../voce/audio.ts";
@@ -82,12 +82,18 @@ function giudica(c: Caso, sentito: string): string | null {
   return mancano.length ? `mancano: ${mancano.join(", ")}` : null;
 }
 
-// --trascrittore parakeet: Parakeet v3 al posto di Whisper (la cartella dei modelli deve averlo)
+// --trascrittore parakeet: Parakeet v3 al posto di Whisper (la cartella dei modelli deve averlo);
+// --trascrittore cohere --cohere <cartella> [--pulito 0]: Cohere Transcribe (2B o Nano) da quella cartella, 0 = parola per parola
 const trascrittore = opz("trascrittore", "whisper");
-const whisper = trascrittore === "parakeet" ? await Parakeet.crea(M) : await Whisper.crea(M, modello, "it");
+const cartellaCohere = opz("cohere", "");
+const whisper = trascrittore === "parakeet" ? await Parakeet.crea(M)
+  : trascrittore === "cohere" ? await Cohere.crea(cartellaCohere, "it", opz("pulito", "1") !== "0")
+  : await Whisper.crea(M, modello, "it");
 let msTot = 0, chiamate = 0;
 const misurato = { trascrivi: async (a: Float32Array, r: number) => { const t0 = performance.now(); const t = await whisper.trascrivi(a, r); msTot += performance.now() - t0; chiamate++; return t; } };
-console.log(`${trascrittore === "parakeet" ? "parakeet v3" : `whisper ${modello}`}, voci ${voci.join(", ")}, rumore ${rumori.map((r) => (r ? `${r} dB` : "pulito")).join(", ")}\n`);
+await whisper.trascrivi(new Float32Array(16000), 16000); // riscaldamento: il primo giro carica i pesi
+msTot = 0; chiamate = 0;
+console.log(`${trascrittore === "parakeet" ? "parakeet v3" : trascrittore === "cohere" ? `cohere ${cartellaCohere.split("/").filter(Boolean).pop()}` : `whisper ${modello}`}, voci ${voci.join(", ")}, rumore ${rumori.map((r) => (r ? `${r} dB` : "pulito")).join(", ")}\n`);
 let ok = 0, tot = 0;
 const errori: string[] = [];
 for (const voce of voci) {
