@@ -74,10 +74,6 @@ let agenteAperto = "";
 function mostraAgenti() {
   if (!dati) return;
   const box = $("agenti");
-  // nessuno pronto: si apre da solo il primo che manca, così si vede subito cosa fare
-  const pronti = [...cervelli.values()].some((c) => c.stato === "pronto");
-  const finito = [...cervelli.values()].every((c) => c.stato !== "controllo") && cervelli.size > 0;
-  if (!pronti && finito && !agenteAperto) agenteAperto = ["claude", "codex", "opencode", "grok"].find((id) => cervelli.get(id)?.stato !== "pronto") ?? "";
   box.replaceChildren(...["claude", "codex", "opencode", "grok"].map((id) => {
     const s = cervelli.get(id) ?? { id, stato: "controllo" as const };
     const daFare = s.stato === "manca" || s.stato === "login" || s.stato === "errore";
@@ -89,10 +85,14 @@ function mostraAgenti() {
     a.innerHTML = `<div class="icona">${logo(id)}</div>
       <div><div class="nome">${NOMI[id]}</div><div class="det">${testo(aiuto?.nota ?? "")}</div></div>
       <span class="stato ${s.stato}">${ETICHETTE[s.stato]}</span>`;
-    if (daFare && !aperto) a.append(conTesto("div", "come", s.stato === "errore" ? "cosa non va e come si sistema" : s.stato === "login" ? "come si fa il login" : "come si installa"));
+    // i passi solo per chi non è pronto, e solo se l'utente li chiede
+    if (daFare) {
+      const come = conTesto("button", "come", aperto ? "nascondi i passi" : s.stato === "errore" ? "cosa non va e come si sistema" : s.stato === "login" ? "come si fa il login" : "come si installa");
+      come.onclick = (e) => { e.stopPropagation(); agenteAperto = aperto ? "" : id; mostraAgenti(); };
+      a.append(come);
+    }
     if (aperto && aiuto) a.append(passiAgente(id, s, aiuto));
     const scegli = () => {
-      if (daFare) { agenteAperto = aperto ? "" : id; mostraAgenti(); return; }
       if (s.stato !== "pronto" || id === cervelloScelto) return;
       cervelloScelto = id;
       modelloAgente = id === dati?.config.cervello ? dati.config.modello : "";

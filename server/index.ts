@@ -28,7 +28,7 @@ import { microfono } from "./orecchie/microfono.ts";
 import type { Comando, InfoSquadra } from "./protocollo.ts";
 import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
-import { completaPath } from "./percorso.ts";
+import { completaPath, trova } from "./percorso.ts";
 import { Browser, CAPO } from "./browser/index.ts";
 import { Squadre } from "./squadre.ts";
 import { ID_DAL_VIVO, Lavagna } from "./lavagna.ts";
@@ -354,7 +354,7 @@ const telegram = new Telegram({
 
 /** Legge un audio qualsiasi (l'OGG dei vocali) come 16 kHz mono, con ffmpeg se c'è. */
 async function audioDa(dati: Uint8Array): Promise<Float32Array> {
-  const ff = Bun.which("ffmpeg");
+  const ff = trova("ffmpeg");
   if (!ff) throw new Error("per i vocali serve ffmpeg installato (per esempio con brew install ffmpeg); intanto scrivimi");
   const proc = Bun.spawn([ff, "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "16000", "pipe:1"], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
   proc.stdin.write(dati);
@@ -368,7 +368,7 @@ async function audioDa(dati: Uint8Array): Promise<Float32Array> {
 
 /** Una risposta come vocale: la voce di Jarvis, in OGG Opus con ffmpeg. Le risposte lunghe restano solo scritte. */
 async function rispondiAVoce(testo: string) {
-  const ff = Bun.which("ffmpeg");
+  const ff = trova("ffmpeg");
   const t = testo.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
   if (!ff || !t || t.length > 900) return;
   try {
@@ -622,7 +622,7 @@ function infoImpostazioni() {
       chi: config.telegram.chi,
       annunci: config.telegram.annunci,
       vocale: config.telegram.vocale,
-      ffmpeg: !!Bun.which("ffmpeg"),
+      ffmpeg: !!trova("ffmpeg"),
     },
   };
 }

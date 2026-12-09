@@ -1,5 +1,6 @@
 // Configurazione guidata al primo avvio: cosa c'è sul computer, quali agenti rispondono,
 // i profili già pronti (ascolto + voce) e quello consigliato.
+import { trova } from "./percorso.ts";
 import { statfsSync } from "node:fs";
 import { cpus, platform, totalmem } from "node:os";
 import { Agente } from "./acp.ts";
@@ -24,8 +25,8 @@ export function macchina(cartella: string): InfoMacchina {
     appleSilicon,
     memoriaGb: Math.round(totalmem() / 2 ** 30),
     liberoGb,
-    ollama: !!Bun.which("ollama"),
-    nvidia: !!Bun.which("nvidia-smi"),
+    ollama: !!trova("ollama"),
+    nvidia: !!trova("nvidia-smi"),
   };
 }
 
@@ -154,7 +155,7 @@ export interface AiutoAgente {
 export function aiutoAgenti(piattaforma: string = process.platform): Record<Cervello, AiutoAgente> {
   const win = piattaforma === "win32";
   const dove = win ? "in PowerShell" : "nel Terminale";
-  const senzaNode = Bun.which("npx") === null;
+  const senzaNode = trova("npx") === null;
   return {
     claude: {
       nota: "Claude Code · abbonamento Pro o Max · il più provato", guida: "claude-code", dove,

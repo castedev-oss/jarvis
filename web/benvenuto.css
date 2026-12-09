@@ -64,10 +64,10 @@ canvas.sfera { display: block; }
 .stato.controllo::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: puntini 1.2s steps(4) infinite; }
 @keyframes puntini { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
 .passo[data-passo="cervello"] .corpo { overflow-y: auto; scrollbar-width: none; }
-.agente { cursor: pointer; }
+.agente:not(.no) { cursor: pointer; }
 .agente.no.aperto { opacity: 1; align-items: start; }
-.agente .come { grid-column: 2 / 4; font-size: 13px; color: var(--tenue); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--bordo2); margin-top: -6px; }
-.agente:hover .come { color: var(--testo); }
+.agente .come { grid-column: 2 / 4; justify-self: start; font-size: 13px; color: var(--tenue); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--bordo2); margin-top: -6px; }
+.agente .come:hover { color: var(--testo); }
 .agente .passi { grid-column: 1 / 4; cursor: default; display: flex; flex-direction: column; gap: 10px; }
 .agente .passi .serve, .agente .passi .errore-agente { margin: 0; font-size: 13px; color: var(--tenue); }
 .agente .passi .errore-agente { color: #F59E0B; }

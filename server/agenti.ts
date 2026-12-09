@@ -1,5 +1,6 @@
 // Cervelli supportati: quale CLI ufficiale lanciare in modalità ACP e con quale ambiente.
 // Jarvis non legge né tocca credenziali: lancia solo il CLI, che usa il login già fatto dall'utente.
+import { trova } from "./percorso.ts";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -100,7 +101,7 @@ export function modoLibero(id: string | undefined): boolean {
 export function installato(c: Cervello): boolean {
   const cmd = COMANDI[c][0]!;
   // Claude e Codex passano da un adattatore ACP che gira con npx: senza Node.js non partono
-  return Bun.which(cmd) !== null;
+  return trova(cmd) !== null;
 }
 
 /**

@@ -26,3 +26,11 @@ export function completaPath() {
   const tutti = [...new Set([...daShell, ...attuale, ...noti])].filter((d) => d && existsSync(d));
   process.env.PATH = tutti.join(delimiter);
 }
+
+/**
+ * Dove sta un comando, con il PATH di adesso. `Bun.which` da solo usa quello con cui il processo è
+ * partito e non vede quello completato qui sopra: dal Finder gli agenti risultavano "non installati".
+ */
+export function trova(cmd: string): string | null {
+  return Bun.which(cmd, { PATH: process.env.PATH ?? "" });
+}

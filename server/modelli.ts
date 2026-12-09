@@ -1,5 +1,6 @@
 // Modelli locali (VAD, Whisper, Cohere Transcribe, Kokoro, Supertonic, Qwen). Non si scarica mai niente da solo:
 // è l'utente a scegliere dalle Impostazioni, che mostrano cosa serve e quanto pesa.
+import { trova } from "./percorso.ts";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
@@ -9,7 +10,7 @@ import { installaQwen, MB_QWEN, motoreQwen, pythonQwen, qwenInstallato, type Tip
 
 const NOTA_QWEN = motoreQwen() === "mlx"
   ? "Su questo Mac va con MLX: risponde in circa 0,3 s."
-  : Bun.which("nvidia-smi")
+  : trova("nvidia-smi")
     ? "Su questo computer va con PyTorch sulla scheda NVIDIA."
     : "Attenzione: qui non c'è una scheda NVIDIA, e sul solo processore Qwen impiega circa 6 secondi per ogni secondo di voce. Meglio Supertonic.";
 const HF = "https://huggingface.co/csukuangfj";
