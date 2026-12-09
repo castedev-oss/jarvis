@@ -44,6 +44,11 @@ const entita = new Entita($("entita"), {
 entita.avvia();
 
 let statoOra: Stato = "riposo";
+// i widget della lavagna (tutti) e quelli già mostrati: vedi "Pannelli a tempo"
+type Widget = Parameters<typeof disegnaLavagna>[1][number];
+let tuttiWidget: Widget[] = [];
+const visibili = new Set<string>();
+let ultimoRilascio = 0;
 let pulisciSottotitoli: ReturnType<typeof setTimeout> | undefined;
 
 function mostraStato(stato: Stato, etichetta?: string) {
@@ -58,6 +63,8 @@ function mostraStato(stato: Stato, etichetta?: string) {
     .forEach((b) => b.classList.toggle("attivo", b.dataset.stato === stato));
   clearTimeout(pulisciSottotitoli);
   if (stato === "riposo") pulisciSottotitoli = setTimeout(() => $("sottotitoli").replaceChildren(), 4000);
+  // fine del turno: quello che restava in attesa compare
+  if (stato === "riposo" || stato === "errore") { const n = inAttesa().length; if (n) { for (const w of tuttiWidget) visibili.add(w.id); disegnaWidget(); } }
 }
 mostraStato("riposo");
 
@@ -87,6 +94,7 @@ function mostraFrase(m: Frase, inizio: number) {
   box.scrollTop = 0;
   frase = { m, inizio, parole, accese: 0, pagina: 0 };
   scriviChat("lui", m.testo);
+  if (inAttesa().length && performance.now() - ultimoRilascio > 500) rilasciaPannello();
 }
 
 /** Porta in vista la pagina di righe che contiene la parola appena detta. */
@@ -343,8 +351,43 @@ function aggiungiAttivita(ora: string, tipo: string, testo: string) {
 // --- Lavagna (solo schermo intero): i widget del capo prendono la scena, la sfera sale piccola ---
 let lavagnaAperta = false;
 let inMemoria = false;
-function lavagna(widget: Parameters<typeof disegnaLavagna>[1]) {
+
+// Pannelli a tempo: mentre Jarvis lavora e parla i widget nuovi non compaiono tutti insieme,
+// ma uno per frase (o uno ogni PASSO_PANNELLI se le frasi non bastano), come dati che si
+// accumulano mentre spiega. A riposo, o se un widget già visibile cambia, tutto subito.
+const PASSO_PANNELLI = 1400;
+function inTurno() { return statoOra === "ragiona" || statoOra === "parla" || statoOra === "permesso"; }
+function inAttesa() { return tuttiWidget.filter((w) => !visibili.has(w.id)); }
+
+/** Mostra il prossimo widget in attesa (se c'è). */
+function rilasciaPannello() {
+  const w = inAttesa()[0];
+  if (!w) return;
+  visibili.add(w.id);
+  ultimoRilascio = performance.now();
+  disegnaWidget();
+}
+
+setInterval(() => {
+  // mentre ragiona senza aver ancora detto niente i pannelli aspettano la prima frase
+  if (statoOra === "ragiona" && !frase) return;
+  if (inTurno() && performance.now() - ultimoRilascio >= PASSO_PANNELLI) rilasciaPannello();
+}, 300);
+
+function lavagna(widget: Widget[]) {
+  tuttiWidget = widget;
+  const ids = new Set(widget.map((w) => w.id));
+  for (const id of [...visibili]) if (!ids.has(id)) visibili.delete(id);
+  // le viste pronte (memoria, squadre) e i widget fuori da un turno arrivano subito
+  if (!inTurno() || widget.every((w) => /^(memoria|squadre)-/.test(w.id))) for (const w of widget) visibili.add(w.id);
+  // il primo widget del turno non aspetta se Jarvis sta già parlando
+  else if (statoOra === "parla" && performance.now() - ultimoRilascio >= PASSO_PANNELLI) { const w = inAttesa()[0]; if (w) { visibili.add(w.id); ultimoRilascio = performance.now(); } }
+  disegnaWidget();
+}
+
+function disegnaWidget() {
   if (vista === "overlay") return;
+  const widget = tuttiWidget.filter((w) => visibili.has(w.id));
   // la vista della memoria: l'entità diventa un cervello, poi torna la forma scelta
   const memoria = widget.some((w) => w.id.startsWith("memoria-"));
   if (memoria !== inMemoria) {
