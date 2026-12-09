@@ -17,6 +17,7 @@ import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
 import { frasiDi, momento, stileDi } from "./personalita.ts";
 import { vistaChiesta } from "./viste.ts";
+import { dopoInterruzione } from "./interruzione.ts";
 import { puntoChiesto, richiestaPunto, type DatiPunto } from "./punto.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
@@ -39,7 +40,15 @@ type Risposta = boolean | "sempre" | null;
 /** Dopo il nome da solo, quanto aspettare in silenzio prima di dire "Sì, signore?". */
 const ATTESA_SI_SIGNORE_MS = 700;
 /** voce dell'utente sopra quella di Jarvis per tanto così: è un'interruzione, non un rumore */
-const INTERRUZIONE_MS = 600;
+const INTERRUZIONE_MS = 500;
+/**
+ * Jarvis in pausa perché l'utente gli ha parlato sopra: se dopo che l'utente ha smesso non arriva
+ * niente che conti (un colpo di tosse, una parola che Whisper non scrive), riprende da solo.
+ * Più della pausa che chiude la frase (1,2 s) più il tempo di Whisper, così la frase arriva prima.
+ */
+const RIPRESA_MS = 3500;
+/** Dopo "aspetta": quanto resta zitto ad ascoltare prima di lasciar perdere. */
+const ASPETTA_MS = 30_000;
 
 const VERBI: Record<string, string> = {
   read: "sta leggendo", edit: "sta modificando", delete: "sta cancellando", move: "sta spostando",
@@ -241,6 +250,11 @@ export class Direttore {
   /** L'utente ha interrotto Jarvis parlandogli sopra: la sua prossima frase vale, senza nome. */
   private interrottoFino = 0;
   private timerInterruzione: ReturnType<typeof setTimeout> | null = null;
+  /** In pausa sopra la voce dell'utente: la risposta aspetta (`Voce.sospendi`), l'agente intanto lavora. */
+  private sospeso = false;
+  /** Ha detto "aspetta": vale solo "continua", "basta" o una frase con il nome (parla con qualcun altro). */
+  private aspettando = false;
+  private timerRipresa: ReturnType<typeof setTimeout> | null = null;
   private timerRisposta: ReturnType<typeof setTimeout> | null = null;
   /** Overlay o schermo intero visibili: si conversa, ogni frase vale senza dire il nome. */
   private visibile = false;
@@ -254,7 +268,7 @@ export class Direttore {
     altoparlante.on("fine", () => {
       this.finePausa = Date.now();
       // dopo "Sì, signore?" si aspetta il comando: 5 secondi da adesso, sempre in ascolto
-      if (!this.inCorso && !this.attesa) this.riposo(this.aspettaComando ? FINESTRA_NOME_MS : FINESTRA_MS);
+      if (!this.inCorso && !this.attesa && !this.sospeso) this.riposo(this.aspettaComando ? FINESTRA_NOME_MS : FINESTRA_MS);
     });
   }
 
@@ -263,6 +277,8 @@ export class Direttore {
   get frasi() { return frasiDi(this.d.config().personalita); }
 
   private stato(s: Stato, etichetta?: string) {
+    // in pausa per ascoltare l'utente l'HUD resta in ascolto, anche se l'agente intanto lavora
+    if (this.sospeso && s !== "ascolto" && s !== "permesso" && s !== "errore") return;
     const ora = istantanea()[0] as { stato: Stato; etichetta?: string };
     if (ora.stato === s && ora.etichetta === etichetta) return; // niente doppioni a ogni pezzo di testo
     invia({ t: "stato", stato: s, etichetta });
@@ -294,7 +310,7 @@ export class Direttore {
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
     const nascondi = () => {
       // sta parlando l'utente (la frase arriverà tra poco): si aspetta che finisca
-      if (this.utenteParla) { this.timerNascondi = setTimeout(nascondi, 1000); return; }
+      if (this.utenteParla || this.sospeso) { this.timerNascondi = setTimeout(nascondi, 1000); return; }
       if (!this.inCorso && !this.attesa && !parlando()) {
         if (this.aspettaComando) { this.aspettaComando = false; this.stato("riposo"); }
         guscio({ t: "mostra", vista: "overlay-via" });
@@ -402,7 +418,7 @@ export class Direttore {
    * Le orecchie allora cercano il nome che Whisper può aver perso all'inizio.
    */
   serveNome(): boolean {
-    if (this.attesa || this.chiedeNome) return false;
+    if (this.attesa || this.chiedeNome || this.sospeso) return false;
     if (parlando()) return true; // sopra la sua voce vale solo il nome (o lo stop)
     const dopoErrore = Date.now() - this.ultimoErrore < 15000;
     return !(Date.now() < this.finestraFino || (this.visibile && !dopoErrore));
@@ -428,6 +444,32 @@ export class Direttore {
       // "ok ok, puoi smettere" sopra la sua voce: basta e silenzio, senza disturbare l'agente
       if (!nome.trovato && PAROLA_STOP.test(normalizza(testo)) && !this.attesa) { console.log(`stop: "${testo}"`); this.interrompi(); return; }
       if (!nome.trovato && !PAROLA_STOP.test(normalizza(testo))) { console.log(`scartato (sopra la voce di Jarvis, senza nome): "${testo}"`); return; }
+    }
+
+    if (this.sospeso && !this.attesa) {
+      const frase = nome.trovato ? nome.comando : testo;
+      const cosa = dopoInterruzione(normalizza(frase));
+      console.log(`interruzione: "${testo}" -> ${cosa}`);
+      if (cosa === "riprendi") { invia({ t: "sentito", testo, comando: false }); this.riprendi(); return; }
+      if (cosa === "aspetta") {
+        invia({ t: "sentito", testo, comando: true });
+        this.aspettando = true;
+        this.interrottoFino = 0;
+        this.aspettaRipresa(ASPETTA_MS);
+        return;
+      }
+      // dopo "aspetta" una frase senza nome è per qualcun altro: si continua ad aspettare
+      if (this.aspettando && cosa === "comando" && !nome.trovato) { console.log(`ignorato (aspetta, senza nome): "${testo}"`); return; }
+      // stop o un comando nuovo: quello che restava da dire non serve più
+      this.finisciPausa();
+      this.d.voce().lasciaSospese();
+      if (cosa === "stop") {
+        invia({ t: "sentito", testo, comando: true });
+        this.interrompi();
+        this.finestraFino = Date.now() + FINESTRA_MS; // si può ancora parlare senza nome per un attimo
+        return;
+      }
+      // comando: prosegue come una frase normale (interruzione: niente nome, niente controlli di eco)
     }
 
     if (this.chiedeNome) {
@@ -519,6 +561,15 @@ export class Direttore {
     // L'utente parla sopra Jarvis: dopo un attimo (non un colpo di tosse) Jarvis tace e ascolta.
     // Solo con la cancellazione dell'eco: senza, il VAD sentirebbe la voce di Jarvis stesso.
     if (this.timerInterruzione) { clearTimeout(this.timerInterruzione); this.timerInterruzione = null; }
+    // in pausa: mentre parla si aspetta, quando smette parte l'attesa della ripresa
+    if (this.sospeso) {
+      // dopo "aspetta" il tempo lungo resta; altrimenti la ripresa parte quando smette di parlare
+      if (!this.aspettando) {
+        if (parla) { if (this.timerRipresa) { clearTimeout(this.timerRipresa); this.timerRipresa = null; } }
+        else if (!this.timerRipresa) this.aspettaRipresa(RIPRESA_MS);
+      }
+      return;
+    }
     if (parla && parlando() && this.d.eco?.()) {
       this.timerInterruzione = setTimeout(() => {
         this.timerInterruzione = null;
@@ -527,15 +578,62 @@ export class Direttore {
     }
   }
 
-  /** Jarvis tace, ferma il turno e prende la prossima frase come comando, anche senza nome. */
+  /**
+   * L'utente parla sopra Jarvis: Jarvis tace e ascolta, ma non butta la risposta. L'agente continua
+   * a lavorare e quello che dice aspetta. La prossima frase decide (`dopoInterruzione`): "continua",
+   * "ok", un rumore, o niente entro qualche secondo, e riprende dalla frase interrotta; "aspetta" e
+   * resta zitto ad ascoltare; "basta" e si ferma; altro, ed è un comando nuovo.
+   */
   private interrottoDallUtente() {
-    console.log("interrotto: l'utente parla sopra Jarvis");
-    if (this.attesa) this.d.voce().interrompi(); // un permesso in attesa resta: la risposta è il sì o il no
-    else this.interrompi();
+    console.log("interrotto: l'utente parla sopra Jarvis, pausa");
     this.interrottoFino = Date.now() + 15000;
+    if (this.attesa) {
+      this.d.voce().interrompi(); // un permesso in attesa resta: la risposta è il sì o il no
+    } else {
+      this.sospeso = true; // prima: zittire fa scattare la fine della voce, che non deve mandarlo a riposo
+      this.d.voce().sospendi();
+    }
     this.mostra();
     this.stato("ascolto");
     invia({ t: "utente", parla: true });
+  }
+
+  /** Riprende da solo dopo `ms` se nel frattempo non arriva niente che conti. */
+  private aspettaRipresa(ms: number) {
+    if (this.timerRipresa) clearTimeout(this.timerRipresa);
+    this.timerRipresa = setTimeout(() => {
+      this.timerRipresa = null;
+      if (!this.sospeso) return;
+      // parla ancora: la ripresa la decide la sua frase (dopo "aspetta" si ricontrolla tra poco)
+      if (this.utenteParla) { if (this.aspettando) this.aspettaRipresa(2000); return; }
+      if (this.aspettando) {
+        // "aspetta" e poi più niente: non riparte da solo dopo tanto, lascia perdere
+        console.log("interruzione: aspettato abbastanza, lascio perdere");
+        this.finisciPausa();
+        this.d.voce().lasciaSospese();
+        if (!this.inCorso) this.riposo(); else this.interrompi();
+        return;
+      }
+      console.log("interruzione: niente da fare, riprendo");
+      this.riprendi();
+    }, ms);
+  }
+
+  private finisciPausa() {
+    this.sospeso = false;
+    this.aspettando = false;
+    if (this.timerRipresa) { clearTimeout(this.timerRipresa); this.timerRipresa = null; }
+  }
+
+  /** Torna a parlare da dove si era fermato; se non c'era più niente da dire, torna a riposo. */
+  private riprendi() {
+    this.finisciPausa();
+    this.interrottoFino = 0;
+    const voce = this.d.voce();
+    const fatto = voce.riprendi();
+    if (parlando() || this.inCorso) this.stato(this.inCorso && !parlando() ? "ragiona" : "parla");
+    // senza niente da dire (o appena finito): a riposo con la finestra per continuare a parlare
+    void fatto.then(() => { if (!this.inCorso && !this.attesa && !parlando() && !this.sospeso) this.riposo(); });
   }
 
   private annullaSiSignore() {
@@ -595,6 +693,7 @@ export class Direttore {
   }
 
   interrompi() {
+    this.finisciPausa();
     this.turno++;
     this.d.voce().interrompi();
     if (this.capo && this.sessione && this.inCorso) void this.capo.annulla(this.sessione);
@@ -709,7 +808,7 @@ export class Direttore {
       if (mio === this.turno) {
         this.canaleTurno = null;
         this.inCorso = false;
-        if (!parlando()) this.riposo();
+        if (!parlando() && !this.sospeso) this.riposo();
       }
     }
   }

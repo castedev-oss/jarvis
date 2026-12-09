@@ -15,6 +15,10 @@ export class Voce {
   private cache = new Map<string, Clip>();
   /** Frasi dette di recente: servono a riconoscere l'eco della nostra voce nel microfono. */
   readonly dette: { testo: string; quando: number }[] = [];
+  /** Frasi in coda o che stanno suonando, con quando finiscono (ms, performance.now) una volta scritte. */
+  private inCoda: { testo: string; fine?: number }[] = [];
+  /** In pausa perché l'utente parla: le frasi da dire alla ripresa, anche quelle arrivate intanto. */
+  private sospese: string[] | null = null;
 
   /** La lingua delle regole di `perLaVoce` (ore, numeri, simboli detti a parole). */
   private lingua = "it";
@@ -66,7 +70,12 @@ export class Voce {
 
   /** Mette una frase in coda. La generazione parte subito; la riproduzione rispetta l'ordine. */
   dici(testo: string): Promise<void> {
-    if (this.motore.flusso && !this.cache.has(testo)) return this.diciAPezzi(testo);
+    if (this.sospese) { this.sospese.push(testo); return Promise.resolve(); }
+    const ora = performance.now();
+    this.inCoda = this.inCoda.filter((e) => e.fine === undefined || e.fine > ora);
+    const voce = { testo } as { testo: string; fine?: number };
+    this.inCoda.push(voce);
+    if (this.motore.flusso && !this.cache.has(testo)) return this.diciAPezzi(testo, voce);
     const mio = this.turno;
     const clip = this.genera(testo).catch((e) => { console.error("voce:", e); return null; });
     const fatto = this.coda.then(async () => {
@@ -74,14 +83,14 @@ export class Voce {
       if (!c || mio !== this.turno) return;
       this.dette.push({ testo, quando: Date.now() });
       if (this.dette.length > 20) this.dette.shift();
-      await suona(c, testo);
+      voce.fine = await suona(c, testo);
     });
     this.coda = fatto;
     return fatto;
   }
 
   /** Motori in streaming: ogni pezzo suona appena esce; l'HUD ha subito la frase con le parole stimate. */
-  private diciAPezzi(testo: string): Promise<void> {
+  private diciAPezzi(testo: string, voce: { fine?: number }): Promise<void> {
     const mio = this.turno;
     const pezzi = inAnticipo(this.motore.flusso!(perLaVoce(testo, this.lingua)));
     const fatto = this.coda.then(async () => {
@@ -92,9 +101,9 @@ export class Voce {
           if (primo) {
             this.dette.push({ testo, quando: Date.now() });
             if (this.dette.length > 20) this.dette.shift();
-            await suona(c, testo, { parole: stimaParole(testo, durataStimata(testo)) });
+            voce.fine = await suona(c, testo, { parole: stimaParole(testo, durataStimata(testo)) });
             primo = false;
-          } else await suona(c, testo, { segue: true });
+          } else voce.fine = await suona(c, testo, { segue: true });
           durata += c.samples.length / c.rate;
         }
         // finita: le parole con i tempi giusti, ora che si sa quanto dura
@@ -120,8 +129,37 @@ export class Voce {
   interrompi() {
     this.turno++;
     this.coda = Promise.resolve();
+    this.inCoda = [];
+    this.sospese = null;
     zittisci();
   }
+
+  /**
+   * L'utente parla sopra: silenzio subito, ma quello che restava da dire si tiene (la frase a metà
+   * dall'inizio, le altre in coda, e quelle che arrivano intanto). Vero se c'era qualcosa da tenere.
+   */
+  sospendi(): boolean {
+    if (this.sospese) return true;
+    const ora = performance.now();
+    const resto = this.inCoda.filter((e) => e.fine === undefined || e.fine > ora).map((e) => e.testo);
+    this.interrompi();
+    this.sospese = resto;
+    return resto.length > 0;
+  }
+
+  get inPausa() { return this.sospese !== null; }
+
+  /** Riprende da dove si era fermato: la frase interrotta da capo, poi le altre. */
+  riprendi(): Promise<void> {
+    const resto = this.sospese ?? [];
+    this.sospese = null;
+    let fatto: Promise<void> = Promise.resolve();
+    for (const t of resto) fatto = this.dici(t);
+    return fatto;
+  }
+
+  /** Quello che restava da dire non serve più (un comando nuovo, o lo stop). */
+  lasciaSospese() { this.sospese = null; }
 }
 
 /** Circa 5,5 sillabe al secondo: basta per accendere le parole finché non si sa la durata vera. */

@@ -332,3 +332,65 @@ test("nome perso: le orecchie lo cercano solo quando senza nome la frase andrebb
   (d as unknown as { finestraFino: number }).finestraFino = 0;
   expect(d.serveNome()).toBe(true);
 });
+
+/** Un direttore con la voce che registra pause e riprese, già interrotto dall'utente. */
+function inPausa() {
+  const x = conComandi();
+  const fatti: string[] = [];
+  const voce = (x.d as unknown as { d: { voce: () => Record<string, unknown> } }).d.voce();
+  voce.sospendi = () => { fatti.push("sospendi"); return true; };
+  voce.riprendi = async () => { fatti.push("riprendi"); };
+  voce.lasciaSospese = () => { fatti.push("lascia"); };
+  let fermato = 0;
+  (x.d as unknown as { interrompi: () => void }).interrompi = () => { fermato++; };
+  (x.d as unknown as { interrottoDallUtente: () => void }).interrottoDallUtente();
+  return { ...x, fatti, fermato: () => fermato };
+}
+
+test("interrotto: si mette in pausa invece di buttare la risposta", () => {
+  const { d, fatti } = inPausa();
+  expect(fatti).toEqual(["sospendi"]);
+  expect(d.serveNome()).toBe(false); // la frase che arriva è per lui, anche senza nome
+});
+
+test("interrotto e poi \"continua\" o un riempitivo: riprende", () => {
+  for (const t of ["Continua.", "Ok.", "Scusa, vai avanti.", "Mh."]) {
+    const { d, fatti, comandi } = inPausa();
+    d.sentito({ testo: t, durata: 0.5, ms: 200 });
+    expect(fatti).toEqual(["sospendi", "riprendi"]);
+    expect(comandi).toEqual([]);
+  }
+});
+
+test("interrotto e poi una domanda: la risposta vecchia va via, la domanda è il comando", () => {
+  const { d, fatti, comandi } = inPausa();
+  d.sentito({ testo: "No, intendevo quello di ieri.", durata: 1.5, ms: 300 });
+  expect(fatti).toEqual(["sospendi", "lascia"]);
+  expect(comandi).toEqual(["No, intendevo quello di ieri."]);
+});
+
+test("interrotto e poi \"basta\": si ferma", () => {
+  const { d, fatti, fermato, comandi } = inPausa();
+  d.sentito({ testo: "Basta così.", durata: 0.8, ms: 200 });
+  expect(fatti).toEqual(["sospendi", "lascia"]);
+  expect(fermato()).toBe(1);
+  expect(comandi).toEqual([]);
+});
+
+test("\"aspetta\": resta zitto, ignora le frasi per altri, riprende con \"continua\"", () => {
+  const { d, fatti, comandi } = inPausa();
+  d.sentito({ testo: "Aspetta un attimo.", durata: 0.8, ms: 200 });
+  d.sentito({ testo: "Marco, mi passi il caffè?", durata: 1.5, ms: 300 });
+  expect(comandi).toEqual([]);
+  expect(fatti).toEqual(["sospendi"]);
+  d.sentito({ testo: "Ecco, continua.", durata: 0.8, ms: 200 });
+  expect(fatti).toEqual(["sospendi", "riprendi"]);
+});
+
+test("\"aspetta\" e poi una frase con il nome: è un comando", () => {
+  const { d, fatti, comandi } = inPausa();
+  d.sentito({ testo: "Aspetta.", durata: 0.5, ms: 200 });
+  d.sentito({ testo: "Jarvis, che ore sono?", durata: 1.2, ms: 300 });
+  expect(fatti).toEqual(["sospendi", "lascia"]);
+  expect(comandi).toEqual(["che ore sono?"]);
+});
