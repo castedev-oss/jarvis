@@ -99,7 +99,8 @@ export function modoLibero(id: string | undefined): boolean {
 /** Il CLI c'è? (Claude e Codex passano da npx, che scarica l'adattatore ACP ufficiale.) */
 export function installato(c: Cervello): boolean {
   const cmd = COMANDI[c][0]!;
-  return cmd === "npx" || Bun.which(cmd) !== null;
+  // Claude e Codex passano da un adattatore ACP che gira con npx: senza Node.js non partono
+  return Bun.which(cmd) !== null;
 }
 
 /**

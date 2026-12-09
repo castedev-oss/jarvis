@@ -39,7 +39,7 @@ import type { ExtraAgente } from "./acp.ts";
 import { CERVELLI, installato, modoLibero } from "./agenti.ts";
 import { apri } from "./apri.ts";
 import { applicaHud, fileLogo, infoAspetto } from "./aspetto.ts";
-import { AIUTO, consigliato, macchina, profili, provaCervello, vociBenvenuto } from "./benvenuto.ts";
+import { aiutoAgenti, consigliato, indirizzoGuida, macchina, profili, provaCervello, vociBenvenuto } from "./benvenuto.ts";
 import type { StatoCervello } from "./protocollo.ts";
 import benvenutoHtml from "../web/benvenuto.html";
 import { voceIO } from "./nativo/voceio.ts";
@@ -674,6 +674,12 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (STATI.includes(c.stato)) { if (demoAttiva()) fermaDemo(); invia({ t: "stato", stato: c.stato, etichetta: c.etichetta }); }
       break;
     case "demo": demoAttiva() ? fermaDemo() : avviaDemo(); break;
+    case "apri-guida": {
+      // solo le sezioni della guida su GitHub, nel browser predefinito dell'utente
+      const url = indirizzoGuida(String(c.sezione ?? ""), config.lingua);
+      if (url) Bun.spawn(process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["explorer", url] : ["xdg-open", url], { stdout: "ignore", stderr: "ignore" });
+      break;
+    }
     case "browser-usa":
       if (conDalVivo) void browser.usa(CAPO, c);
       break;
@@ -779,7 +785,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
     case "benvenuto": {
       const m = macchina(p.cartella);
       rispondi({
-        t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), voci: vociBenvenuto(m), aiuto: AIUTO, modelli: elenco(),
+        t: "benvenuto", macchina: m, profili: profili(m), consigliato: consigliato(m), voci: vociBenvenuto(m), aiuto: aiutoAgenti(), modelli: elenco(),
         cervelli: (provati ?? CERVELLI.map((id) => ({ id, stato: "controllo" as const }))),
         config: {
           cervello: config.cervello, modello: config.modello, whisper: config.whisper, voce: config.voce, nome: config.nome,
@@ -791,7 +797,8 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (!provati) void provaCervelli();
       break;
     }
-    case "benvenuto-prova": provati = null; void provaCervelli(); break;
+    // un agente appena installato: il suo comando sta in un PATH che l'app non aveva all'avvio
+    case "benvenuto-prova": completaPath(); provati = null; void provaCervelli(); break;
     case "benvenuto-nome":
       if (orecchie.pronte) direttore.chiediNome();
       break;

@@ -120,13 +120,68 @@ export function consigliato(m: InfoMacchina): InfoProfilo["id"] {
   return "equilibrato";
 }
 
-/** Cosa fare quando manca un agente o il login: comandi ufficiali, da scrivere nel Terminale. */
-export const AIUTO: Record<Cervello, { installa: string; login: string; nota: string }> = {
-  claude: { installa: "npm install -g @anthropic-ai/claude-code", login: "claude", nota: "Claude Code · abbonamento Pro o Max · il più provato" },
-  codex: { installa: "npm install -g @openai/codex", login: "codex login", nota: "ChatGPT Plus o Pro · lavora in un recinto sicuro" },
-  grok: { installa: "", login: "grok login", nota: "SuperGrok · in beta, serve il CLI grok di xAI" },
-  opencode: { installa: "curl -fsSL https://opencode.ai/install | bash", login: "opencode auth login", nota: "modelli gratuiti di OpenCode Zen, o Ollama in locale" },
-};
+/** La guida passo passo per collegare un agente, nel README su GitHub (in italiano o in inglese). */
+export const GUIDA = "https://github.com/castedev-oss/jarvis/blob/main/";
+export const SEZIONI_GUIDA = ["collegare-un-agente", "claude-code", "codex", "opencode", "grok"] as const;
+export function indirizzoGuida(sezione: string, lingua: string): string | null {
+  if (!(SEZIONI_GUIDA as readonly string[]).includes(sezione)) return null;
+  // le intestazioni del README inglese hanno lo stesso nome per gli agenti, non per la sezione
+  const ancora = lingua === "it" ? sezione : sezione === "collegare-un-agente" ? "connecting-an-agent" : sezione;
+  return `${GUIDA}${lingua === "it" ? "README.md" : "README.en.md"}#${ancora}`;
+}
+
+export interface AiutoAgente {
+  /** sotto il nome, nella scheda */
+  nota: string;
+  /** cosa serve per usarlo, in parole semplici */
+  serve: string;
+  /** il comando ufficiale per installarlo su questo sistema */
+  installa: string;
+  /** il comando per fare il login (si apre il browser) */
+  login: string;
+  /** dove si scrivono i comandi su questo sistema */
+  dove: string;
+  /** la sezione della guida */
+  guida: (typeof SEZIONI_GUIDA)[number];
+  /** manca Node.js, che serve all'adattatore ACP (Claude, Codex) */
+  serveNode?: boolean;
+}
+
+/**
+ * Cosa fare quando manca un agente o il login: i comandi ufficiali di ognuno per il sistema su cui
+ * gira Jarvis. Jarvis non li lancia mai da solo: l'utente li copia nel Terminale (o in PowerShell).
+ */
+export function aiutoAgenti(piattaforma: string = process.platform): Record<Cervello, AiutoAgente> {
+  const win = piattaforma === "win32";
+  const dove = win ? "in PowerShell" : "nel Terminale";
+  const senzaNode = Bun.which("npx") === null;
+  return {
+    claude: {
+      nota: "Claude Code · abbonamento Pro o Max · il più provato", guida: "claude-code", dove,
+      serve: "Serve un abbonamento Claude Pro o Max.",
+      installa: win ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash",
+      login: "claude", serveNode: senzaNode,
+    },
+    codex: {
+      nota: "ChatGPT Plus o Pro · lavora in un recinto sicuro", guida: "codex", dove,
+      serve: "Serve un abbonamento ChatGPT (Plus, Pro o Team).",
+      installa: "npm install -g @openai/codex",
+      login: "codex login", serveNode: senzaNode,
+    },
+    opencode: {
+      nota: "modelli gratuiti di OpenCode Zen, o Ollama in locale", guida: "opencode", dove,
+      serve: "Non serve un abbonamento: ha modelli gratuiti, o usa i tuoi in locale con Ollama.",
+      installa: win ? "npm install -g opencode-ai" : "curl -fsSL https://opencode.ai/install | bash",
+      login: "opencode auth login",
+    },
+    grok: {
+      nota: "SuperGrok · in beta, serve il CLI grok di xAI", guida: "grok", dove,
+      serve: "Serve un abbonamento SuperGrok.",
+      installa: win ? "irm https://x.ai/cli/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/install.sh | bash",
+      login: "grok login",
+    },
+  };
+}
 
 /**
  * Un agente risponde? Lo avvia come farebbe Jarvis (CLI ufficiale, ambiente ripulito) e apre una

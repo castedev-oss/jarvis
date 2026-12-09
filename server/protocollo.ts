@@ -175,7 +175,7 @@ export type Messaggio =
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
   | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociQwen: readonly string[]; vociCreateQwen: Record<string, string>; motoreQwen: "mlx" | "torch"; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; modiCervello: { cervello: string; corrente?: string; predefinito?: string; disponibili: { id: string; name: string; description?: string | null }[] } | null; schermi: { id: string; nome: string; x: number; y: number; w: number; h: number; principale: boolean }[]; personalita: { id: string; nome: string; descrizione: string }[]; elevenlabs: boolean; cartella: string; voceAttiva: string; connettori: InfoConnettore[]; catalogo: PresetConnettore[]; telefono: InfoTelefono }
   | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; voci: InfoVoceBenvenuto[]; cervelli: StatoCervello[]; modelli: InfoModello[];
-      aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; dettaglioVoce: string; nome: string } }
+      aiuto: Record<string, { nota: string; serve: string; installa: string; login: string; dove: string; guida: string; serveNode?: boolean }>; config: { cervello: string; modello: string; whisper: string; voce: string; dettaglioVoce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)
   /** solo in sviluppo: la pagina apre un'altra pagina */
   | { t: "vai"; dove: "/benvenuto" | "/impostazioni" }
@@ -185,6 +185,7 @@ export type Messaggio =
 export type Comando =
   | { t: "imposta-stato"; stato: Stato; etichetta?: string }
   | { t: "demo" }
+  | { t: "apri-guida"; sezione: string } // la guida per collegare un agente, su GitHub
   | { t: "browser-usa"; tipo: "clic" | "rotella" | "tasto" | "testo"; x?: number; y?: number; dx?: number; dy?: number; tasto?: string; testo?: string } // la pagina dal vivo sulla lavagna
   | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi" | "media" } // solo nella pagina di sviluppo
   | { t: "log"; testo: string }

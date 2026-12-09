@@ -68,38 +68,82 @@ document.querySelectorAll<HTMLElement>("[data-vai]").forEach((b) => { b.onclick 
 const NOMI: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok", opencode: "OpenCode" };
 const ETICHETTE: Record<StatoCervello["stato"], string> = { controllo: "controllo", pronto: "pronto", login: "serve il login", manca: "non installato", errore: "non risponde" };
 
+/** La scheda di un agente che non è pronto e che l'utente ha aperto per vedere come si fa. */
+let agenteAperto = "";
+
 function mostraAgenti() {
   if (!dati) return;
   const box = $("agenti");
+  // nessuno pronto: si apre da solo il primo che manca, così si vede subito cosa fare
+  const pronti = [...cervelli.values()].some((c) => c.stato === "pronto");
+  const finito = [...cervelli.values()].every((c) => c.stato !== "controllo") && cervelli.size > 0;
+  if (!pronti && finito && !agenteAperto) agenteAperto = ["claude", "codex", "opencode", "grok"].find((id) => cervelli.get(id)?.stato !== "pronto") ?? "";
   box.replaceChildren(...["claude", "codex", "opencode", "grok"].map((id) => {
     const s = cervelli.get(id) ?? { id, stato: "controllo" as const };
-    const a = el("button", `agente ${s.stato === "pronto" ? "" : "no"} ${id === cervelloScelto ? "scelto" : ""}`);
+    const daFare = s.stato === "manca" || s.stato === "login" || s.stato === "errore";
+    const aperto = daFare && id === agenteAperto;
+    const a = el("div", `agente ${s.stato === "pronto" ? "" : "no"} ${id === cervelloScelto ? "scelto" : ""} ${aperto ? "aperto" : ""}`);
+    a.tabIndex = 0;
+    a.setAttribute("role", "button");
     const aiuto = dati!.aiuto[id];
     a.innerHTML = `<div class="icona">${logo(id)}</div>
       <div><div class="nome">${NOMI[id]}</div><div class="det">${testo(aiuto?.nota ?? "")}</div></div>
       <span class="stato ${s.stato}">${ETICHETTE[s.stato]}</span>`;
-    // cosa fare: il comando ufficiale da scrivere nel Terminale
-    const cmd = (s.stato === "login" ? aiuto?.login : s.stato === "manca" ? aiuto?.installa : undefined) || undefined;
-    if (cmd || s.stato === "errore") {
-      const riga = el("div", "comando");
-      if (cmd) {
-        riga.innerHTML = `<span>nel Terminale: <b>${testo(cmd)}</b></span>`;
-        const copia = el("span", "copia", "copia");
-        copia.onclick = (e) => { e.stopPropagation(); void navigator.clipboard?.writeText(cmd).then(() => { copia.textContent = "copiato"; }); };
-        riga.append(copia);
-      } else riga.innerHTML = `<span>${testo(s.dettaglio ?? "l'agente non ha risposto")}</span>`;
-      a.append(riga);
-    }
-    a.onclick = () => {
+    if (daFare && !aperto) a.append(conTesto("div", "come", s.stato === "errore" ? "cosa non va e come si sistema" : s.stato === "login" ? "come si fa il login" : "come si installa"));
+    if (aperto && aiuto) a.append(passiAgente(id, s, aiuto));
+    const scegli = () => {
+      if (daFare) { agenteAperto = aperto ? "" : id; mostraAgenti(); return; }
       if (s.stato !== "pronto" || id === cervelloScelto) return;
       cervelloScelto = id;
       modelloAgente = id === dati?.config.cervello ? dati.config.modello : "";
       mostraAgenti();
     };
+    a.onclick = scegli;
+    a.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); scegli(); } };
     return a;
   }));
   $<HTMLButtonElement>("avanti-cervello").disabled = cervelli.get(cervelloScelto)?.stato !== "pronto";
   mostraModelliAgente();
+}
+
+/** I passi per un agente che manca o non ha il login: i comandi da copiare, poi "ricontrolla". */
+type Aiuto = { nota: string; serve: string; installa: string; login: string; dove: string; guida: string; serveNode?: boolean };
+/** Un elemento con solo testo (mai html: i comandi e gli errori arrivano da fuori). */
+const conTesto = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, t: string) => { const e = el(tag, cls); e.textContent = t; return e; };
+
+function passiAgente(id: string, s: StatoCervello, aiuto: Aiuto): HTMLElement {
+  const box = el("div", "passi");
+  box.onclick = (e) => e.stopPropagation();
+  const riga = (n: number, titolo: string, cmd?: string, nota?: string) => {
+    const li = el("li");
+    li.append(conTesto("span", "n", String(n)));
+    const corpo = el("div", "testo-passo");
+    corpo.append(conTesto("div", "", titolo));
+    if (cmd) {
+      const c = el("div", "comando");
+      const b = conTesto("b", "", cmd);
+      const copia = conTesto("button", "copia", "copia");
+      copia.onclick = () => { void navigator.clipboard?.writeText(cmd).then(() => { copia.textContent = "copiato"; setTimeout(() => { copia.textContent = "copia"; }, 1600); }); };
+      c.append(b, copia);
+      corpo.append(c);
+    }
+    if (nota) corpo.append(conTesto("div", "nota-passo", nota));
+    li.append(corpo);
+    return li;
+  };
+  const ol = el("ol");
+  let n = 1;
+  if (s.stato === "errore") box.append(conTesto("p", "errore-agente", `L'agente non ha risposto: ${s.dettaglio ?? "nessun dettaglio"}. Di solito basta aggiornarlo con il comando qui sotto, o rifare il login.`));
+  box.prepend(conTesto("p", "serve", aiuto.serve));
+  if (aiuto.serveNode) ol.append(riga(n++, "Installa Node.js, la versione LTS, da nodejs.org (o con il tuo gestore di pacchetti): Jarvis parla con l'agente attraverso un piccolo adattatore che gira con Node.", undefined));
+  if (s.stato !== "login") ol.append(riga(n++, `Installalo: apri ${aiuto.dove === "in PowerShell" ? "PowerShell" : "il Terminale"}, incolla il comando e premi Invio.`, aiuto.installa, "Quando ha finito, chiudi e riapri la finestra perché il comando nuovo si trovi."));
+  ol.append(riga(n++, `Fai il login ${aiuto.dove}: si apre il browser, entra con il tuo account.`, aiuto.login, id === "claude" ? "Quando vedi il prompt di Claude, scrivi /exit." : undefined));
+  ol.append(riga(n, "Torna qui e premi «ricontrolla».", undefined));
+  box.append(ol);
+  const guida = conTesto("button", "link", "la guida passo passo, su GitHub");
+  guida.onclick = () => invia({ t: "apri-guida", sezione: aiuto.guida });
+  box.append(guida);
+  return box;
 }
 
 /** I modelli che l'agente scelto offre: il predefinito in cima, quelli di OpenCode divisi per fornitore. */
@@ -151,6 +195,7 @@ $("ricontrolla").onclick = () => {
   mostraAgenti();
   invia({ t: "benvenuto-prova" });
 };
+$("guida-agenti").onclick = () => invia({ t: "apri-guida", sezione: "collegare-un-agente" });
 $("avanti-cervello").onclick = () => {
   invia({ t: "salva", modifiche: { cervello: cervelloScelto, modello: modelloAgente } });
   vai("voce");

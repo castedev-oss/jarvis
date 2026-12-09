@@ -21,7 +21,8 @@ export function completaPath() {
     if (m?.[1]) daShell.push(...m[1].split(delimiter));
   } catch { /* shell non disponibile: restano i percorsi noti */ }
   const casa = homedir();
-  const noti = ["/opt/homebrew/bin", "/usr/local/bin", join(casa, ".bun/bin"), join(casa, ".local/bin"), join(casa, ".volta/bin")];
+  // gli installatori ufficiali di Claude Code, OpenCode e Grok mettono il comando in queste cartelle
+  const noti = ["/opt/homebrew/bin", "/usr/local/bin", join(casa, ".bun/bin"), join(casa, ".local/bin"), join(casa, ".volta/bin"), join(casa, ".opencode/bin"), join(casa, ".grok/bin")];
   const tutti = [...new Set([...daShell, ...attuale, ...noti])].filter((d) => d && existsSync(d));
   process.env.PATH = tutti.join(delimiter);
 }

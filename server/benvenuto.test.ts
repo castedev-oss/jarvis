@@ -82,3 +82,14 @@ test("un agente senza CLI risulta non installato, senza avviare niente", async (
     expect(await provaCervello("grok", tmpdir())).toEqual({ id: "grok", stato: "manca" });
   } finally { process.env.PATH = prima; }
 });
+
+test("guida: solo le sezioni note, nel README della lingua; comandi per sistema", async () => {
+  const { aiutoAgenti, indirizzoGuida } = await import("./benvenuto.ts");
+  expect(indirizzoGuida("claude-code", "it")).toBe("https://github.com/castedev-oss/jarvis/blob/main/README.md#claude-code");
+  expect(indirizzoGuida("collegare-un-agente", "en")).toBe("https://github.com/castedev-oss/jarvis/blob/main/README.en.md#connecting-an-agent");
+  expect(indirizzoGuida("javascript:alert(1)", "it")).toBeNull();
+  expect(aiutoAgenti("win32").claude.installa).toContain("install.ps1");
+  expect(aiutoAgenti("win32").claude.dove).toBe("in PowerShell");
+  expect(aiutoAgenti("linux").opencode.installa).toContain("opencode.ai/install");
+  expect(aiutoAgenti("darwin").codex.installa).toBe("npm install -g @openai/codex");
+});

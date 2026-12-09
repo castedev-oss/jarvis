@@ -30,7 +30,7 @@ Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente 
 
   La prima volta, Qwen installa anche un suo Python: circa 650 MB sul Mac, 2,6 GB altrove.
 - **Microfono e altoparlanti.** Su Linux e Windows meglio le cuffie: senza, Jarvis può sentire la propria voce.
-- **Un agente installato, con il login già fatto** (sotto la tabella dei cervelli).
+- **Un agente installato, con il login già fatto:** Claude Code, Codex, OpenCode o Grok. Come si fa, passo per passo, in [Collegare un agente](#collegare-un-agente).
 - **Internet** per l'agente e per scaricare i modelli la prima volta. Ascolto e voce poi funzionano senza.
 - **Google Chrome**, solo se vuoi che Jarvis navighi sul web per te.
 
@@ -102,7 +102,7 @@ bun install
 
 Si apre la configurazione guidata. Jarvis:
 
-1. controlla quali agenti hai e se hai fatto il login. Se manca qualcosa, ti dice il comando da scrivere nel Terminale;
+1. controlla quali agenti hai e se hai fatto il login. Se manca qualcosa, clicca l'agente: ti mostra i comandi da copiare nel Terminale, uno per passo (vedi [Collegare un agente](#collegare-un-agente));
 2. ti fa ascoltare le voci per sceglierne una;
 3. propone un profilo adatto al tuo computer (Equilibrato, Il migliore, Leggero, Tutto in locale), o ti lascia scegliere l'ascolto;
 4. ti mostra cosa va scaricato e quanto pesa. Scarica solo quando premi "Scarica": da solo non scarica mai niente;
@@ -110,6 +110,78 @@ Si apre la configurazione guidata. Jarvis:
 6. ti chiede che nome dargli, anche a voce ("chiamami Friday").
 
 Puoi rifare la configurazione dalle Impostazioni. Lì ogni sezione dice in cima a cosa serve, le parole tecniche (modello, permessi, operai, connettori) hanno un "?" con la spiegazione, e accanto a ogni scelta c'è il logo del servizio: l'agente, il motore della voce, Whisper, i connettori, Telegram.
+
+## Collegare un agente
+
+Jarvis non ha un cervello suo: passa quello che dici a un agente AI che usi già, con il tuo abbonamento. Ne basta uno. Jarvis non installa niente e non legge le tue credenziali: i passi qui sotto li fai tu, una volta, e poi nella configurazione guidata premi "ricontrolla".
+
+Dove si scrivono i comandi:
+
+- **macOS:** apri il Terminale (Cmd + Spazio, scrivi "Terminale", Invio).
+- **Windows:** apri PowerShell (tasto Windows, scrivi "PowerShell", Invio).
+- **Linux:** apri il terminale della tua distribuzione.
+
+Incolla il comando, premi Invio e aspetta che finisca. Dopo un'installazione chiudi e riapri il terminale, così il comando nuovo si trova.
+
+### Claude Code
+
+Serve un abbonamento Claude Pro o Max. È l'agente più provato con Jarvis.
+
+1. Installa [Node.js](https://nodejs.org), la versione LTS, se non ce l'hai (`node -v` nel terminale risponde con un numero). Jarvis parla con Claude attraverso un piccolo adattatore che gira con Node.
+2. Installa Claude Code:
+   - macOS e Linux: `curl -fsSL https://claude.ai/install.sh | bash`
+   - Windows (PowerShell): `irm https://claude.ai/install.ps1 | iex`
+3. Scrivi `claude` e premi Invio. La prima volta si apre il browser: entra con il tuo account Claude e torna al terminale.
+4. Quando vedi il prompt di Claude, scrivi `/exit`.
+5. Nella configurazione guidata di Jarvis premi "ricontrolla": Claude diventa "pronto".
+
+Guida ufficiale: [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup).
+
+### Codex
+
+Serve un abbonamento ChatGPT (Plus, Pro o Team). Jarvis rende la sua cartella di lavoro un repo git, perché Codex lavora così.
+
+1. Installa Codex:
+   - macOS: `brew install --cask codex` (con [Homebrew](https://brew.sh)), oppure `npm install -g @openai/codex`
+   - Linux e Windows: `npm install -g @openai/codex`
+
+   In ogni caso serve [Node.js](https://nodejs.org), la versione LTS: anche Codex passa da un adattatore che gira con Node.
+2. Scrivi `codex login` e premi Invio: si apre il browser, scegli "Sign in with ChatGPT" ed entra con il tuo account.
+3. Nella configurazione guidata premi "ricontrolla".
+
+Guida ufficiale: [github.com/openai/codex](https://github.com/openai/codex).
+
+### OpenCode
+
+Non serve un abbonamento: OpenCode ha modelli gratuiti (OpenCode Zen) e usa anche i modelli che fai girare in locale con Ollama.
+
+1. Installa OpenCode:
+   - macOS e Linux: `curl -fsSL https://opencode.ai/install | bash`
+   - Windows: `npm install -g opencode-ai` (serve [Node.js](https://nodejs.org))
+2. Scrivi `opencode auth login` e scegli il fornitore (OpenCode Zen per i modelli gratuiti).
+3. Facoltativo, per lavorare tutto in locale: installa [Ollama](https://ollama.com), scarica un modello (`ollama pull qwen3:8b`) e lascialo acceso. Jarvis lo passa a OpenCode da solo.
+4. Nella configurazione guidata premi "ricontrolla".
+
+Guida ufficiale: [opencode.ai/docs](https://opencode.ai/docs).
+
+### Grok
+
+Serve un abbonamento SuperGrok. Il CLI di xAI è ancora in beta.
+
+1. Installa il CLI `grok`:
+   - macOS e Linux: `curl -fsSL https://x.ai/cli/install.sh | bash`
+   - Windows (PowerShell): `irm https://x.ai/cli/install.ps1 | iex`
+2. Scrivi `grok login` e premi Invio: si apre il browser, entra con il tuo account.
+3. Nella configurazione guidata premi "ricontrolla".
+
+Guida ufficiale: [docs.x.ai/build/overview](https://docs.x.ai/build/overview).
+
+### Se non diventa "pronto"
+
+- **"non installato":** il comando non si trova. Chiudi e riapri il terminale e prova a scrivere il nome dell'agente (`claude`, `codex`, `opencode`, `grok`). Se non parte nemmeno lì, l'installazione non è finita: rifalla. Poi chiudi e riapri Jarvis, che legge i programmi installati quando parte.
+- **"serve il login":** rifai il passo del login.
+- **"non risponde":** aggiorna l'agente rifacendo il comando di installazione, poi "ricontrolla".
+- Le chiavi di API nell'ambiente (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`...) Jarvis le toglie prima di avviare l'agente: paghi solo l'abbonamento.
 
 ## Come si usa
 
