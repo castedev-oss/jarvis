@@ -2,20 +2,30 @@
 
 **Italiano** | [English](README.en.md)
 
+**Versione 0.0.1** (prima versione di prova) | [Scarica](https://github.com/castedev-oss/jarvis/releases) | [Novità](#novità)
+
 Un assistente vocale con un HUD a particelle, che gira sul tuo computer. Gli parli ("Jarvis, ..."), lui passa la richiesta all'agente AI che hai già (Claude Code, Codex, Grok o OpenCode) e ti risponde a voce mentre la risposta arriva. I lavori lunghi li affida a un operaio in background e ti avvisa quando ha finito. Numeri, tabelle e grafici li mette su una lavagna a schermo intero.
 
 Usa l'abbonamento che hai già: Jarvis si collega agli agenti con l'[Agent Client Protocol](https://agentclientprotocol.com) e avvia solo i loro CLI ufficiali, con il login che hai già fatto. Non legge e non tocca mai i loro token o le loro credenziali. Prima di avviare un agente toglie le chiavi di API dall'ambiente, così non paghi a consumo per sbaglio.
 
 Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente arriva solo il testo, come quando scrivi.
 
+### Per partire
+
+1. Scarica il pacchetto del tuo sistema dalle [Release](https://github.com/castedev-oss/jarvis/releases) e installalo ([come si fa](#pacchetti-pronti)).
+2. Installa un agente e fai il login, una volta ([Collegare un agente](#collegare-un-agente)).
+3. Apri Jarvis: la configurazione guidata fa il resto. Poi prova: "Jarvis, che ore sono?".
+
 ## Su quali sistemi gira
 
 | Sistema | Stato | Note |
 |---|---|---|
-| macOS, Apple Silicon | provato | cancellazione dell'eco del sistema, quindi niente cuffie; tutte le voci, Qwen compreso |
+| macOS, Apple Silicon | provato | app firmata e notarizzata; cancellazione dell'eco del sistema, quindi niente cuffie; tutte le voci, Qwen compreso |
 | macOS, Intel | dovrebbe andare | profilo Leggero consigliato; Qwen è troppo lento |
-| Linux x64 o arm64 | da provare | il codice c'è, ma nessuno l'ha ancora provato; meglio le cuffie (niente cancellazione dell'eco); Qwen in tempo reale solo con una scheda NVIDIA |
+| Linux x64 | da provare | il codice c'è, ma nessuno l'ha ancora provato; meglio le cuffie (niente cancellazione dell'eco); Qwen in tempo reale solo con una scheda NVIDIA |
 | Windows 10 o 11, x64 | da provare | come Linux |
+
+Non c'è Linux ARM: le librerie del microfono e dell'altoparlante (PvRecorder, PvSpeaker) non lo hanno.
 
 ### Cosa serve al computer
 
@@ -49,7 +59,7 @@ Si scaricano dalle [Release](https://github.com/castedev-oss/jarvis/releases) de
 | Linux x64, tutte le altre | `Jarvis_<versione>_amd64.AppImage` |
 | Windows x64 | `Jarvis_<versione>_x64-setup.exe` (o il `.msi`) |
 
-Non sai che Mac hai? Menu Apple, "Informazioni su questo Mac": alla voce "Chip" c'è Apple M qualcosa, alla voce "Processore" c'è Intel. Su Linux non c'è un pacchetto per ARM: le librerie del microfono e dell'altoparlante (PvRecorder, PvSpeaker) non lo hanno.
+Non sai che Mac hai? Menu Apple, "Informazioni su questo Mac": alla voce "Chip" c'è Apple M qualcosa, alla voce "Processore" c'è Intel.
 
 Il dmg per Mac con Apple Silicon è firmato e notarizzato da Apple: si apre come qualunque app. Gli altri pacchetti non sono firmati, quindi la prima volta il sistema chiede conferma.
 
@@ -216,26 +226,65 @@ Guida ufficiale: [docs.x.ai/build/overview](https://docs.x.ai/build/overview).
 
 ## Come si usa
 
-- "Fai il punto" (o "riepilogo della giornata", "com'è andata oggi"): in poche frasi cosa si è fatto oggi, cosa c'è domani in agenda e chi delle squadre sta lavorando. Jarvis prepara da solo diario, agenda e squadre per l'agente, così risponde subito. Va bene anche come abitudine: "ogni mattina alle otto fai il punto".
-- "Mostrami la memoria": a schermo intero cosa ricorda, con la sfera che diventa un cervello: i numeri (ricordi, procedure, giorni di diario), il grafo dei file come nuvole di punti collegate dalle parole che hanno in comune, e l'ultimo ricordo. "Mostrami le squadre" (o "gli agenti", "il quartier generale"): Jarvis al centro e i membri intorno come piccole nuvole di punti, ognuno con ruolo e compito, che si muovono quando lavorano; la vista segue le squadre dal vivo.
-- "Jarvis" da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?" (o come vuole la personalità). La prima volta dopo qualche ora ti saluta secondo l'ora ("Buon pomeriggio, signore") e ti ricorda il prossimo impegno di oggi, se l'agenda ne ha uno.
-- "Jarvis, ..." con il comando nella stessa frase.
-- ⌥Spazio: come dire il nome. Mentre parla o lavora, lo ferma.
-- Schermo intero: menu della barra → Schermo intero, oppure "Jarvis, schermo intero". Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando. Con più schermi, in Impostazioni, Aspetto, Schermo scegli dove compare Jarvis (overlay, schermo intero e browser); di base è quello dove sta il puntatore. In alto la barra di stato (cervello, batteria, microfono e, se scrivi una città nelle Impostazioni, il meteo da Open-Meteo); a sinistra gli operai con i passi del loro piano; a destra la conversazione e le attività.
-- Interromperlo: parlagli sopra. Su macOS (con la cancellazione dell'eco) dopo mezzo secondo di voce si mette in pausa e ti ascolta. Se dici "continua", "ok", "scusa" o niente, riprende dalla frase dove si era fermato; con "aspetta" resta zitto finché non dici "continua" (intanto puoi parlare con qualcun altro); con "basta" si ferma; qualsiasi altra frase è un comando nuovo. Ovunque, mentre parla, "stop", "basta", "smetti", "fermo", "aspetta" lo fermano anche senza il nome.
-- Lavagna: chiedi numeri, confronti o grafici ("mettimelo in un grafico") e Jarvis li mostra a schermo intero: grafici, tabelle, note, liste di cose da fare che si spuntano man mano, cronologie, barre di avanzamento e timer che scorrono da soli, grafi di cose collegate, immagini, video e gallerie (per esempio le ads trovate sul web, fotografate com'erano, con la fonte sotto; un clic le apre in grande), file della cartella di lavoro e composizioni libere in html con le sue foto dentro. Mentre Jarvis spiega i pannelli compaiono uno per frase, come dati che si accumulano. "Togli" o "pulisci lo schermo" per tornare alla sfera.
-- Squadre: "crea un team vendite: uno controlla le mie ads, uno scrive i post". I membri restano, ognuno con la sua memoria e la sua finestra di Chrome, e lavorano in parallelo; "chiedi a quello delle ads com'è andata la settimana". Possono passarsi il lavoro. Quanti lavorano insieme (operai compresi) si sceglie nelle Impostazioni.
-- Consumi: "quanto ho consumato oggi?". Per Claude e Codex Jarvis sa quanta parte dell'abbonamento hai usato (finestra di 5 ore e settimana) e quando si azzera; per tutti conta token e costo ai prezzi delle API. Nella barra di stato dello schermo intero c'è un indicatore, i dettagli nelle Impostazioni.
+### Chiamarlo e fermarlo
+
+- **"Jarvis"** da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?" (o come vuole la personalità). La prima volta dopo qualche ora ti saluta secondo l'ora ("Buon pomeriggio, signore") e ti ricorda il prossimo impegno di oggi, se l'agenda ne ha uno.
+- **"Jarvis, ..."** con il comando nella stessa frase.
+- **⌥Spazio:** come dire il nome. Mentre parla o lavora, lo ferma.
+- **Interromperlo:** parlagli sopra. Su macOS (con la cancellazione dell'eco) dopo mezzo secondo di voce si mette in pausa e ti ascolta:
+  - "continua", "ok", "scusa" o niente: riprende dalla frase dove si era fermato;
+  - "aspetta": resta zitto finché non dici "continua" (intanto puoi parlare con qualcun altro);
+  - "basta": si ferma;
+  - qualsiasi altra frase è un comando nuovo.
+
+  Ovunque, mentre parla, "stop", "basta", "smetti", "fermo", "aspetta" lo fermano anche senza il nome.
+- **Altri comandi che fa da solo:** "stop" (si ferma e la conversazione finisce, poi serve di nuovo il nome), "chiuditi" o "vai via" (tace e sparisce), "schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione", "chiudi il browser".
+- **Eco:** su Mac Jarvis non si sente da solo, perché il microfono usa la cancellazione dell'eco del sistema, come nelle chiamate. Su Windows e Linux per ora meglio le cuffie.
+
+### Schermo intero
+
+- Si apre dal menu della barra (Schermo intero) o con "Jarvis, schermo intero"; Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando.
+- Con più schermi, in Impostazioni, Aspetto, Schermo scegli dove compare Jarvis (overlay, schermo intero e browser); di base è quello dove sta il puntatore.
+- In alto la barra di stato: cervello, batteria, microfono, consumi e, se scrivi una città nelle Impostazioni, il meteo da Open-Meteo. In alto a sinistra un pulsante spegne e riaccende il microfono.
+- A sinistra squadre e operai con i passi del loro piano, a destra la conversazione e le attività. Quando la lavagna è piena i pannelli si nascondono, ma chi sta lavorando resta nel riquadro "Al lavoro" in alto a sinistra: stato, passo di adesso, passi fatti e da quanto tempo.
+
+### La lavagna
+
+- Chiedi numeri, confronti o grafici ("mettimelo in un grafico") e Jarvis li mostra a schermo intero: grafici, tabelle, note, liste di cose da fare che si spuntano man mano, cronologie, barre di avanzamento e timer che scorrono da soli, grafi di cose collegate, immagini, video e gallerie (per esempio le ads trovate sul web, fotografate com'erano, con la fonte sotto; un clic le apre in grande), file e siti della cartella di lavoro, e composizioni libere in html.
+- Mentre Jarvis spiega i pannelli compaiono uno per frase, come dati che si accumulano.
+- **"Mostrami la memoria":** la sfera diventa un cervello, e sulla lavagna ci sono i numeri (ricordi, procedure, giorni di diario), il grafo dei file come nuvole di punti collegate dalle parole che hanno in comune, e l'ultimo ricordo.
+- **"Mostrami gli operai"** (o "le squadre", "gli agenti", "il quartier generale", "come sta lavorando la squadra"): Jarvis al centro e intorno ogni operaio e membro delle squadre con una piccola sfera di punti che cambia forma con quello che sta facendo: ragiona, cerca (una lente), lancia comandi (un terminale), scrive file (un documento), naviga (un globo), aspetta il tuo permesso (un "?"), si è fermato (rossa). Sotto, il piano di ogni operaio passo per passo. La vista segue il lavoro dal vivo.
+- **"Fai il punto"** (o "riepilogo della giornata", "com'è andata oggi"): in poche frasi cosa si è fatto oggi, cosa c'è domani in agenda e chi delle squadre sta lavorando. Va bene anche come abitudine: "ogni mattina alle otto fai il punto".
+- "Togli" o "pulisci lo schermo" per tornare alla sfera.
+
+### Lavori lunghi: operai e squadre
+
+- **Operai:** per un lavoro lungo ("fammi un sito per la pizzeria") Jarvis fa partire un operaio, un altro agente che lavora in background in `progetti/<nome>` con il suo piano a passi. Tu intanto continui a parlare con Jarvis, che ti avvisa quando l'operaio ha finito.
+- **Squadre:** "crea un team vendite: uno controlla le mie ads, uno scrive i post". I membri restano, ognuno con il suo ruolo, la sua memoria e la sua finestra di Chrome, e lavorano in parallelo; puoi dare alla squadra un obiettivo comune. "Chiedi a quello delle ads com'è andata la settimana". Possono passarsi il lavoro.
+- Quanti lavorano insieme, operai e membri, si sceglie nelle Impostazioni.
+
+### Web
+
+- "Jarvis, vai su ... e trovami ...". Jarvis usa un suo Chrome, separato dal tuo: serve Google Chrome installato, più il controllo del browser (3 MB, dalla configurazione guidata o dalle Impostazioni, in Modelli).
+- Se gliel'hai chiesto tu al computer, Chrome si apre nella sua finestra, con il cursore di Jarvis. Se Jarvis era a schermo intero passa al riquadro in alto a destra, così vedi tutti e due; a fine lavoro la finestra si chiude e Jarvis torna a schermo intero. La finestra resta aperta quando servi tu: un accesso, un controllo anti-robot, o se dici "fammi vedere".
+- Quando lavora per conto suo (dal telefono, da un'abitudine, i membri delle squadre e gli operai) resta dietro le quinte, senza finestre. A schermo intero la pagina sta sulla lavagna, dal vivo: un clic sulla pagina e la usi tu (clicchi, scorri, scrivi), un clic fuori e la lasci.
+- Vede le pagine come un agente con Claude in Chrome: la struttura della pagina e la foto di quello che c'è sullo schermo, e clicca, scrive, scorre, preme tasti e sceglie dai menu. Ogni agente ha la sua finestra con le sue schede, così lavorano insieme senza togliersi le pagine.
+- Non scrive mai password: l'accesso lo fai tu nella finestra, una volta, e resta anche dopo aver chiuso il browser o Jarvis. Non aggira mai i controlli anti-robot: te li passa e aspetta.
+- Nella modalità senza domande chiede solo prima di pagare; nelle altre anche prima di inviare, confermare o scaricare. Per contattare un negozio usa il sito del negozio, la tua posta o WhatsApp Web nella sua finestra.
+
+### Vedere, ricordare, programmare
+
 - **Vedere:** "cosa vedi sullo schermo?", "leggimi questo errore", "riassumi quello che ho copiato". Jarvis fa una foto dello schermo principale o legge gli appunti quando glielo chiedi (se l'agente ci prova per conto suo, fuori dalla modalità senza domande prima ti chiede). Per un testo selezionato, copialo prima. Su macOS la prima volta serve il permesso Registrazione dello schermo (Impostazioni di Sistema, Privacy e sicurezza); su Linux serve uno tra `grim`, `gnome-screenshot`, `spectacle`, ImageMagick o `scrot`, e per gli appunti `wl-paste`, `xclip` o `xsel`.
-- **Personalità:** in Impostazioni, Generale scegli come parla: Maggiordomo (elegante, la chiama signore), Risposte brevi, Spiega tutto (come un insegnante), Cavernicolo ("Muro Berlino cadere 1989"), Amico, oppure La mia, dove scrivi tu come deve parlare. Vale dal comando dopo, senza ricominciare la conversazione, e cambia anche le frasi che Jarvis dice da solo ("Sì, signore?", "Procedo", gli annunci dei lavori finiti).
-- **Abitudini e promemoria:** "ogni sera alle sette riassumimi la giornata", "ricordami alle cinque di chiamare il dentista", "il lunedì alle nove controlla le mie campagne". Jarvis li fa da solo all'ora giusta: un promemoria lo dice e basta, un lavoro lo passa all'agente e ti dice il risultato. Se sta già parlando o lavorando aspetta; quello che è passato da più di mezz'ora mentre il computer dormiva salta. "Cosa c'è in agenda?", "togli la palestra". Anche a intervalli e per un membro di una squadra: "ogni 10 minuti, dalle 9 alle 19 nei giorni feriali, Ada controlla i messaggi WhatsApp". Il membro parte quando è libero e, se non c'è niente di nuovo, Jarvis non dice niente.
 - **Memoria:** "ricordati che..." salva un fatto in `memoria/`. Prima di ogni comando Jarvis passa all'agente i ricordi e le procedure che c'entrano, così non devi ripeterli. Tiene anche un diario delle conversazioni (30 giorni, in `.jarvis/diario/`): "cosa abbiamo fatto ieri?".
-- **"Ricordati come si fa":** dopo un lavoro riuscito Jarvis si segna i passi in `procedure/` e la volta dopo lo rifà uguale, con qualsiasi agente (con Claude diventa anche una skill). Può proportelo lui dopo un lavoro lungo. "Togli la procedura ..." la archivia.
-- "Aprimelo nel Finder": Jarvis apre il Finder con il file selezionato (solo file della cartella di lavoro).
-- "stop", "basta": si ferma e la conversazione finisce (poi serve di nuovo il nome). "Chiuditi", "spegniti", "vai via": tace e sparisce. "Schermo intero", "riduciti", "nasconditi", "apri le impostazioni", "spegni il microfono", "nuova conversazione".
-- Su Mac Jarvis non si sente da solo: il microfono usa la cancellazione dell'eco del sistema, come nelle chiamate. Su Windows e Linux per ora meglio le cuffie.
-- **Permessi:** ogni agente parte con la sua modalità predefinita (Claude: Auto, Codex: Auto review, OpenCode: chiede i comandi rischiosi). Nelle Impostazioni, alla voce Permessi, scegli tra le modalità che l'agente offre, e il cambio vale subito, anche a metà di un lavoro: per esempio Bypass permissions per Claude o accesso completo per Codex, e gli agenti fanno siti e progetti, lanciano comandi, compilano moduli, mandano messaggi e contattano negozi o persone senza chiedere; Jarvis chiede a voce solo prima di spendere soldi (pagare, comprare, abbonarsi). Nelle altre modalità le richieste dell'agente diventano domande a voce: rispondi sì, no o sempre. Per OpenCode il cambio riavvia l'agente.
-- Web: "Jarvis, vai su ... e trovami ...". Jarvis usa un suo Chrome (serve Google Chrome installato, più il controllo del browser scaricato dalla configurazione o dalle Impostazioni), separato dal tuo. Di base lavora dietro le quinte, senza finestre: non ti toglie il fuoco mentre lavori. Se Jarvis è a schermo intero, la pagina sta sulla lavagna, dal vivo con il suo cursore e quello che sta facendo; un clic sulla pagina e la usi tu (clicchi, scorri, scrivi), un clic fuori e la lasci. Se non è a schermo intero e gliel'hai chiesto tu al computer, il browser si apre nella sua finestra. Vede le pagine come un agente con Claude in Chrome: la struttura della pagina e la foto di quello che c'è sullo schermo, e clicca, scrive, scorre, preme tasti e sceglie dai menu. Apre più schede quando serve, e ogni agente (Jarvis, i membri delle squadre, gli operai) ha la sua finestra con le sue schede, così lavorano insieme senza togliersi le pagine. La finestra compare, a sinistra con il suo cursore, solo quando servi tu (un accesso, un controllo anti-robot) o se dici "fammi vedere"; nelle Impostazioni puoi tenerla sempre visibile. "Chiudi il browser" per chiuderla. Non scrive mai password: l'accesso lo fai tu nella finestra, una volta; resta anche dopo aver chiuso il browser o Jarvis. Nella modalità senza domande chiede solo prima di pagare; nelle altre anche prima di inviare, confermare o scaricare. Per contattare un negozio usa il sito del negozio, la tua posta o WhatsApp Web nella sua finestra (l'accesso lo fai tu la prima volta).
+- **"Ricordati come si fa":** dopo un lavoro riuscito Jarvis si segna i passi in `procedure/` e la volta dopo lo rifà uguale, con qualsiasi agente (con Claude diventa anche una skill). "Togli la procedura ..." la archivia.
+- **Abitudini e promemoria:** "ogni sera alle sette riassumimi la giornata", "ricordami alle cinque di chiamare il dentista", "il lunedì alle nove controlla le mie campagne". Un promemoria lo dice e basta, un lavoro lo passa all'agente e ti dice il risultato. Se sta già parlando o lavorando aspetta; quello che è passato da più di mezz'ora mentre il computer dormiva salta. "Cosa c'è in agenda?", "togli la palestra". Anche a intervalli e per un membro di una squadra: "ogni 10 minuti, dalle 9 alle 19 nei giorni feriali, Ada controlla i messaggi WhatsApp"; se non c'è niente di nuovo, Jarvis non dice niente.
+- **"Aprimelo nel Finder":** apre il Finder con il file selezionato (solo file della cartella di lavoro).
+- **Consumi:** "quanto ho consumato oggi?". Per Claude e Codex Jarvis sa quanta parte dell'abbonamento hai usato (finestra di 5 ore e settimana) e quando si azzera; per tutti conta token e costo ai prezzi delle API.
+
+### Come parla e quanto fa da solo
+
+- **Personalità:** in Impostazioni, Generale scegli come parla: Maggiordomo (elegante, la chiama signore), Risposte brevi, Spiega tutto (come un insegnante), Cavernicolo ("Muro Berlino cadere 1989"), Amico, oppure La mia, dove scrivi tu come deve parlare. Vale dal comando dopo e cambia anche le frasi che Jarvis dice da solo.
+- **Permessi:** ogni agente parte con la sua modalità predefinita (Claude: Auto, Codex: Auto review, OpenCode: chiede i comandi rischiosi). Nelle Impostazioni, alla voce Permessi, scegli tra le modalità che l'agente offre, e il cambio vale subito, anche a metà di un lavoro. Nelle modalità senza domande (per esempio Bypass permissions per Claude o accesso completo per Codex) gli agenti fanno siti e progetti, lanciano comandi, compilano moduli e mandano messaggi senza chiedere; Jarvis chiede a voce solo prima di spendere soldi. Nelle altre le richieste dell'agente diventano domande a voce: rispondi sì, no o sempre. Gli strumenti di Jarvis stesso (guardare una pagina, mettere un grafico) non chiedono mai.
 
 ## Impostazioni
 
@@ -325,6 +374,66 @@ modello-workspace/  copiato nella cartella di lavoro alla prima esecuzione
 ```
 
 Per lo sviluppo: `bun test` lancia i test (anche la batteria dei comandi parlati a livello di testo; `bun run test:parlato <cartella modelli>` la prova con l'audio vero, voce sintetica e rumore), `bun run typecheck` controlla i tipi. Le regole del progetto sono in `CLAUDE.md` (uguale a `AGENTS.md`).
+
+## Novità
+
+### v0.0.1, 9 dicembre 2026
+
+La prima versione con i pacchetti pronti per macOS, Linux e Windows. Oltre a quello che Jarvis faceva già (voce, lavagna, operai, squadre, agenda, memoria, connettori), arrivano:
+
+**Ascolto e voce**
+
+- Cohere Transcribe Nano è il nuovo ascolto consigliato: nelle nostre prove in italiano sbaglia meno di Whisper turbo (96% dei comandi giusti contro 92%), ci mette circa 0,2 s per frase e non inventa testo sul silenzio. Il Cohere 2B nel profilo Il migliore.
+- Ascolto più veloce: il trascrittore parte già durante la pausa e usa più core del processore. Dalla fine della frase al testo da 1,3 a 1,7 s, prima 2,2.
+- Il nome si ritrova anche quando il trascrittore lo perde, lo sbaglia ("Cervis") o lo attacca alla parola dopo ("Jarvischiudi").
+- Con gente che parla nella stanza lavora molto meno: il parlato senza il nome si taglia presto, e delle voci lunghe si ascolta solo la fine.
+- Interruzioni: gli parli sopra e si mette in pausa; "continua", "aspetta", "basta".
+- Ore, date, numeri, percentuali, valute, unità di misura e nomi dei file detti a parole.
+- Sottotitoli allineati alla voce vera, anche con Qwen mentre parla.
+- Cambiare voce vale subito, senza frasi vecchie dette dopo.
+- Al primo richiamo dopo qualche ora, il saluto dell'ora con il prossimo impegno di oggi.
+
+**Schermo intero e lavagna**
+
+- Widget nuovi: grafo, quartier generale animato, foto dal web, video, gallerie, il browser dal vivo da usare con un clic, e i siti della cartella di lavoro mostrati come sono.
+- Durante un turno i widget nuovi compaiono uno per frase.
+- "Mostrami la memoria" e "mostrami gli operai": la memoria come grafo, e ogni operaio e membro con una sfera di punti che cambia forma con quello che fa.
+- Il riquadro "Al lavoro": chi lavora resta sempre in vista, anche con la lavagna piena.
+- "Fai il punto": la giornata, l'agenda di domani e le squadre in poche frasi.
+- Un pulsante per il microfono in alto a sinistra.
+- HUD più fluido, e tre forme a riposo nuove: cervello, reticolo, nastro.
+
+**Browser**
+
+- Il controllo del browser è un componente facoltativo da 3 MB, scaricato solo se lo scegli, alla versione fissata e controllato con l'impronta pubblicata da npm.
+- Dallo schermo intero Jarvis passa al riquadro in alto a destra con Chrome davanti, e a fine lavoro torna a schermo intero.
+- I controlli anti-robot passano a te invece di cambiare fonte in silenzio.
+- Gli strumenti di Jarvis stesso non chiedono più il permesso.
+
+**Agenti e squadre**
+
+- Le squadre hanno un obiettivo comune.
+- Operai e membri dicono cosa stanno facendo, e Jarvis lo mostra.
+- Gli agenti si trovano dovunque siano installati, anche aprendo Jarvis dal Finder.
+- Gli agenti non lavorano mai nella radice di un disco (contava su Windows).
+
+**Telefono**
+
+- Jarvis da Telegram: testo, vocali, foto, posizione; permessi e annunci arrivano anche lì.
+- A un vocale risponde anche con un vocale, con la voce di Jarvis.
+
+**Impostazioni e configurazione guidata**
+
+- Impostazioni più chiare: loghi veri, spiegazioni, l'ascolto a schede.
+- Qualsiasi server MCP si aggiunge dalle Impostazioni: indirizzo, comando o il JSON della sua guida; la chiave finisce nel `.env` privato.
+- Come collegare un agente, passo per passo, per ogni sistema.
+- Il nome si sceglie anche detto di corsa o sentito male.
+
+**Pacchetti**
+
+- Pacchetti per macOS (Apple Silicon e Intel), Linux (`.deb`, `.rpm`, `.AppImage`) e Windows (`.exe`, `.msi`) nelle [Release](https://github.com/castedev-oss/jarvis/releases), con la guida per installarli.
+- Su Mac con Apple Silicon l'app è firmata e notarizzata da Apple: si apre con un doppio clic.
+- Gli errori che fermano Jarvis all'avvio finiscono nel registro (`jarvis.log`).
 
 ## Licenza
 
