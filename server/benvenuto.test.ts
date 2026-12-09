@@ -16,6 +16,13 @@ test("profilo consigliato: Leggero sui computer piccoli, altrimenti Equilibrato"
   expect(consigliato(mac({ sistema: "Linux", appleSilicon: false, memoriaGb: 32 }))).toBe("equilibrato");
 });
 
+test("Equilibrato: Whisper turbo sui Mac Apple Silicon con 16 GB, altrove small", () => {
+  const eq = (m: InfoMacchina) => profili(m).find((x) => x.id === "equilibrato")!.whisper;
+  expect(eq(mac())).toBe("turbo");
+  expect(eq(mac({ memoriaGb: 8 }))).toBe("small");
+  expect(eq(mac({ sistema: "Windows", appleSilicon: false, memoriaGb: 32, nvidia: true }))).toBe("small");
+});
+
 test("cosa manca da scaricare dipende da quello che c'è già", () => {
   const dir = mkdtempSync(join(tmpdir(), "jv-benvenuto-"));
   impostaCartellaModelli(dir);
@@ -25,7 +32,8 @@ test("cosa manca da scaricare dipende da quello che c'è già", () => {
   for (const f of ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"]) writeFileSync(join(dir, "whisper-small", `small-${f}`), "x");
   expect(modelliPer("small", "kokoro").mancano).toEqual(["kokoro"]);
 
-  const p = profili(mac());
+  // con 8 GB l'Equilibrato resta su small (con 16 sarebbe turbo)
+  const p = profili(mac({ memoriaGb: 8 }));
   expect(p.map((x) => x.id)).toEqual(["equilibrato", "migliore", "leggero", "locale"]);
   expect(p.find((x) => x.id === "equilibrato")!.mancano).toEqual(["kokoro"]);
   // Tutto in locale solo con Ollama

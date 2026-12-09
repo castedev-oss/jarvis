@@ -931,6 +931,12 @@ export class Direttore {
 
   // ---------------- operai ----------------
 
+  /** Una frase di Jarvis fuori da un turno (fine della configurazione): con l'overlay, come gli annunci. */
+  annuncia(testo: string) {
+    this.mostra();
+    void this.d.voce().dici(testo).catch(() => {});
+  }
+
   annunciaMembro(nome: string, squadra: string, riassunto: string, ok: boolean) {
     this.d.diario?.annota("operaio", `${nome} (squadra ${squadra}) ${ok ? "ha finito" : "si è fermato"}: ${riassunto.slice(0, 600)}`);
     const prime = riassunto.replace(/```[\s\S]*?```/g, " ").split(/(?<=[.!?])\s/).slice(0, 4).join(" ").slice(0, 520);

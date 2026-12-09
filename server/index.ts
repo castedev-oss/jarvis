@@ -726,7 +726,10 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (c.impostazioni) {
         if (process.env.JARVIS_SIDECAR === "1") guscio({ t: "mostra", vista: "impostazioni" }); else rispondi({ t: "vai", dove: "/impostazioni" });
       }
-      setTimeout(() => void voce.dici(frasiDi(config.personalita).pronto(config.nome)).catch(() => {}), 600);
+      // le prove della configurazione ("che ore sono?") non restano nella memoria della conversazione
+      void direttore.nuovaConversazione().catch((e) => console.error("benvenuto: nuova conversazione:", e));
+      // con l'overlay, come gli altri annunci: la pagina della configurazione si sta chiudendo
+      setTimeout(() => direttore.annuncia(frasiDi(config.personalita).pronto(config.nome)), 600);
       break;
     case "apri-benvenuto":
       // nell'app la apre il guscio; in sviluppo (browser normale) la pagina ci va da sola

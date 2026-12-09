@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { Vad, Whisper } from "../nativo/sherpa.ts";
 import { installato, percorsoModello, type IdModello } from "../modelli.ts";
 import { audio } from "./microfono.ts";
-import { inventata, senzaRipetizioni } from "./nome.ts";
+import { inventata, quasiNome, senzaRipetizioni } from "./nome.ts";
 
 const RATE = 16000;
 /** Il VAD si accorge della voce un attimo dopo che è iniziata: recuperiamo 300 ms prima. */
@@ -46,6 +46,13 @@ export async function ritrovaNome(whisper: { trascrivi(s: Float32Array, rate: nu
   const nome = nomeIn(testa);
   if (!nome) return testo;
   console.log(`orecchie: nome ritrovato all'inizio ("${testa}"): "${testo}"`);
+  // la prima parola era il nome sentito male ("Cervis", "Cervis, che ore sono?"): lo sostituisce,
+  // altrimenti "Cervis" diventava un comando per l'agente
+  const m = testo.match(/^\s*([\p{L}\p{M}']+)[\s,.!?:;]*/u);
+  if (m && quasiNome(m[1]!, nome)) {
+    const resto = testo.slice(m[0].length).trim();
+    return resto ? `${nome}, ${resto}` : nome;
+  }
   return `${nome}, ${testo}`;
 }
 

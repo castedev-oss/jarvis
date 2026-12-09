@@ -50,7 +50,36 @@ export function trovaNome(testo: string, nome: string): Trovato {
       return { trovato: true, comando: [...parole.slice(0, i), ...parole.slice(i + n)].join(" ") };
     }
   }
+  // detto di corsa, Whisper attacca il nome alla parola dopo ("Jarvischiudi", "Jarvischio e sono"):
+  // vale solo all'inizio (dopo i saluti), con un nome di una parola e il suono esatto, perché
+  // con la tolleranza "gravissimo" sembrerebbe "Jarvis"
+  const primo = parole.findIndex((p) => !SALUTI.has(p));
+  if (n === 1 && chiave.length >= 4 && primo >= 0) {
+    const p = parole[primo]!;
+    const sp = suono(p);
+    if (sp.length > chiave.length + 1 && sp.startsWith(chiave)) {
+      const resto = attaccato(p, chiave);
+      return { trovato: true, comando: [resto, ...dopoNome(testo, primo + 1).split(" ")].filter(Boolean).join(" ").trim() };
+    }
+  }
   return { trovato: false, comando: testo.trim() };
+}
+
+/** Le lettere della parola dopo il pezzo che suona come il nome ("jarvischiudi" -> "chiudi"). */
+function attaccato(parola: string, chiave: string) {
+  for (let k = 1; k <= parola.length; k++) if (suono(parola.slice(0, k)) === chiave) return parola.slice(k);
+  return "";
+}
+
+/**
+ * Una parola sola che somiglia al nome più di quanto basti a trovarlo ("Cervis" per "Jarvis"):
+ * se all'inizio c'era il nome, quella parola è il nome sentito male, non un comando.
+ */
+export function quasiNome(parola: string, nome: string) {
+  const p = normalizza(parola);
+  if (!p || p.includes(" ")) return false;
+  const chiave = suono(nome);
+  return distanza(suono(p), chiave) <= Math.max(1, Math.floor(chiave.length / 3));
 }
 
 /** Testo originale dopo le prime k parole. */

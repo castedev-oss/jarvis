@@ -29,3 +29,9 @@ test("nome perso: non si cerca con il nome già scritto, in conversazione o per 
   expect(await ritrovaNome(w, new Float32Array(RATE * 3), "ho parlato con marco del preventivo e poi siamo andati a mangiare", serve, nomeIn)).toBe("ho parlato con marco del preventivo e poi siamo andati a mangiare");
   expect(w.lunghezze).toEqual([]);
 });
+
+test("il nome sentito male non diventa un comando", async () => {
+  // detto solo "Jarvis": Whisper scrive "Cervis", il primo secondo dà "Gervis"
+  expect(await ritrovaNome(finto("Gervis"), new Float32Array(RATE * 1), "Cervis", serve, nomeIn)).toBe("Jarvis");
+  expect(await ritrovaNome(finto("Gervis"), new Float32Array(RATE * 2), "Cervis, che ore sono?", serve, nomeIn)).toBe("Jarvis, che ore sono?");
+});

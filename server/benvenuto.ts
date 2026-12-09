@@ -63,7 +63,8 @@ interface DefProfilo {
   id: InfoProfilo["id"];
   nome: string;
   frase: string;
-  whisper: Config["whisper"];
+  /** l'ascolto, o una funzione del computer (turbo dove va veloce) */
+  whisper: Config["whisper"] | ((m: InfoMacchina) => Config["whisper"]);
   /** la voce, o una funzione del computer (Qwen dove va veloce) */
   voce: Config["voce"] | ((m: InfoMacchina) => Config["voce"]);
   cervello?: Cervello;
@@ -71,9 +72,18 @@ interface DefProfilo {
   colore: string;
 }
 
+/**
+ * Whisper small sbaglia chi parla di corsa ("Jarvis, che ore sono" diventava "Jarvischio e sono"):
+ * dove turbo sta sotto il secondo per frase (Apple Silicon con 16 GB) l'Equilibrato usa turbo.
+ * Altrove la CPU è un'incognita (sherpa-onnx non usa la scheda video) e resta small.
+ */
+export function ascoltoEquilibrato(m: InfoMacchina): Config["whisper"] {
+  return m.appleSilicon && m.memoriaGb >= 16 ? "turbo" : "small";
+}
+
 const PROFILI: DefProfilo[] = [
   { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano. Tutto in locale, risponde svelto.",
-    whisper: "small", voce: "kokoro", misure: { capisce: 4, voce: 5, veloce: 4 }, colore: "#5EEAD4" },
+    whisper: ascoltoEquilibrato, voce: "kokoro", misure: { capisce: 4, voce: 5, veloce: 4 }, colore: "#5EEAD4" },
   { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore e chi parla veloce. Pesa di più.",
     whisper: "turbo", voce: (m) => (qwenVeloce(m) ? "qwen" : "kokoro"), misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
   { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Ascolto più leggero, voce leggera.",
@@ -93,7 +103,7 @@ export function modelliPer(whisper: Config["whisper"], voce: Config["voce"]) {
 
 export function profili(m: InfoMacchina): InfoProfilo[] {
   return PROFILI.map((def) => {
-    const p = { ...def, voce: typeof def.voce === "function" ? def.voce(m) : def.voce };
+    const p = { ...def, whisper: typeof def.whisper === "function" ? def.whisper(m) : def.whisper, voce: typeof def.voce === "function" ? def.voce(m) : def.voce };
     const { servono, mancano, mb } = modelliPer(p.whisper, p.voce);
     const mv = MODELLO_VOCE[p.voce];
     const pezzi = [
