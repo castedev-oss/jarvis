@@ -17,7 +17,7 @@ Assistente vocale a codice aperto (PolyForm Shield 1.0.0, in `LICENSE`: ogni uso
 ## Architettura
 
 - `server/` (Bun, TypeScript): il direttore d'orchestra. HTTP + WebSocket su `127.0.0.1:7777`, orecchie, voce, client ACP verso gli agenti (processi figli), MCP locale. Non pensa: sposta testo e audio.
-- `web/`: HUD (`index.html`, servito su `/`, `/overlay`, `/schermo`) e Impostazioni (`impostazioni.html`: menu a sinistra che segue la sezione, righe con testo e controllo, stessi colori e loghi della configurazione guidata). Pagine web pure, si sviluppano anche in un browser normale.
+- `web/`: HUD (`index.html`, servito su `/`, `/overlay`, `/schermo`) e Impostazioni (`impostazioni.html`: menu a sinistra con icona e una riga di spiegazione per sezione, che segue la sezione; in cima a ogni sezione cosa fa, in parole semplici; righe con testo e controllo; le parole tecniche, come modello, permessi, operai e connettori, hanno un "?" che apre la spiegazione; il logo vero accanto a agenti, motori della voce, Whisper, modelli, connettori e Telegram; Whisper come quattro schede, con "installato" o il peso). Pagine web pure, si sviluppano anche in un browser normale.
 - `app/`: guscio Tauri v2 (Rust). Avvia il server come sidecar, icona nella barra dei menu, scorciatoia globale, finestre overlay, schermo intero e impostazioni. Le finestre caricano le pagine dal server.
 - `modello-workspace/`: istruzioni e memoria iniziali dell'agente, copiate nella cartella di lavoro dell'utente.
 
@@ -91,6 +91,6 @@ Debug: `JARVIS_DEBUG=1` stampa gli aggiornamenti ACP; `JARVIS_MIC=0` parte col m
 - Jarvis non legge mai le credenziali degli agenti. Lancia solo i CLI ufficiali. Prima di avviare un agente, toglie dall'ambiente del figlio le variabili che forzerebbero le API a pagamento: `ANTHROPIC_*` (Claude), `OPENAI_API_KEY` e `CODEX_API_KEY` (Codex), `XAI_API_KEY` (Grok).
 - Gli agenti lavorano solo nella cartella di lavoro configurata, mai nella home.
 - Una libreria o un modello nuovo va aggiunto con la sua licenza in `LICENZE-TERZE-PARTI.md` e in `THIRD-PARTY-LICENSES.md` (inglese); il README ha anche la versione inglese `README.en.md`, da tenere allineata; un modello con limiti d'uso si dice prima di adottarlo.
-- Nessuna grafica di film né voci clonate. I loghi degli agenti (Claude, Codex, OpenCode, Grok) si usano solo per indicare quale agente si sceglie, monocromatici, da `web/loghi.ts` (Lobe Icons, MIT); tutte le altre icone e forme sono nostre.
+- Nessuna grafica di film né voci clonate. I loghi dei servizi (agenti, OpenAI per Whisper, Qwen, ElevenLabs, il sistema operativo, i connettori, Telegram) si usano solo accanto alla cosa che si sceglie o si collega, mai come decorazione, monocromatici, da `web/loghi.ts` (Lobe Icons, MIT; Simple Icons, CC0); tutte le altre icone e forme sono nostre (`web/icone.ts`).
 - HUD: cambi di forma lenti (circa 1 secondo); grafica ferma quando nascosta, leggera a riposo.
 - TypeScript stretto. Nomi e testi del dominio in italiano, come nel resto del codice.

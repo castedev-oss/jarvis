@@ -9,21 +9,22 @@
 <body>
   <nav id="menu">
     <div class="marchio"><i></i><span id="marchio">Jarvis</span></div>
-    <a href="#generale" class="qui">Generale</a>
-    <a href="#voce">Voce</a>
-    <a href="#ascolto">Ascolto</a>
-    <a href="#modelli-sezione">Modelli</a>
-    <a href="#aspetto">Aspetto</a>
-    <a href="#connettori">Connettori</a>
-    <a href="#telefono">Telefono</a>
-    <a href="#consumi">Consumi</a>
-    <a href="#altro">Altro</a>
+    <a href="#generale" class="qui"><span class="ic" data-icona="generale"></span><span class="voce-menu">Generale<small>nome, agente, permessi</small></span></a>
+    <a href="#voce"><span class="ic" data-icona="voce"></span><span class="voce-menu">Voce<small>come parla</small></span></a>
+    <a href="#ascolto"><span class="ic" data-icona="ascolto"></span><span class="voce-menu">Ascolto<small>come ti capisce</small></span></a>
+    <a href="#modelli-sezione"><span class="ic" data-icona="modelli"></span><span class="voce-menu">Modelli<small>cosa scaricare</small></span></a>
+    <a href="#aspetto"><span class="ic" data-icona="aspetto"></span><span class="voce-menu">Aspetto<small>come si vede</small></span></a>
+    <a href="#connettori"><span class="ic" data-icona="connettori"></span><span class="voce-menu">Connettori<small>altri servizi</small></span></a>
+    <a href="#telefono"><span class="ic" data-icona="telefono"></span><span class="voce-menu">Telefono<small>Jarvis da Telegram</small></span></a>
+    <a href="#consumi"><span class="ic" data-icona="consumi"></span><span class="voce-menu">Consumi<small>quanto abbonamento usi</small></span></a>
+    <a href="#altro"><span class="ic" data-icona="altro"></span><span class="voce-menu">Altro<small>comandi scritti, guida</small></span></a>
     <div class="cartella"><span>cartella di lavoro</span><code id="cartella"></code></div>
   </nav>
 
   <main>
     <section id="generale">
       <h2>Generale</h2>
+      <p class="intro">Come si chiama Jarvis e con quale agente lavora. L'agente è il programma che pensa e fa le cose (Claude Code, Codex, OpenCode, Grok): Jarvis gli dà la voce, le orecchie e lo schermo, e usa l'abbonamento che hai già.</p>
       <div class="scheda">
         <div class="riga">
           <div class="testo"><b>Come si chiama</b><p>La parola che ascolta e il nome che usa. Meglio due o tre sillabe, diverso dalle parole di tutti i giorni.</p></div>
@@ -43,11 +44,13 @@
       <div class="agenti" id="cervello"></div>
       <div class="scheda">
         <div class="riga">
-          <div class="testo"><b>Modello</b><p>Quelli che l'agente offre al tuo account. «predefinito» lascia scegliere all'agente.</p></div>
+          <div class="testo"><b>Modello</b><p>Quelli che l'agente offre al tuo account. «predefinito» lascia scegliere all'agente.</p>
+            <details class="spiega"><summary>Quale scelgo?</summary><p>I modelli più grandi ragionano meglio ma rispondono più piano e consumano prima i limiti dell'abbonamento; quelli piccoli sono rapidi per le domande semplici. Il predefinito va bene quasi sempre.</p></details></div>
           <div class="controllo"><select id="modello"></select></div>
         </div>
         <div class="riga">
-          <div class="testo"><b>Permessi</b><p id="nota-permessi">Le modalità che offre l'agente. Cambia subito, anche mentre lavora.</p></div>
+          <div class="testo"><b>Permessi</b><p id="nota-permessi">Le modalità che offre l'agente. Cambia subito, anche mentre lavora.</p>
+            <details class="spiega"><summary>Cosa cambia?</summary><p>Decide quando l'agente si ferma a chiederti il permesso, a voce, prima di modificare file o lanciare comandi: rispondi sì, no o sì sempre. Nelle modalità senza domande fa tutto da solo; per i pagamenti chiede comunque.</p></details></div>
           <div class="controllo"><select id="permessi"></select></div>
         </div>
         <div class="riga">
@@ -55,7 +58,8 @@
           <div class="controllo"><select id="browser"><option value="dietro">dietro le quinte</option><option value="davanti">sempre visibile</option></select></div>
         </div>
         <div class="riga">
-          <div class="testo"><b>Agenti al lavoro insieme</b><p>Quanti operai e membri delle squadre possono lavorare nello stesso momento.</p></div>
+          <div class="testo"><b>Agenti al lavoro insieme</b><p>Quanti operai e membri delle squadre possono lavorare nello stesso momento.</p>
+            <details class="spiega"><summary>Cosa sono gli operai?</summary><p>Per un lavoro lungo Jarvis può far partire altri agenti, ognuno nella sua cartella, mentre tu continui a parlare con lui; le squadre sono agenti fissi con un ruolo ("uno controlla le campagne, uno scrive"). Più agenti insieme finiscono prima ma consumano più abbonamento. Con 0 lavora solo Jarvis.</p></details></div>
           <div class="controllo"><div class="passi-num"><button type="button" data-operai="-1">−</button><input id="operai" type="number" min="0" max="4" step="1"><button type="button" data-operai="1">+</button></div></div>
         </div>
       </div>
@@ -64,13 +68,15 @@
 
     <section id="voce">
       <h2>Voce</h2>
+      <p class="intro">Come parla. Le voci locali girano sul tuo computer: niente internet e niente costi, il testo non esce mai. Ascolta i campioni prima di scaricare.</p>
       <div class="segmenti" role="radiogroup">
-        <label><input type="radio" name="voce" value="sistema"><span><b>Sistema</b><small>nessun download</small></span></label>
-        <label><input type="radio" name="voce" value="kokoro"><span><b>Kokoro</b><small>locale, naturale</small></span></label>
-        <label><input type="radio" name="voce" value="supertonic"><span><b>Supertonic</b><small>locale, veloce</small></span></label>
-        <label><input type="radio" name="voce" value="qwen"><span><b>Qwen</b><small>locale, la più espressiva</small></span></label>
-        <label><input type="radio" name="voce" value="elevenlabs"><span><b>ElevenLabs</b><small id="stato-elevenlabs"></small></span></label>
+        <label><input type="radio" name="voce" value="sistema"><span><i class="logo" data-motore="sistema"></i><b>Sistema</b><small>nessun download</small></span></label>
+        <label><input type="radio" name="voce" value="kokoro"><span><i class="logo" data-motore="kokoro"></i><b>Kokoro</b><small>locale, naturale</small></span></label>
+        <label><input type="radio" name="voce" value="supertonic"><span><i class="logo" data-motore="supertonic"></i><b>Supertonic</b><small>locale, veloce</small></span></label>
+        <label><input type="radio" name="voce" value="qwen"><span><i class="logo" data-motore="qwen"></i><b>Qwen</b><small>locale, la più espressiva</small></span></label>
+        <label><input type="radio" name="voce" value="elevenlabs"><span><i class="logo" data-motore="elevenlabs"></i><b>ElevenLabs</b><small id="stato-elevenlabs"></small></span></label>
       </div>
+      <p class="spiega-motore" id="nota-motore"></p>
       <div class="scheda">
         <div id="blocco-sistema" class="riga">
           <div class="testo"><b>Voce del sistema</b><p>Quelle installate sul computer.</p></div>
@@ -105,33 +111,33 @@
 
     <section id="ascolto">
       <h2>Ascolto</h2>
+      <p class="intro">Come capisce quello che dici. Un rilevatore sente quando parli, poi Whisper (il modello di trascrizione di OpenAI, che qui gira sul tuo computer) scrive le parole. L'audio non esce mai dal computer.</p>
       <div class="scheda">
-        <div class="riga">
-          <div class="testo"><b>Modello Whisper</b><p>Più grande capisce meglio, ma ci mette di più. Va scaricato qui sotto.</p></div>
-          <div class="controllo">
-            <select id="whisper">
-              <option value="tiny">tiny · il più veloce</option>
-              <option value="base">base</option>
-              <option value="small">small · consigliato</option>
-              <option value="turbo">turbo · il più preciso</option>
-            </select>
+        <div class="riga colonna">
+          <div class="testo"><b><span class="logo-inline" data-logo="openai"></span>Modello di trascrizione</b><p id="nota-whisper">Più grande capisce meglio, ma ci mette di più. Se non è scaricato, lo scarichi in Modelli.</p></div>
+          <div class="segmenti piccoli" id="whisper" role="radiogroup">
+            <label><input type="radio" name="whisper" value="tiny"><span><b>Il più veloce</b><small>tiny · per PC lenti, sbaglia di più</small><em data-modello="whisper-tiny"></em></span></label>
+            <label><input type="radio" name="whisper" value="base"><span><b>Veloce</b><small>base · discreto</small><em data-modello="whisper-base"></em></span></label>
+            <label><input type="radio" name="whisper" value="small"><span><b>Equilibrato</b><small>small · consigliato</small><em data-modello="whisper-small"></em></span></label>
+            <label><input type="radio" name="whisper" value="turbo"><span><b>Il più preciso</b><small>turbo · regge meglio il rumore</small><em data-modello="whisper-turbo"></em></span></label>
           </div>
         </div>
         <div class="riga">
           <div class="testo"><b>Pausa prima di rispondere</b><p>Quanto silenzio chiude una frase. Più lunga: puoi fermarti a pensare, ma risponde un po' dopo.</p></div>
-          <div class="controllo cursore"><input id="pausa" type="range" min="0.5" max="3" step="0.1"><span class="valore" id="pausa-val"></span></div>
+          <div class="controllo cursore"><div class="con-estremi"><input id="pausa" type="range" min="0.5" max="3" step="0.1"><div class="estremi"><span>risponde prima</span><span>aspetta di più</span></div></div><span class="valore" id="pausa-val"></span></div>
         </div>
       </div>
     </section>
 
     <section id="modelli-sezione">
       <h2>Modelli</h2>
-      <p class="nota">Niente viene scaricato da solo: scegli tu cosa installare. Finiscono in <code>.jarvis/modelli</code> nella cartella di lavoro.</p>
+      <p class="intro">I file che servono all'ascolto e alle voci locali. Niente si scarica da solo: scegli tu cosa installare, e vedi prima quanto pesa. Finiscono in <code>.jarvis/modelli</code> nella cartella di lavoro.</p>
       <div class="scheda" id="modelli"></div>
     </section>
 
     <section id="aspetto">
       <h2>Aspetto</h2>
+      <p class="intro">Come si vede: dove compare, i colori di ogni stato e la forma che tiene mentre aspetta.</p>
       <div class="scheda">
         <div class="riga">
           <div class="testo"><b>Dove compare</b><p>Piccolo in alto a destra, o a tutto schermo.</p></div>
@@ -170,7 +176,8 @@
 
     <section id="connettori">
       <h2>Connettori</h2>
-      <p class="nota primo">Servizi che Jarvis può usare per te, con qualsiasi agente: li passa al capo, agli operai e alle squadre. Prima di fare qualcosa di importante l'agente ti chiede il permesso a voce.</p>
+      <p class="intro">Servizi che Jarvis può usare per te, con qualsiasi agente: li passa al capo, agli operai e alle squadre. Prima di fare qualcosa di importante l'agente ti chiede il permesso a voce.</p>
+      <details class="spiega largo"><summary>Cos'è un connettore?</summary><p>Un piccolo programma che dà all'agente strumenti nuovi: leggere le issue di GitHub, scrivere in Notion, accendere le luci di casa. Si chiamano server MCP (Model Context Protocol), un formato aperto che capiscono tutti gli agenti. Quasi tutti chiedono una chiave del servizio: la incolli qui una volta e resta sul tuo computer, nel file .env dei dati dell'app, fuori dalla cartella dove lavora l'agente.</p></details>
       <div class="scheda" id="connettori-miei"></div>
       <h3>Da aggiungere</h3>
       <div class="scheda" id="catalogo"></div>
@@ -199,11 +206,16 @@
     </section>
 
     <section id="telefono">
-      <h2>Telefono</h2>
-      <p class="nota primo">Scrivi o manda un vocale a Jarvis da Telegram quando non sei al computer: fa il lavoro qui, con il tuo agente, e ti risponde per iscritto. Usa un bot tuo, che parla solo con la tua chat.</p>
+      <h2><span class="logo-inline grande" data-logo="telegram"></span>Telefono</h2>
+      <p class="intro">Scrivi o manda un vocale a Jarvis da Telegram quando non sei al computer: fa il lavoro qui, con il tuo agente, e ti risponde per iscritto. Usa un bot tuo, che parla solo con la tua chat.</p>
+      <ol class="passi">
+        <li>Su Telegram apri <b>@BotFather</b> e mandagli <code>/newbot</code>.</li>
+        <li>Scegli un nome per il bot: BotFather ti risponde con un token. Incollalo qui sotto.</li>
+        <li>Apri la chat con il tuo bot e scrivigli il codice di sei cifre che compare in Stato.</li>
+      </ol>
       <div class="scheda">
         <div class="riga">
-          <div class="testo"><b>Token del bot</b><p id="tel-nota-token">Su Telegram scrivi a @BotFather, manda /newbot, scegli un nome e copia qui il token che ti dà. Resta nel file .env dei dati dell'app.</p></div>
+          <div class="testo"><b>Token del bot</b><p id="tel-nota-token">Resta nel file .env dei dati dell'app, mai nella cartella di lavoro.</p></div>
           <div class="controllo"><form id="tel-token" class="chiave-tel"><input id="tel-token-valore" type="password" placeholder="123456:ABC..." autocomplete="off" spellcheck="false"><button class="bottone secondario">Salva</button></form></div>
         </div>
         <div class="riga">
@@ -224,11 +236,12 @@
 
     <section id="consumi">
       <h2>Consumi</h2>
+      <p class="intro">Quanto stai usando il tuo abbonamento, per non trovarti al limite a metà di un lavoro. I numeri arrivano dagli agenti dopo ogni risposta.</p>
       <div class="scheda">
         <div id="limiti" class="limiti"></div>
         <table id="tabella-consumi"></table>
       </div>
-      <p class="nota">Dagli agenti stessi, dopo ogni risposta. Il costo è ai prezzi delle API: con l'abbonamento non lo paghi, serve a capire quanto pesa un lavoro.</p>
+      <p class="nota">Il costo è ai prezzi delle API: con l'abbonamento non lo paghi, serve a capire quanto pesa un lavoro.</p>
     </section>
 
     <section id="altro">

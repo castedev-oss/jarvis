@@ -97,7 +97,7 @@ A guided setup opens. Jarvis:
 5. tests the microphone;
 6. asks what to call it, out loud too ("chiamami Friday", call me Friday).
 
-You can run the setup again from the settings.
+You can run the setup again from the settings. There, each section says at the top what it is for, the technical words (model, permissions, workers, connectors) have a "?" with an explanation, and every choice shows the logo of the service: the agent, the voice engine, Whisper, the connectors, Telegram.
 
 ## How to use it
 

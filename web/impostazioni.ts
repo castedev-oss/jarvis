@@ -1,6 +1,7 @@
 // Pagina delle Impostazioni: legge e salva config.yaml attraverso il server,
 // scarica i modelli solo quando l'utente lo chiede.
-import { logo } from "./loghi.ts";
+import { icona } from "./icone.ts";
+import { haLogo, logo } from "./loghi.ts";
 import type { InfoConnettore, InfoConsumi, InfoModello, InfoTelefono, Messaggio, PresetConnettore } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
@@ -154,6 +155,47 @@ function mostraAgenti(i: Info, scelto: string) {
   }));
 }
 
+/** Il sistema operativo di questa pagina (è locale: la pagina gira sullo stesso computer del server). */
+const SISTEMA = /Mac/i.test(navigator.userAgent) ? "apple" : /Win/i.test(navigator.userAgent) ? "microsoft" : "linux";
+
+const LOGO_MOTORE: Record<string, string> = { sistema: SISTEMA, kokoro: "", supertonic: "", qwen: "qwen", elevenlabs: "elevenlabs" };
+const NOTA_MOTORE: Record<string, string> = {
+  sistema: "La voce già installata nel computer. Niente da scaricare, ma suona più meccanica.",
+  kokoro: "Gira sul tuo computer, senza internet. Naturale, con voci italiane; circa mezzo secondo per partire. Modello da 333 MB.",
+  supertonic: "Gira sul tuo computer, senza internet. La più leggera: va bene anche sui PC senza scheda video. Modello da 129 MB.",
+  qwen: "Gira sul tuo computer ed è la più espressiva; comincia a parlare in circa 0,3 s. Va veloce su un Mac con Apple Silicon o con una scheda NVIDIA.",
+  elevenlabs: "Nel cloud di ElevenLabs, con la tua chiave: qualità altissima, ma il testo da dire esce dal computer e si paga a caratteri.",
+};
+
+/** Icone del menu e loghi fissi della pagina, una volta sola. */
+function disegnaSegni() {
+  document.querySelectorAll<HTMLElement>("[data-icona]").forEach((e) => { e.innerHTML = icona(e.dataset.icona!); });
+  document.querySelectorAll<HTMLElement>("[data-logo]").forEach((e) => { e.innerHTML = logo(e.dataset.logo!, e.classList.contains("grande") ? 22 : 16); });
+  document.querySelectorAll<HTMLElement>("[data-motore]").forEach((e) => {
+    const id = LOGO_MOTORE[e.dataset.motore!] ?? "";
+    e.innerHTML = id ? logo(id, 18) : icona("onda", 18);
+  });
+}
+
+function mostraNotaMotore(v: string) { $("nota-motore").textContent = NOTA_MOTORE[v] ?? ""; }
+
+/** Le quattro taglie di Whisper come schede, con "installato" o il peso da scaricare. */
+function mostraWhisper(scelto: string, modelli: InfoModello[]) {
+  document.querySelectorAll<HTMLInputElement>('input[name="whisper"]').forEach((r) => { r.checked = r.value === scelto; });
+  document.querySelectorAll<HTMLElement>("[data-modello]").forEach((e) => {
+    const m = modelli.find((x) => x.id === e.dataset.modello);
+    e.className = m?.installato ? "pronto" : "";
+    e.textContent = !m ? "" : m.installato ? "installato" : peso(m.mb);
+    e.title = m && !m.installato ? "Da scaricare in Modelli" : "";
+  });
+  const m = modelli.find((x) => x.id === `whisper-${scelto}`);
+  $("nota-whisper").textContent = m && !m.installato
+    ? "Quello scelto non è ancora scaricato: scaricalo in Modelli. Intanto Jarvis usa quello che c'è."
+    : "Più grande capisce meglio, ma ci mette di più. Si cambia subito, senza riavviare.";
+}
+
+const peso = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
+
 const NOMI_KOKORO: Record<string, string> = { im_nicola: "Nicola", if_sara: "Sara" };
 let campione: HTMLAudioElement | null = null;
 const VOCI_MOTORI = ["sistema", "kokoro", "supertonic", "qwen", "elevenlabs"];
@@ -192,6 +234,7 @@ function mostra(i: Info) {
   $("marchio").textContent = c.nome;
   document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) => { r.checked = r.value === c.voce; });
   for (const m of VOCI_MOTORI) $(`blocco-${m}`).hidden = c.voce !== m;
+  mostraNotaMotore(c.voce);
   $("stato-elevenlabs").textContent = i.elevenlabs ? "chiave trovata" : "serve una chiave";
   $("nota-elevenlabs").textContent = i.elevenlabs
     ? "Dalla tua libreria di ElevenLabs."
@@ -227,7 +270,7 @@ function mostra(i: Info) {
   $<HTMLInputElement>("velocita").value = String(c.velocita);
   $("velocita-val").textContent = `${c.velocita.toFixed(2)}×`;
   $<HTMLInputElement>("voce-elevenlabs").value = c.elevenlabs.voce;
-  $<HTMLSelectElement>("whisper").value = c.whisper;
+  mostraWhisper(c.whisper, i.modelli);
   $<HTMLInputElement>("pausa").value = String(c.pausa);
   $("pausa-val").textContent = `${c.pausa.toFixed(1)} s`;
   mostraAgenti(i, c.cervello);
@@ -337,6 +380,8 @@ function mostraConnettori(miei: InfoConnettore[], catalogo: PresetConnettore[]) 
     const riga = el("div", { className: "connettore" });
     const mancano = c.chiavi.filter((k) => !k.presente);
     const stato = !c.attivo ? "spento" : mancano.length ? `manca ${mancano.map((k) => k.nome).join(", ")}` : "pronto";
+    const segnoC = el("span", { className: "segno" });
+    segnoC.innerHTML = logo(haLogo(c.da ?? "") ? c.da! : "mcp", 18);
     const testo = el("div", {}, el("b", { textContent: catalogo.find((p) => p.id === c.da)?.nome ?? c.nome }),
       el("p", { textContent: c.dove, title: c.dove }),
       el("span", { className: `stato-c${c.attivo && !mancano.length ? " ok" : ""}`, textContent: stato }));
@@ -349,14 +394,16 @@ function mostraConnettori(miei: InfoConnettore[], catalogo: PresetConnettore[]) 
     const togli = el("button", { className: "togli", type: "button", textContent: "togli", title: "Togli il connettore (le chiavi restano nel .env)" });
     togli.onclick = () => invia({ t: "connettore-togli", nome: c.nome });
     azioni.append(interruttore, togli);
-    riga.append(testo, azioni);
+    riga.append(segnoC, testo, azioni);
     return riga;
   }));
 
   const liberi = catalogo.filter((p) => !miei.some((c) => c.nome === p.id));
   $("catalogo").replaceChildren(...liberi.map((p) => {
     const riga = el("form", { className: "connettore" });
-    riga.append(el("div", {}, el("b", { textContent: p.nome }), el("p", { textContent: p.descrizione }),
+    const segnoP = el("span", { className: "segno" });
+    segnoP.innerHTML = logo(haLogo(p.id) ? p.id : "mcp", 18);
+    riga.append(segnoP, el("div", {}, el("b", { textContent: p.nome }), el("p", { textContent: p.descrizione }),
       el("small", { textContent: p.chiavi.length ? `Serve ${p.come}.` : "Non serve nessuna chiave." })));
     const azioni = el("div", { className: "azioni" });
     const url = p.chiediUrl ? el("input", { type: "url", placeholder: p.chiediUrl.replace(/^.*es\. /, ""), title: p.chiediUrl, required: true }) : null;
@@ -395,45 +442,63 @@ function mostraAspetto(h: ConfigVista["hud"]) {
   $<HTMLInputElement>("pannelli").checked = h.pannelli !== false;
 }
 
+/** Il segno di un modello del catalogo: OpenAI per Whisper, Qwen per Qwen, i nostri per gli altri. */
+const segnoModello = (id: string) =>
+  id.startsWith("whisper") ? logo("openai", 18) : id.startsWith("qwen") ? logo("qwen", 18) : icona(id === "vad" ? "rilevatore" : "onda", 18);
+
 function mostraModelli(modelli: InfoModello[]) {
-  $("modelli").replaceChildren(...modelli.map((m) => {
-    const riga = document.createElement("div");
-    riga.className = "modello";
-    riga.innerHTML = "<div><b></b><p></p></div><span class='mb'></span><div class='azione'></div>";
-    riga.querySelector("b")!.textContent = m.nome;
-    riga.querySelector("p")!.textContent = m.descrizione;
-    riga.querySelector(".mb")!.textContent = m.mb >= 1000 ? `${(m.mb / 1000).toFixed(1)} GB` : `${m.mb} MB`;
-    const azione = riga.querySelector<HTMLElement>(".azione")!;
-    const p = progressi.get(m.id);
-    if (m.installato || p?.stato === "pronto") {
-      azione.innerHTML = "<span class='installato'>installato</span>";
-    } else if (m.inCorso || p?.stato === "scarico" || p?.stato === "estraggo") {
-      const barra = document.createElement("div");
-      barra.className = "barra";
-      barra.innerHTML = `<i style="width:${Math.round((p?.progresso ?? 0) * 100)}%"></i>`;
-      const t = document.createElement("span");
-      t.className = "stato";
-      t.textContent = p?.stato === "estraggo" ? "estraggo…" : p?.progresso !== undefined ? `${Math.round(p.progresso * 100)}%` : "inizio…";
-      azione.append(barra, t);
-    } else {
-      const b = document.createElement("button");
-      b.className = "bottone secondario";
-      b.textContent = "Scarica";
-      b.onclick = () => {
-        progressi.set(m.id, { stato: "scarico", progresso: 0 });
-        mostraModelli(modelli);
-        invia({ t: "scarica", id: m.id });
-      };
-      azione.append(b);
-      if (p?.stato === "errore") azione.append(Object.assign(document.createElement("span"), { className: "errore", textContent: p.errore ?? "errore" }));
+  const gruppo = (id: string) => (id === "vad" || id.startsWith("whisper") ? "Ascolto" : "Voci");
+  const righe: HTMLElement[] = [];
+  let ultimo = "";
+  for (const m of modelli) {
+    if (gruppo(m.id) !== ultimo) {
+      ultimo = gruppo(m.id);
+      righe.push(Object.assign(document.createElement("div"), { className: "gruppo-modelli", textContent: ultimo }));
     }
-    return riga;
-  }));
+    righe.push(rigaModello(m, modelli));
+  }
+  $("modelli").replaceChildren(...righe);
+}
+
+function rigaModello(m: InfoModello, modelli: InfoModello[]) {
+  const riga = document.createElement("div");
+  riga.className = "modello";
+  riga.innerHTML = "<span class='segno'></span><div><b></b><p></p></div><span class='mb'></span><div class='azione'></div>";
+  riga.querySelector(".segno")!.innerHTML = segnoModello(m.id);
+  riga.querySelector("b")!.textContent = m.nome;
+  riga.querySelector("p")!.textContent = m.descrizione;
+  riga.querySelector(".mb")!.textContent = peso(m.mb);
+  const azione = riga.querySelector<HTMLElement>(".azione")!;
+  const p = progressi.get(m.id);
+  if (m.installato || p?.stato === "pronto") {
+    azione.innerHTML = "<span class='installato'>installato</span>";
+  } else if (m.inCorso || p?.stato === "scarico" || p?.stato === "estraggo") {
+    const barra = document.createElement("div");
+    barra.className = "barra";
+    barra.innerHTML = `<i style="width:${Math.round((p?.progresso ?? 0) * 100)}%"></i>`;
+    const t = document.createElement("span");
+    t.className = "stato";
+    t.textContent = p?.stato === "estraggo" ? "estraggo…" : p?.progresso !== undefined ? `${Math.round(p.progresso * 100)}%` : "inizio…";
+    azione.append(barra, t);
+  } else {
+    const b = document.createElement("button");
+    b.className = "bottone secondario";
+    b.textContent = "Scarica";
+    b.onclick = () => {
+      progressi.set(m.id, { stato: "scarico", progresso: 0 });
+      mostraModelli(modelli);
+      invia({ t: "scarica", id: m.id });
+    };
+    azione.append(b);
+    if (p?.stato === "errore") azione.append(Object.assign(document.createElement("span"), { className: "errore", textContent: p.errore ?? "errore" }));
+  }
+  return riga;
 }
 
 document.querySelectorAll<HTMLInputElement>('input[name="voce"]').forEach((r) => {
   r.onchange = () => {
     for (const m of VOCI_MOTORI) $(`blocco-${m}`).hidden = r.value !== m;
+    mostraNotaMotore(r.value);
     salva({ voce: r.value });
   };
 });
@@ -444,7 +509,9 @@ $<HTMLInputElement>("velocita").onchange = (e) => salva({ velocita: Number((e.ta
 $("prova").onclick = () => invia({ t: "prova-voce" });
 $<HTMLInputElement>("pausa").oninput = (e) => { $("pausa-val").textContent = `${Number((e.target as HTMLInputElement).value).toFixed(1)} s`; };
 $<HTMLInputElement>("pausa").onchange = (e) => salva({ pausa: Number((e.target as HTMLInputElement).value) });
-$<HTMLSelectElement>("whisper").onchange = (e) => salva({ whisper: (e.target as HTMLSelectElement).value });
+document.querySelectorAll<HTMLInputElement>('input[name="whisper"]').forEach((r) => {
+  r.onchange = () => { salva({ whisper: r.value }); if (info) mostraWhisper(r.value, info.modelli); };
+});
 $<HTMLSelectElement>("aspetto-vista").onchange = (e) => salva({ aspetto: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("schermo").onchange = (e) => salva({ schermo: (e.target as HTMLSelectElement).value });
 $<HTMLSelectElement>("browser").onchange = (e) => salva({ browser: (e.target as HTMLSelectElement).value });
@@ -504,8 +571,12 @@ function mostraConsumi(c: InfoConsumi) {
       barra.className = "barra";
       for (let i = 0; i < 40; i++) barra.append(Object.assign(document.createElement("i"), { className: i < Math.round(l.uso * 40) ? "pieno" : "" }));
       const quando = l.azzera ? new Date(l.azzera).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+      const chi = document.createElement("span");
+      chi.className = "chi";
+      chi.innerHTML = haLogo(c.cervello) ? logo(c.cervello, 14) : "";
+      chi.append(`${AGENTI[c.cervello]?.nome ?? c.cervello} ${l.finestra}`);
       div.append(
-        Object.assign(document.createElement("span"), { textContent: `${c.cervello} ${l.finestra}` }),
+        chi,
         barra,
         Object.assign(document.createElement("span"), { className: "quando", textContent: `${Math.round(l.uso * 100)}%${quando ? ` · si azzera ${quando}` : ""}` }),
       );
@@ -542,6 +613,7 @@ function connetti() {
   };
   ws.onclose = () => setTimeout(connetti, 800);
 }
+disegnaSegni();
 connetti();
 moduloConnettore();
 moduloTelefono();

@@ -22,9 +22,10 @@ Librerie incluse nell'app o installate con `bun install`.
 | [Agent Client Protocol SDK](https://github.com/agentclientprotocol) | parla con gli agenti | Apache-2.0 |
 | [Playwright](https://playwright.dev) (`playwright-core`) | il browser di Jarvis | Apache-2.0 |
 | [three.js](https://threejs.org) | la sfera a particelle | MIT |
-| [Lobe Icons](https://github.com/lobehub/lobe-icons) | i loghi degli agenti | MIT |
+| [Lobe Icons](https://github.com/lobehub/lobe-icons) | i loghi degli agenti, di OpenAI (Whisper), Qwen, ElevenLabs, Ollama, MCP e Microsoft | MIT |
+| [Simple Icons](https://simpleicons.org) | i loghi di Apple, Linux, GitHub, Notion, Home Assistant, Brave, Telegram e Upstash (Context7) | CC0-1.0 |
 
-I loghi indicano solo quale agente scegli. I marchi (Claude, Codex, Grok, OpenCode e gli altri) appartengono ai rispettivi proprietari. Jarvis non è affiliato a nessuno di loro.
+I loghi indicano solo cosa scegli o colleghi (l'agente, la voce, il modello, il connettore). I marchi (Claude, Codex, Grok, OpenCode, OpenAI, GitHub, Telegram e gli altri) appartengono ai rispettivi proprietari. Jarvis non è affiliato a nessuno di loro.
 
 ## Modelli scaricati con un clic
 

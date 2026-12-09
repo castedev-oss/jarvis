@@ -95,7 +95,7 @@ Si apre la configurazione guidata. Jarvis:
 5. prova il microfono;
 6. ti chiede che nome dargli, anche a voce ("chiamami Friday").
 
-Puoi rifare la configurazione dalle Impostazioni.
+Puoi rifare la configurazione dalle Impostazioni. Lì ogni sezione dice in cima a cosa serve, le parole tecniche (modello, permessi, operai, connettori) hanno un "?" con la spiegazione, e accanto a ogni scelta c'è il logo del servizio: l'agente, il motore della voce, Whisper, i connettori, Telegram.
 
 ## Come si usa
 

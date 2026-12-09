@@ -22,9 +22,10 @@ Libraries bundled in the app or installed with `bun install`.
 | [Agent Client Protocol SDK](https://github.com/agentclientprotocol) | talks to the agents | Apache-2.0 |
 | [Playwright](https://playwright.dev) (`playwright-core`) | Jarvis's browser | Apache-2.0 |
 | [three.js](https://threejs.org) | the particle sphere | MIT |
-| [Lobe Icons](https://github.com/lobehub/lobe-icons) | the agent logos | MIT |
+| [Lobe Icons](https://github.com/lobehub/lobe-icons) | the logos of the agents, OpenAI (Whisper), Qwen, ElevenLabs, Ollama, MCP and Microsoft | MIT |
+| [Simple Icons](https://simpleicons.org) | the logos of Apple, Linux, GitHub, Notion, Home Assistant, Brave, Telegram and Upstash (Context7) | CC0-1.0 |
 
-The logos only show which agent you are choosing. The trademarks (Claude, Codex, Grok, OpenCode and the others) belong to their owners. Jarvis is not affiliated with any of them.
+The logos only show what you are choosing or connecting (the agent, the voice, the model, the connector). The trademarks (Claude, Codex, Grok, OpenCode, OpenAI, GitHub, Telegram and the others) belong to their owners. Jarvis is not affiliated with any of them.
 
 ## Models downloaded with a click
 
