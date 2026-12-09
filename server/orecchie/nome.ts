@@ -63,6 +63,22 @@ function dopoNome(testo: string, k: number) {
   return testo.slice(fine.index! + fine[0].length).replace(/^[\s,.:;!?-]+/, "").trim();
 }
 
+/**
+ * Whisper a volte ripete la stessa frase ("Riduciti. Riduciti. Riduciti."): ne resta una.
+ * Solo frasi intere uguali di fila; le parole ripetute apposta ("no no no") restano.
+ */
+export function senzaRipetizioni(testo: string): string {
+  const frasi = testo.match(/[^.!?]+[.!?]*/g);
+  if (!frasi || frasi.length < 2) return testo.trim();
+  const out: string[] = [];
+  for (const f of frasi) {
+    const n = normalizza(f);
+    if (n && out.length && normalizza(out[out.length - 1]!) === n) continue;
+    out.push(f.trim());
+  }
+  return out.join(" ").trim();
+}
+
 /** Frasi che Whisper inventa sul silenzio o sul rumore (soprattutto in italiano). */
 const INVENTATE = [
   "sottotitoli", "amara org", "qtss", "grazie per la visione", "grazie per l'ascolto", "iscriviti", "alla prossima",

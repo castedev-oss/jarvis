@@ -72,7 +72,8 @@ export function congedoSentitoMale(t: string) {
   const s = t.replace(/[^a-z ]/g, "").replace(/^((ok|okay|dai|va bene|allora)\s+)+/, "").trim();
   if (s.split(" ").length > 3) return false;
   if (/^(chiudi|esci|chiudi tutto|vattene)$/.test(s)) return true;
-  return /^(chi|ci|c|q|k)h?(u|o|e|eu|io|uo)?[dt](i|e|a)?(t|tt|s)(i|e|y)?$/.test(s.replace(/ /g, ""));
+  // anche con la d sentita b, e una l in mezzo: "chubiti", "clubiti" (Whisper con il rumore)
+  return /^(chi|ci|c|q|k)h?l?(u|o|e|eu|io|uo|iu)?[dtb](i|e|a)?(t|tt|s)(i|e|y)?$/.test(s.replace(/ /g, ""));
 }
 
 export type Locale = "lavagna" | "congedo" | "stop" | "riduci" | "schermo" | "impostazioni" | "microfono" | "browser" | "nuova" | "memoria" | "squadre";
@@ -89,7 +90,9 @@ export function classifica(comando: string): Locale | null {
   if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t)) || congedoSentitoMale(t)) return "congedo";
   // stop: all'inizio, o in una frase corta ("eto basta!")
   if (/^((ok|okay|va bene|dai|no)\s+)*(stop|basta|zitto|zitta|fermati|fermo|silenzio|smetti|smettila|puoi smettere|annulla|lascia stare|aspetta)\b/.test(t)
-    || (t.split(" ").length <= 4 && PAROLA_STOP.test(t))) return "stop";
+    || (t.split(" ").length <= 4 && PAROLA_STOP.test(t))
+    // "stop" detto da solo, che Whisper con il rumore scrive "start"
+    || t === "start") return "stop";
   // anche sentito male: "riducito", "rimpicciolisci"
   if (/^(riducit|rimpicciolisc|overlay|esci dallo schermo intero)/.test(t)) return "riduci";
   // Whisper a volte sente "schermi inter", "schermo inter": basta l'inizio delle due parole
@@ -101,7 +104,7 @@ export function classifica(comando: string): Locale | null {
   if (/^(chiudi|chiudere|basta con) (il )?(browser|pagina|sito|web)/.test(t)) return "browser";
   // "Qdil browser": il chiudi sentito male, in due o tre parole; mai "apri il browser"
   if (/^(?!(apri|aprire|aprimi|riapri|vai|usa|mostra|mostrami)\b)\S+( il)? browser$/.test(t)) return "browser";
-  if (/^nuova conversazione/.test(t)) return "nuova";
+  if (/^nuov[ae] conversazion/.test(t)) return "nuova";
   const vista = vistaChiesta(t);
   if (vista) return vista;
   return null;
@@ -394,6 +397,17 @@ export class Direttore {
   // ---------------- orecchie ----------------
 
   /** Una frase sentita dal microfono. */
+  /**
+   * Un testo senza nome andrebbe perso: niente conversazione aperta, niente domanda in attesa.
+   * Le orecchie allora cercano il nome che Whisper può aver perso all'inizio.
+   */
+  serveNome(): boolean {
+    if (this.attesa || this.chiedeNome) return false;
+    if (parlando()) return true; // sopra la sua voce vale solo il nome (o lo stop)
+    const dopoErrore = Date.now() - this.ultimoErrore < 15000;
+    return !(Date.now() < this.finestraFino || (this.visibile && !dopoErrore));
+  }
+
   sentito(x: Sentito) {
     const testo = x.testo;
     const voce = this.d.voce();

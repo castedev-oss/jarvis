@@ -255,9 +255,9 @@ test("alla domanda sul nome, il nome di adesso sentito male non lo cambia", asyn
 
 test("chiuditi sentito male, da solo, è un congedo", () => {
   const n = (x: string) => x.toLowerCase().replace(/[^a-zàèéìòù ]/g, " ").replace(/\s+/g, " ").trim();
-  for (const x of ["Chiodi ti", "Chi o dette?", "Chiude ti", "Chiudeti.", "Chiudesi", "Ciuditi.", "Chioditi", "Chiudetti", "Cudity", "QDT", "Ceudit", "C'è udite", "Chi ho detti?", "Ciodati", "ok chiuditi", "Chiudi.", "esci"])
+  for (const x of ["Chiodi ti", "Chi o dette?", "Chiude ti", "Chiudeti.", "Chiudesi", "Ciuditi.", "Chioditi", "Chiudetti", "Cudity", "QDT", "Ceudit", "C'è udite", "Chi ho detti?", "Ciodati", "Chubiti", "Clubiti", "ok chiuditi", "Chiudi.", "esci"])
     expect(congedoSentitoMale(n(x))).toBe(true);
-  for (const x of ["chiudi il browser", "chi ha detto che", "cosa ti ha", "ciao", "chiudi la porta di casa", "esci dallo schermo intero", "dici"])
+  for (const x of ["chiudi il browser", "chi ha detto che", "cosa ti ha", "ciao", "chiudi la porta di casa", "esci dallo schermo intero", "dici", "chiedi", "colpiti", "club", "cubetti di ghiaccio"])
     expect(congedoSentitoMale(n(x))).toBe(false);
 });
 
@@ -319,4 +319,16 @@ test("telefono: un comando dal telefono risponde per iscritto, non a voce", asyn
   } finally {
     process.env.PATH = path;
   }
+});
+
+test("nome perso: le orecchie lo cercano solo quando senza nome la frase andrebbe persa", () => {
+  const { d } = conComandi();
+  expect(d.serveNome()).toBe(true); // HUD nascosto, niente conversazione
+  d.vista(true, false);
+  expect(d.serveNome()).toBe(false); // HUD visibile: si parla anche senza nome
+  d.vista(false, false);
+  (d as unknown as { finestraFino: number }).finestraFino = Date.now() + 3000;
+  expect(d.serveNome()).toBe(false); // conversazione aperta
+  (d as unknown as { finestraFino: number }).finestraFino = 0;
+  expect(d.serveNome()).toBe(true);
 });

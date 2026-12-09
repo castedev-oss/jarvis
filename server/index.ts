@@ -14,7 +14,7 @@ import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, nuovoCon
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
 import { Direttore, type Canale } from "./direttore.ts";
 import { Telegram, type Messaggio as MessaggioTelefono, type StatoTelegram } from "./telegram.ts";
-import { sempre, siNo } from "./orecchie/nome.ts";
+import { sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import { eventi } from "./eventi.ts";
 import { ascoltaGuscio, guscio, inBenvenuto, type Schermo } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
@@ -467,6 +467,8 @@ siamoPronti();
 async function avviaOrecchie() {
   orecchie.removeAllListeners();
   orecchie.breve = () => direttore.aspettaRisposta;
+  orecchie.serveNome = (testo) => !trovaNome(testo, config.nome).trovato && direttore.serveNome();
+  orecchie.nomeIn = (testa) => (trovaNome(testa, config.nome).trovato ? config.nome : null);
   orecchie.on("sentito", (x) => {
     if (process.env.JARVIS_DEBUG) console.log(`orecchie: "${x.testo}" (whisper ${x.ms} ms)`);
     direttore.sentito(x);

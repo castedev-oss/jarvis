@@ -15,9 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifica } from "../direttore.ts";
 import { Kokoro, Whisper } from "../nativo/sherpa.ts";
-import { normalizza, trovaNome } from "../orecchie/nome.ts";
+import { ritrovaNome } from "../orecchie/index.ts";
+import { normalizza, senzaRipetizioni, trovaNome } from "../orecchie/nome.ts";
 import { leggiWav, ricampiona } from "../voce/audio.ts";
 import { CASI, type Caso } from "./frasi.ts";
+import { puntoChiesto } from "../punto.ts";
 
 const argv = process.argv.slice(2);
 const M = argv[0];
@@ -53,11 +55,11 @@ async function dici(testo: string, voce: string): Promise<Float32Array> {
   return ricampiona(clip.samples, clip.rate, 16000);
 }
 
-/** Mezzo secondo di silenzio prima e dopo, e rumore bianco al rapporto segnale/rumore dato. */
+/** Prima 0,3 s (quanto le orecchie recuperano prima del VAD), dopo mezzo secondo, e rumore bianco al rapporto segnale/rumore dato. */
 function sporca(s: Float32Array, snr: number): Float32Array {
-  const pad = 8000;
-  const out = new Float32Array(s.length + 2 * pad);
-  out.set(s, pad);
+  const prima = 4800, dopo = 8000;
+  const out = new Float32Array(s.length + prima + dopo);
+  out.set(s, prima);
   if (!snr) return out;
   const rms = Math.sqrt(s.reduce((t, x) => t + x * x, 0) / s.length);
   const sigma = rms / 10 ** (snr / 20);
@@ -75,6 +77,7 @@ function giudica(c: Caso, sentito: string): string | null {
   const comando = n.trovato ? n.comando : sentito;
   const l = classifica(comando);
   if (l !== c.locale) return `atteso ${c.locale ?? "agente"}, è ${l ?? "agente"}`;
+  if (puntoChiesto(normalizza(comando)) !== (c.punto === true)) return c.punto ? "il punto non riconosciuto" : "punto dove non c'era";
   const mancano = (c.parole ?? []).filter((p) => !normalizza(comando).includes(p));
   return mancano.length ? `mancano: ${mancano.join(", ")}` : null;
 }
@@ -88,7 +91,9 @@ for (const voce of voci) {
     let okQui = 0;
     for (const c of CASI) {
       const audio = sporca(await dici(c.frase, voce), snr);
-      const sentito = await whisper.trascrivi(audio, 16000);
+      // come le orecchie: niente ripetizioni, e il nome perso cercato nel primo secondo
+      const prima = senzaRipetizioni(await whisper.trascrivi(audio, 16000));
+      const sentito = await ritrovaNome(whisper, audio, prima, (t) => !trovaNome(t, "Jarvis").trovato, (t) => (trovaNome(t, "Jarvis").trovato ? "Jarvis" : null));
       const errore = giudica(c, sentito);
       tot++;
       if (!errore) { ok++; okQui++; continue; }

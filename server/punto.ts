@@ -5,11 +5,14 @@
 /** "fai il punto", "fammi il punto della giornata", "riepilogo di oggi", "com'è andata oggi". */
 export function puntoChiesto(t: string): boolean {
   if (t.split(" ").length > 12) return false;
-  return /\b(fai|fammi|facciamo|famm[ie]) (il|un) punto\b/.test(t)
+  // "ogni sera alle sette riassumimi la giornata" è un'abitudine da mettere in agenda, non il punto di adesso
+  if (/\b(ogni|ricordami|tutti i giorni|tutte le sere|tutte le mattine|alle (\d|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|mezzogiorno|mezzanotte))/.test(t)) return false;
+  // "fa il punto": Whisper perde la i di "fai"
+  return /\b(fai|fa|fammi|facciamo|famm[ie]) (il |un )?punto\b/.test(t)
     || /^(il )?punto (della giornata|della situazione|di oggi)\b/.test(t)
     || /\b(riepilogo|riassunto|resoconto) (della giornata|di oggi|di stasera)\b/.test(t)
     || /\b(riepilogami|riassumimi) (la giornata|oggi)\b/.test(t)
-    || /\bcom'? ?e andata (oggi|la giornata)\b/.test(t);
+    || /\bcom'? ?e andat[aeo] (oggi|la giornata)\b/.test(t);
 }
 
 export interface DatiPunto {

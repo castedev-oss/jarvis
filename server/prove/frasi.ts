@@ -11,6 +11,8 @@ export interface Caso {
   locale: Locale | null;
   /** per i comandi all'agente: parole che devono restare nel comando */
   parole?: string[];
+  /** va all'agente con i dati del punto della giornata (server/punto.ts) */
+  punto?: boolean;
 }
 
 export const CASI: Caso[] = [
@@ -32,6 +34,10 @@ export const CASI: Caso[] = [
   { frase: "Jarvis, pulisci lo schermo.", nome: true, locale: "lavagna" },
   { frase: "Jarvis, chiuditi.", nome: true, locale: "congedo" },
   { frase: "Jarvis, aspetta.", nome: true, locale: "stop" },
+  { frase: "Jarvis, fai il punto.", nome: true, locale: null, punto: true },
+  { frase: "Jarvis, com'è andata oggi?", nome: true, locale: null, punto: true },
+  { frase: "Jarvis, mostrami la memoria.", nome: true, locale: "memoria" },
+  { frase: "Jarvis, mostrami le squadre.", nome: true, locale: "squadre" },
   { frase: "Basta.", nome: false, locale: "stop" },
   { frase: "Stop.", nome: false, locale: "stop" },
   { frase: "Ho parlato con Marco del preventivo.", nome: false, locale: null },
@@ -53,4 +59,12 @@ export const SENTITE_MALE: Caso[] = [
   { frase: "Jarvis, Qdil Browser", nome: true, locale: "browser" },
   { frase: "Jarvis, \"Tudil Browser\"", nome: true, locale: "browser" },
   { frase: "Jarvis, apri il browser.", nome: true, locale: null, parole: ["browser"] },
+  { frase: "Jarvis, fa il punto.", nome: true, locale: null, punto: true },
+  { frase: "Jarvis, come andate oggi?", nome: true, locale: null, punto: true },
+  { frase: "Start", nome: false, locale: "stop" },
+  { frase: "Jarvis Clubiti", nome: true, locale: "congedo" },
+  { frase: "Jarvis Chubiti", nome: true, locale: "congedo" },
+  { frase: "JARVIS, nuove conversazioni", nome: true, locale: "nuova" },
+  { frase: "JARVIS, FAI PUNTO.", nome: true, locale: null, punto: true },
+  { frase: "Jarvis, com'è andato oggi?", nome: true, locale: null, punto: true },
 ];

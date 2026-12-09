@@ -10,7 +10,7 @@ import { puntoChiesto, richiestaPunto } from "./punto.ts";
 test("fai il punto: le frasi che lo chiedono, e quelle che no", () => {
   for (const f of ["Fai il punto.", "fammi il punto della giornata", "Jarvis, facciamo un punto", "punto della situazione", "riepilogo della giornata", "Riassumimi la giornata", "Com'è andata oggi?", "come andata oggi"])
     expect(puntoChiesto(normalizza(f))).toBe(true); // "come andata": Whisper perde l'apostrofo
-  for (const f of ["metti un punto alla fine della frase", "il punto vendita di Milano è chiuso?", "scrivi un riassunto del libro"])
+  for (const f of ["ogni sera alle sette riassumimi la giornata", "ogni mattina alle otto fai il punto", "metti un punto alla fine della frase", "il punto vendita di Milano è chiuso?", "scrivi un riassunto del libro"])
     expect(puntoChiesto(normalizza(f))).toBe(false);
   // va all'agente, non è un comando locale
   expect(classifica("fai il punto")).toBeNull();

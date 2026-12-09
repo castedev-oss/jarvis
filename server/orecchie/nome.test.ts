@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inventata, sempre, siNo, trovaNome } from "./nome.ts";
+import { inventata, sempre, senzaRipetizioni, siNo, trovaNome } from "./nome.ts";
 
 test("trova il nome e il comando tutto di fila", () => {
   expect(trovaNome("Jarvis, apri Spotify.", "Jarvis")).toEqual({ trovato: true, comando: "apri Spotify." });
@@ -56,4 +56,11 @@ test("sì, sempre: il permesso vale anche le prossime volte", () => {
   expect(sempre("d'ora in poi sì")).toBe(true);
   expect(sempre("Sì")).toBe(false);
   expect(sempre("No, sempre no")).toBe(false);
+});
+
+test("ripetizioni di Whisper: resta una frase sola", () => {
+  expect(senzaRipetizioni("Riduciti. Riduciti. Riduciti.")).toBe("Riduciti.");
+  expect(senzaRipetizioni("Pulisci lo schermo. pulisci lo schermo!")).toBe("Pulisci lo schermo.");
+  expect(senzaRipetizioni("No no no, aspetta.")).toBe("No no no, aspetta.");
+  expect(senzaRipetizioni("Apri la posta. Poi leggimi l'ultima.")).toBe("Apri la posta. Poi leggimi l'ultima.");
 });
