@@ -51,13 +51,29 @@ const visibili = new Set<string>();
 let ultimoRilascio = 0;
 let pulisciSottotitoli: ReturnType<typeof setTimeout> | undefined;
 
+/**
+ * L'etichetta sotto la sfera cambia con una dissolvenza breve invece di saltare; se cambia di nuovo
+ * mentre svanisce (l'agente passa da un file all'altro) compare direttamente l'ultima.
+ */
+let etichettaOra = "";
+let timerEtichetta: ReturnType<typeof setTimeout> | undefined;
+function cambiaEtichetta(testo: string) {
+  if (testo === etichettaOra) return;
+  etichettaOra = testo;
+  const el = $("testo-etichetta");
+  if (!el.textContent) { el.textContent = testo; return; }
+  el.classList.add("cambia");
+  clearTimeout(timerEtichetta);
+  timerEtichetta = setTimeout(() => { el.textContent = etichettaOra; el.classList.remove("cambia"); }, 140);
+}
+
 function mostraStato(stato: Stato, etichetta?: string) {
   statoOra = stato;
   entita.imposta(stato);
   if (stato === "parla") entita.utente(false); // quando parla Jarvis la sfera è sua
   const [r, g, b] = MODI[stato].colore;
   document.documentElement.style.setProperty("--accento", `rgb(${r},${g},${b})`);
-  $("testo-etichetta").textContent = etichetta ?? etichette()[stato];
+  cambiaEtichetta(etichetta ?? etichette()[stato]);
   $("permesso").hidden = stato !== "permesso";
   document.querySelectorAll<HTMLButtonElement>("#comandi button[data-stato]")
     .forEach((b) => b.classList.toggle("attivo", b.dataset.stato === stato));
@@ -408,9 +424,21 @@ function disegnaWidget() {
   if (aperta === lavagnaAperta) return;
   lavagnaAperta = aperta;
   document.body.classList.toggle("con-lavagna", aperta);
-  // piccola in alto al centro: meno punti accesi, se no a quella misura la sfera brucia
-  if (aperta) entita.inquadra(0.44, [0, 0], 0.14); else entita.inquadra(0.3, [0, 0.08], 1);
+  inquadraLavagna();
 }
+
+/**
+ * Con la lavagna la sfera sale piccola in alto al centro (22vh, a 2vh dal bordo), senza che il suo
+ * riquadro cambi misura: la muove l'entità, così il canvas non si ridimensiona a ogni frame e la
+ * sfera non salta. Meno punti accesi da piccola, se no a quella misura brucia.
+ */
+function inquadraLavagna() {
+  if (!lavagnaAperta) { entita.inquadra(0.3, [0, 0.08], 1); return; }
+  const w = innerWidth, h = innerHeight;
+  const lato = 0.22 * h, alto = 0.02 * h;
+  entita.inquadra((0.44 * lato) / Math.min(w, h), [0, 1 - (2 * (alto + lato / 2)) / h], 0.14);
+}
+addEventListener("resize", () => { if (lavagnaAperta) inquadraLavagna(); });
 
 function orologio() {
   const ora = new Date();
@@ -432,7 +460,7 @@ function aspetto(a: InfoAspetto) {
     return;
   }
   applicaColori(a.colori);
-  mostraStato(statoOra, $("testo-etichetta").textContent ?? undefined);
+  mostraStato(statoOra, etichettaOra || undefined);
   document.body.classList.toggle("senza-pannelli", !a.pannelli);
   ultimoAspetto = a;
   if (inMemoria) return;

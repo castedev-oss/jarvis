@@ -57,6 +57,14 @@ export const MODI: Record<Stato, Modo> = {
 };
 
 const DURATA_MORPH = 1.1; // secondi: cambi di forma lenti (feedback del mock)
+/**
+ * Una forma resta almeno tanto (s) prima di cambiare ancora: l'agente passa da ragiona a file a
+ * terminale anche tre volte al secondo, e ogni cambio faceva ripartire il morph da capo (la nuvola
+ * tremava senza mai arrivare). Nel frattempo vale solo l'ultima forma chiesta.
+ */
+const SOSTA_FORMA = 0.75;
+/** Quanto ci mettono la grandezza e la posizione della sfera ad arrivare (s), con partenza e arrivo dolci. */
+const DURATA_INQUADRA = 0.8;
 const MAX_ONDE = 8;
 /** campioni di volume del microfono nella forma d'onda (~31 al secondo: poco più di un secondo) */
 const STORIA = 40;
@@ -231,6 +239,16 @@ export class Entita {
 
   private densita = 1;
   private densitaT = 1;
+  // grandezza e posizione della sfera: correnti e obiettivo, così salire piccola in alto è un movimento
+  private raggio: number;
+  private raggioT: number;
+  private centro: [number, number];
+  private centroT: [number, number];
+  private daRaggio = 0;
+  private daCentro: [number, number] = [0, 0];
+  private inquadraDa = -1;
+  private formaInAttesa: NomeForma | null = null;
+  private ultimoCambio = -10;
   private raf = 0;
   private attiva = false;
   private ultimo = 0;
@@ -238,6 +256,9 @@ export class Entita {
 
   constructor(private contenitore: HTMLElement, private opz: OpzioniEntita) {
     this.n = opz.punti;
+    this.raggio = this.raggioT = opz.raggio ?? 0.44;
+    this.centro = [...(opz.centro ?? [0, 0])];
+    this.centroT = [...this.centro];
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, premultipliedAlpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -289,13 +310,23 @@ export class Entita {
     this.tick = this.tick.bind(this);
   }
 
+  private w = 1;
+  private h = 1;
+
   private ridimensiona() {
-    const w = this.contenitore.clientWidth || 1, h = this.contenitore.clientHeight || 1;
-    this.renderer.setSize(w, h, false);
-    const dpr = this.renderer.getPixelRatio();
-    const R = Math.min(w, h) * (this.opz.raggio ?? 0.44);
+    this.w = this.contenitore.clientWidth || 1;
+    this.h = this.contenitore.clientHeight || 1;
+    this.renderer.setSize(this.w, this.h, false);
+    this.u.uDpr!.value = this.renderer.getPixelRatio();
+    this.scala();
+  }
+
+  /** Grandezza della sfera nel riquadro (dal raggio corrente): ogni frame mentre si sposta. */
+  private scala() {
+    const { w, h } = this;
+    const R = Math.min(w, h) * this.raggio;
     (this.u.uScala!.value as THREE.Vector2).set(R / (w / 2), R / (h / 2));
-    this.u.uDpr!.value = dpr;
+    (this.u.uCentro!.value as THREE.Vector2).set(this.centro[0], this.centro[1]);
     // punti un po' più grossi quando la sfera è grande ma i punti sono pochi
     this.u.uPunto!.value = Math.max(1, Math.min(2.2, Math.sqrt((R * R * 0.094) / this.n) * 0.9));
   }
@@ -305,10 +336,13 @@ export class Entita {
    * in un riquadro piccolo servono meno punti, se no la luce sommata satura.
    */
   inquadra(raggio: number, centro: [number, number], densita = 1) {
-    this.opz.raggio = raggio;
-    (this.u.uCentro!.value as THREE.Vector2).set(centro[0], centro[1]);
+    // ci arriva con calma nel tick: niente salti, il riquadro resta lo stesso (niente canvas ridimensionato)
+    this.daRaggio = this.raggio;
+    this.daCentro = [...this.centro];
+    this.raggioT = raggio;
+    this.centroT = [centro[0], centro[1]];
+    this.inquadraDa = performance.now() / 1000;
     this.densitaT = densita;
-    this.ridimensiona();
   }
 
   /** Forma a riposo: il logo dell'utente (punti già campionati) o, con null, una delle forme (la sfera di base). */
@@ -327,7 +361,16 @@ export class Entita {
     this.stato = stato;
     const m = MODI[stato];
     if (m.errore) this.erroreDa = this.ultimo;
-    this.vaiA(m.forma);
+    this.chiediForma(m.forma);
+  }
+
+  /** La forma cambia subito se l'ultima è lì da un po', se no appena ha finito la sosta. */
+  private chiediForma(forma: NomeForma) {
+    if (forma === this.forma) { this.formaInAttesa = null; return; }
+    const ora = performance.now() / 1000;
+    if (ora - this.ultimoCambio < SOSTA_FORMA) { this.formaInAttesa = forma; return; }
+    this.formaInAttesa = null;
+    this.vaiA(forma);
   }
 
   private vaiA(forma: NomeForma) {
@@ -346,6 +389,7 @@ export class Entita {
       this.geo.attributes.aTo!.needsUpdate = true;
       this.forma = forma;
       this.mix = 0;
+      this.ultimoCambio = performance.now() / 1000;
     }
   }
 
@@ -402,11 +446,24 @@ export class Entita {
 
     // a riposo basta mezzo frame rate
     this.frame++;
-    const leggero = this.stato === "riposo" && this.mix >= 1 && this.parlaUtente < 0.001 && !this.parlaUtenteT;
+    const leggero = this.stato === "riposo" && this.mix >= 1 && this.parlaUtente < 0.001 && !this.parlaUtenteT
+      && !this.formaInAttesa && this.inquadraDa < 0;
     if (leggero && this.frame % 2 === 1) return;
     const passo = leggero ? dt * 2 : dt;
 
-    const ease = (da: number, a: number, vel: number) => da + (a - da) * Math.min(1, passo * vel);
+    // smorzamento esponenziale: lo stesso movimento a 60 e a 120 Hz, e anche con un frame saltato
+    const ease = (da: number, a: number, vel: number) => da + (a - da) * (1 - Math.exp(-passo * vel));
+    if (this.formaInAttesa && t - this.ultimoCambio >= SOSTA_FORMA) { const f = this.formaInAttesa; this.formaInAttesa = null; this.vaiA(f); }
+    // grandezza e posizione: verso l'obiettivo, poi ferme (niente lavoro quando sono arrivate)
+    if (this.inquadraDa >= 0) {
+      const p = Math.min(1, (t - this.inquadraDa) / DURATA_INQUADRA);
+      // ease in-out cubica: parte piano, accelera, arriva piano
+      const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+      this.raggio = this.daRaggio + (this.raggioT - this.daRaggio) * e;
+      this.centro = [this.daCentro[0] + (this.centroT[0] - this.daCentro[0]) * e, this.daCentro[1] + (this.centroT[1] - this.daCentro[1]) * e];
+      this.scala();
+      if (p >= 1) this.inquadraDa = -1;
+    }
     const colore = this.parlaUtenteT ? COLORI.ascolto : m.colore;
     for (let k = 0; k < 3; k++) this.col[k] = ease(this.col[k]!, colore[k]!, 2.2);
     if (m.piatta) {
