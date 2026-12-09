@@ -60,7 +60,7 @@ Le app non sono firmate (la firma costa e Jarvis non si vende), quindi la prima 
 3. Impostazioni di Sistema, "Privacy e sicurezza": in fondo c'è "Jarvis è stato bloccato"; premi "Apri comunque" e conferma con la password del Mac.
 4. Da lì in poi si apre normalmente. Al primo avvio chiede il microfono: serve per sentirti.
 
-Se preferisci il Terminale, al posto dei passi 2 e 3: `xattr -dr com.apple.quarantine /Applications/Jarvis.app`.
+Se preferisci il Terminale, al posto dei passi 2 e 3: `xattr -dr com.apple.quarantine /Applications/Jarvis.app`. Lo stesso comando serve se macOS dice che Jarvis "è danneggiato" (succedeva con i primi dmg della v0.0.1): premi "Annulla", non cestinarlo, lancia il comando e riaprilo.
 
 **Linux**
 
