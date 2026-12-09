@@ -6,6 +6,7 @@
 // Versione fissata a 1.13.x: la 2.x ha tolto espeak-ng, che serve a Kokoro per l'italiano.
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 
 const piattaforma = `${process.platform === "win32" ? "win" : process.platform}-${process.arch}`;
@@ -54,6 +55,16 @@ export function sherpa(): Addon {
   return addon;
 }
 
+/**
+ * Thread per i modelli pesanti (trascrizione): quasi tutti i core, due li lasciamo all'audio,
+ * all'HUD e all'agente; oltre 8 non si guadagna. Su un M1 Max Whisper turbo passa da 1,45 s
+ * (4 thread) a 1,1 s (6-8 thread) per frase.
+ */
+export function fili(): number {
+  const n = availableParallelism();
+  return n <= 4 ? n : Math.min(8, n - 2);
+}
+
 export class Vad {
   private h: Handle;
   constructor(modello: string, opz: { sogliaSilenzio: number; minParlato: number; maxParlato: number }) {
@@ -95,7 +106,7 @@ export class Whisper {
       modelConfig: {
         whisper: { encoder: `${pre}-encoder.int8.onnx`, decoder: `${pre}-decoder.int8.onnx`, language: lingua, task: "transcribe", tailPaddings: -1 },
         tokens: `${pre}-tokens.txt`,
-        numThreads: 4,
+        numThreads: fili(),
         provider: "cpu",
         debug: 0,
       },
@@ -128,7 +139,7 @@ export class Parakeet {
         transducer: { encoder: join(d, "encoder.int8.onnx"), decoder: join(d, "decoder.int8.onnx"), joiner: join(d, "joiner.int8.onnx") },
         modelType: "nemo_transducer",
         tokens: join(d, "tokens.txt"),
-        numThreads: 4,
+        numThreads: fili(),
         provider: "cpu",
         debug: 0,
       },

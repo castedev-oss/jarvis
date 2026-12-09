@@ -13,9 +13,18 @@ const STORIA = RATE * 40;
 /** Il primo pezzo di voce dove cercare il nome perso, e fino a quanto dura un comando corto (s). */
 const TESTA = Math.round(RATE * 0.9);
 const MAX_COMANDO_CORTO = 6;
+/** Silenzio (s) dopo cui Whisper parte in anticipo, prima che la frase sia chiusa. */
+const SILENZIO_ANTICIPO = 0.3;
 
 /** inizio/fine: quando è stato registrato l'audio (ms, performance.now), per riconoscere l'eco. */
-export interface Sentito { testo: string; durata: number; ms: number; inizio?: number; fine?: number }
+export interface Sentito {
+  testo: string; durata: number;
+  /** quanto si è aspettato il testo dopo la fine della frase */
+  ms: number;
+  inizio?: number; fine?: number;
+  /** il testo era già pronto (trascritto in anticipo, durante la pausa) */
+  anticipo?: boolean;
+}
 type Eventi = { sentito: [Sentito]; voce: [boolean]; pronte: [] };
 
 /**
@@ -35,7 +44,17 @@ export async function ritrovaNome(whisper: { trascrivi(s: Float32Array, rate: nu
 export class Orecchie extends EventEmitter<Eventi> {
   private vad: Vad | null = null;
   private whisper: Whisper | null = null;
-  private coda: { s: Float32Array; inizio: number; fine: number }[] = [];
+  private coda: { s: Float32Array; inizio: number; fine: number; pronto?: Promise<string | null> }[] = [];
+  /**
+   * Trascrizione in anticipo. Il VAD chiude la frase dopo `pausa` secondi di silenzio (1,2 di
+   * base), e solo allora partiva Whisper (circa un secondo). Un secondo VAD, che si accorge di un
+   * silenzio di 0,3 s, fa partire Whisper subito; se poi la frase finisce davvero senza altra voce,
+   * il testo è già pronto o quasi. Se l'utente riprende a parlare, l'anticipo si butta.
+   */
+  private veloce: Vad | null = null;
+  private primoVeloce: number | null = null;
+  private anticipo: { da: number; a: number; risultato: Promise<string | null> } | null = null;
+  private daAnticipare = false;
   private lavoro = false;
   private inVoce = false;
   private attive = false;
@@ -65,6 +84,7 @@ export class Orecchie extends EventEmitter<Eventi> {
   async avvia() {
     if (this.mancanti().length) return false;
     this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: this.pausa, minParlato: 0.15, maxParlato: 20 });
+    this.veloce = this.pausa > SILENZIO_ANTICIPO + 0.2 ? new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: SILENZIO_ANTICIPO, minParlato: 0.1, maxParlato: 20 }) : null;
     this.whisper = await Whisper.crea(percorsoModello(""), this.modello, this.lingua);
     if (!this.attive) audio.on("pcm", this.frame);
     this.attive = true;
@@ -94,9 +114,22 @@ export class Orecchie extends EventEmitter<Eventi> {
     for (let i = 0; i < f.length; i++) this.storia[(this.totale + i) % STORIA] = f[i]!;
     this.totale += f.length;
     this.vad.accetta(f);
+    this.veloce?.accetta(f);
     const voce = this.vad.parla();
     if (voce !== this.inVoce) { this.inVoce = voce; this.emit("voce", voce); }
+    // un silenzio breve dentro la frase: Whisper parte già (o appena è libero)
+    if (this.veloce) {
+      for (const { inizio } of this.veloce.segmenti()) {
+        if (!voce) continue;
+        this.primoVeloce ??= inizio;
+        this.anticipa();
+      }
+    }
     for (const { samples, inizio } of this.vad.segmenti()) {
+      const anticipo = this.anticipo;
+      this.anticipo = null;
+      this.primoVeloce = null;
+      this.daAnticipare = false;
       if (samples.length < RATE * (this.breve() ? 0.15 : 0.3)) continue;
       const da = Math.max(0, inizio - PRIMA, this.totale - STORIA);
       const prima = inizio - da;
@@ -106,9 +139,46 @@ export class Orecchie extends EventEmitter<Eventi> {
       // l'ultimo campione ricevuto è "adesso": da lì si risale all'ora di ogni campione
       const ora = performance.now();
       const quando = (k: number) => ora - ((this.totale - k) / RATE) * 1000;
-      this.coda.push({ s, inizio: quando(da), fine: quando(inizio + samples.length) });
+      // l'anticipo vale se copre tutta la voce della frase (nessuna parola dopo) e parte lì vicino
+      const fine = inizio + samples.length;
+      const vale = anticipo && anticipo.a >= fine - RATE * 0.1 && Math.abs(anticipo.da - da) < RATE * 0.6;
+      this.coda.push({ s, inizio: quando(da), fine: quando(fine), pronto: vale ? anticipo.risultato : undefined });
     }
     void this.trascriviCoda();
+  }
+
+  /** Fa partire Whisper sulla frase fin qui; se è occupato, appena si libera. */
+  private anticipa() {
+    if (this.primoVeloce === null || !this.whisper) return;
+    if (this.lavoro) { this.daAnticipare = true; return; }
+    this.daAnticipare = false;
+    // ha ripreso a parlare: si aspetta il prossimo silenzio, se no Whisper sarebbe occupato proprio alla fine
+    if (this.veloce?.parla()) return;
+    if (this.totale - this.primoVeloce < RATE * (this.breve() ? 0.15 : 0.3)) return;
+    const da = Math.max(0, this.primoVeloce - PRIMA, this.totale - STORIA);
+    const s = this.pezzo(da, this.totale);
+    this.lavoro = true;
+    const risultato = this.elabora(s).catch(() => null).finally(() => {
+      this.lavoro = false;
+      if (this.daAnticipare) this.anticipa();
+      void this.trascriviCoda();
+    });
+    this.anticipo = { da, a: this.totale, risultato };
+    if (process.env.JARVIS_DEBUG_ANTICIPO) console.log(`anticipo da ${(da / RATE).toFixed(2)} a ${(this.totale / RATE).toFixed(2)} s`);
+  }
+
+  /** L'audio della storia tra due indici del flusso. */
+  private pezzo(da: number, a: number) {
+    const s = new Float32Array(a - da);
+    for (let i = 0; i < s.length; i++) s[i] = this.storia[(da + i) % STORIA]!;
+    return s;
+  }
+
+  /** Whisper, senza le ripetizioni, con il nome perso ritrovato; null se non c'è niente da dire. */
+  private async elabora(s: Float32Array): Promise<string | null> {
+    const testo = senzaRipetizioni(await this.whisper!.trascrivi(s, RATE));
+    if (!testo || inventata(testo)) return null;
+    return ritrovaNome(this.whisper!, s, testo, this.serveNome, this.nomeIn);
   }
 
   /** Trascrive un audio intero (un vocale dal telefono), a pezzi da 25 secondi, aspettando che Whisper sia libero. */
@@ -131,23 +201,30 @@ export class Orecchie extends EventEmitter<Eventi> {
   }
 
   /** Dimentica l'audio in attesa (es. mentre Jarvis parla e sentiamo la sua eco). */
-  svuota() { this.coda = []; }
+  svuota() { this.coda = []; this.anticipo = null; this.primoVeloce = null; this.daAnticipare = false; }
 
   private async trascriviCoda() {
-    if (this.lavoro || !this.whisper) return;
+    if (!this.whisper) return;
+    // quelle con il testo già pronto (anticipo) non aspettano Whisper libero
+    while (this.coda[0]?.pronto) {
+      const { s, inizio, fine, pronto } = this.coda.shift()!;
+      const t0 = performance.now();
+      const testo = await pronto;
+      if (testo) this.emit("sentito", { testo, durata: s.length / RATE, ms: Math.round(performance.now() - t0), inizio, fine, anticipo: true });
+    }
+    if (this.lavoro || !this.coda.length) return;
     this.lavoro = true;
     try {
-      while (this.coda.length) {
+      while (this.coda.length && !this.coda[0]!.pronto) {
         const { s, inizio, fine } = this.coda.shift()!;
         const t0 = performance.now();
-        let testo = senzaRipetizioni(await this.whisper.trascrivi(s, RATE));
-        if (!testo || inventata(testo)) continue;
-        testo = await ritrovaNome(this.whisper, s, testo, this.serveNome, this.nomeIn);
-        const ms = Math.round(performance.now() - t0);
-        this.emit("sentito", { testo, durata: s.length / RATE, ms, inizio, fine });
+        const testo = await this.elabora(s);
+        if (testo) this.emit("sentito", { testo, durata: s.length / RATE, ms: Math.round(performance.now() - t0), inizio, fine });
       }
     } finally {
       this.lavoro = false;
     }
+    if (this.daAnticipare) this.anticipa();
+    if (this.coda.length) void this.trascriviCoda();
   }
 }
