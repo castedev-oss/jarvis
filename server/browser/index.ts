@@ -33,12 +33,10 @@ export interface EventiBrowser {
   liberi?: () => boolean;
   /** lavora senza finestra finché non serve l'utente (chi fa partire Chrome) */
   dietro?: (chi: string) => boolean;
-  /** porta davanti il processo di Chrome (pid) sopra lo schermo intero di Jarvis (lo fa il guscio) */
+  /** porta davanti il processo di Chrome (pid): su macOS solo l'app attiva può cedere il primo piano (lo fa il guscio) */
   davanti?: (pid: number) => void;
   /** la finestra serve all'utente (guardare, accedere, una verifica): non si chiude da sola a fine turno */
   serveUtente?: (chi: string) => void;
-  /** Jarvis è a schermo intero: la finestra del capo lo copre tutto (gli va sopra) */
-  sopraSchermo?: () => boolean;
   /** la pagina chiede una verifica anti-robot: la si mette davanti all'utente (come browser_mostra) */
   verifica?: (chi: string) => Promise<string>;
 }
@@ -253,14 +251,6 @@ export class Browser {
         const sc = screen as Screen & { availLeft?: number; availTop?: number };
         return { x: sc.availLeft ?? 0, y: sc.availTop ?? 0, w: sc.availWidth, h: sc.availHeight };
       });
-      // a schermo intero la finestra del capo, da sola, prende tutto lo schermo sopra Jarvis
-      if (this.ev.sopraSchermo?.() && pagine.length === 1 && this.schede.get(CAPO) === pagine[0]) {
-        const { windowId } = (await primo.send("Browser.getWindowForTarget")) as { windowId: number };
-        await primo.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } }).catch(() => {});
-        await primo.send("Browser.setWindowBounds", { windowId, bounds: { left: s.x, top: s.y, width: s.w, height: s.h } });
-        await primo.detach().catch(() => {});
-        return;
-      }
       const m = 16;
       const larga = Math.min(Math.max(900, s.w - Browser.SPAZIO_OVERLAY - m), s.w - 2 * m);
       const alta = s.h - 2 * m;
@@ -727,10 +717,10 @@ export class Browser {
     return null;
   }
 
-  /** La finestra del capo davanti a tutto, anche sopra lo schermo intero di Jarvis. */
+  /** La finestra del capo davanti alle altre app (Jarvis resta sopra, piccolo in alto a destra). */
   private async davanti(p: Page) {
     await p.bringToFront().catch(() => {});
-    if (!this.ev.sopraSchermo?.() || this.nascosto) return;
+    if (this.nascosto) return;
     const pid = await this.pid();
     if (pid) this.ev.davanti?.(pid);
   }

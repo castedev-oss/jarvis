@@ -505,17 +505,17 @@ const sistema = new Sistema(
   (i) => invia({ t: "sistema", ...i }),
 );
 sistema.avvia();
-/** Il browser del capo sta sopra lo schermo intero (e alla fine del turno si chiude, se non serve all'utente). */
+/** Il browser del capo si è aperto mentre Jarvis era a schermo intero: Jarvis è passato al widget in alto a destra, e a fine turno ci torna. */
 let browserSopra = false;
 /** L'utente deve guardare o fare qualcosa nella pagina (mostra, verifica, password): resta aperta. */
 let tieniBrowser = false;
 
-/** Fine del turno: il browser aperto sopra lo schermo intero solo per lavorare si chiude, e Jarvis torna davanti. */
+/** Fine del turno: il browser aperto dallo schermo intero solo per lavorare si chiude, e Jarvis torna a schermo intero. */
 function fineTurnoBrowser() {
   if (!browserSopra || tieniBrowser || !browser.visibile() || !browser.finestre().includes(CAPO)) return;
   void browser.chiudi(CAPO).then(() => {
-    // il browser resta acceso per i membri: Jarvis torna davanti lo stesso
-    if (browserSopra && aSchermoIntero()) { browserSopra = false; guscio({ t: "mostra", vista: "schermo" }); }
+    // il browser resta acceso per i membri: Jarvis torna a schermo intero lo stesso
+    if (browserSopra) { browserSopra = false; guscio({ t: "mostra", vista: "schermo" }); }
   });
 }
 
@@ -538,22 +538,22 @@ const browser: Browser = new Browser(process.env.JARVIS_BROWSER ?? join(datiApp(
   azione: (chi, t) => { if (chi === CAPO) { direttore.azioneBrowser(t); vistaDalVivo(t); } },
   chiuso: (): void => {
     dalVivoTolta = false; togliDalVivo(); direttore.appChiusa();
-    // era sopra lo schermo intero: Jarvis torna davanti
-    if (browserSopra) { browserSopra = false; tieniBrowser = false; if (aSchermoIntero()) guscio({ t: "mostra", vista: "schermo" }); }
+    tieniBrowser = false;
+    // era partito dallo schermo intero: Jarvis ci torna
+    if (browserSopra) { browserSopra = false; guscio({ t: "mostra", vista: "schermo" }); }
   },
-  // a schermo intero il browser gli va sopra, grande quanto lo schermo, e lo schermo intero resta;
-  // senza, Jarvis diventa piccolo in alto a destra accanto alla finestra
+  // mentre Jarvis usa il browser resta sempre in vista: piccolo in alto a destra, con la finestra accanto
   mostra: () => {
     togliDalVivo();
-    if (aSchermoIntero()) { browserSopra = true; return; }
+    if (aSchermoIntero()) browserSopra = true;
     guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" });
   },
-  sopraSchermo: () => aSchermoIntero(),
+  // su macOS solo l'app attiva cede il primo piano: il guscio porta davanti il nostro Chrome
   davanti: (pid) => guscio({ t: "attiva", pid }),
   serveUtente: (chi) => { if (chi === CAPO) tieniBrowser = true; },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
   liberi: () => modoLibero(config.modo),
-  // se l'utente è al computer il capo apre la sua finestra (a schermo intero sopra Jarvis);
+  // se l'utente è al computer il capo apre la sua finestra (Jarvis passa al widget in alto a destra);
   // dal telefono o dall'agenda dietro le quinte, e la pagina va sulla lavagna; membri e operai sempre dietro
   dietro: (chi) => config.browser !== "davanti" && (chi !== CAPO || !direttore.dalComputer()),
   // membri e operai non hanno lo schermo: lo dicono all'agente, che lo passa al capo
