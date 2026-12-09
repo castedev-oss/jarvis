@@ -2,7 +2,7 @@
 // una voce sintetica, sporcata con del rumore, trascritta da Whisper e passata al
 // riconoscimento del nome e dei comandi locali, come succede con il microfono.
 //
-// Uso: bun server/prove/parlato.ts <cartella modelli> [--whisper small] [--voci Alice]
+// Uso: bun server/prove/parlato.ts <cartella modelli> [--whisper small] [--trascrittore parakeet] [--voci Alice]
 //        [--rumore 0,20] [--soglia 0.8]
 //   --voci    voci del sistema (macOS: say; Windows: SAPI; Linux: espeak-ng) e/o di Kokoro
 //             (im_nicola, if_sara) se Kokoro è nella cartella dei modelli. Su macOS Alice è la
@@ -14,7 +14,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifica } from "../direttore.ts";
-import { Kokoro, Whisper } from "../nativo/sherpa.ts";
+import { Kokoro, Parakeet, Whisper } from "../nativo/sherpa.ts";
 import { ritrovaNome } from "../orecchie/index.ts";
 import { normalizza, senzaRipetizioni, trovaNome } from "../orecchie/nome.ts";
 import { leggiWav, ricampiona } from "../voce/audio.ts";
@@ -82,8 +82,12 @@ function giudica(c: Caso, sentito: string): string | null {
   return mancano.length ? `mancano: ${mancano.join(", ")}` : null;
 }
 
-const whisper = await Whisper.crea(M, modello, "it");
-console.log(`whisper ${modello}, voci ${voci.join(", ")}, rumore ${rumori.map((r) => (r ? `${r} dB` : "pulito")).join(", ")}\n`);
+// --trascrittore parakeet: Parakeet v3 al posto di Whisper (la cartella dei modelli deve averlo)
+const trascrittore = opz("trascrittore", "whisper");
+const whisper = trascrittore === "parakeet" ? await Parakeet.crea(M) : await Whisper.crea(M, modello, "it");
+let msTot = 0, chiamate = 0;
+const misurato = { trascrivi: async (a: Float32Array, r: number) => { const t0 = performance.now(); const t = await whisper.trascrivi(a, r); msTot += performance.now() - t0; chiamate++; return t; } };
+console.log(`${trascrittore === "parakeet" ? "parakeet v3" : `whisper ${modello}`}, voci ${voci.join(", ")}, rumore ${rumori.map((r) => (r ? `${r} dB` : "pulito")).join(", ")}\n`);
 let ok = 0, tot = 0;
 const errori: string[] = [];
 for (const voce of voci) {
@@ -92,8 +96,8 @@ for (const voce of voci) {
     for (const c of CASI) {
       const audio = sporca(await dici(c.frase, voce), snr);
       // come le orecchie: niente ripetizioni, e il nome perso cercato nel primo secondo
-      const prima = senzaRipetizioni(await whisper.trascrivi(audio, 16000));
-      const sentito = await ritrovaNome(whisper, audio, prima, (t) => !trovaNome(t, "Jarvis").trovato, (t) => (trovaNome(t, "Jarvis").trovato ? "Jarvis" : null));
+      const prima = senzaRipetizioni(await misurato.trascrivi(audio, 16000));
+      const sentito = await ritrovaNome(misurato, audio, prima, (t) => !trovaNome(t, "Jarvis").trovato, (t) => (trovaNome(t, "Jarvis").trovato ? "Jarvis" : null));
       const errore = giudica(c, sentito);
       tot++;
       if (!errore) { ok++; okQui++; continue; }
@@ -103,6 +107,6 @@ for (const voce of voci) {
   }
 }
 rmSync(tmp, { recursive: true, force: true });
-console.log(`\nriusciti ${ok}/${tot} (${Math.round((ok / tot) * 100)}%)`);
+console.log(`\nriusciti ${ok}/${tot} (${Math.round((ok / tot) * 100)}%), ${Math.round(msTot / chiamate)} ms per trascrizione (${chiamate})`);
 if (errori.length) console.log(`\nsbagliati:\n${errori.join("\n")}`);
 process.exit(ok / tot >= soglia ? 0 : 1);
