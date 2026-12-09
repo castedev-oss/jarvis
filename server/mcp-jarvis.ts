@@ -99,6 +99,7 @@ export const STRUMENTI = [
       type: "object",
       properties: {
         squadra: { type: "string", description: "Nome della squadra, es. 'vendite'." },
+        obiettivo: { type: "string", description: "Facoltativo: a cosa lavora tutta la squadra, es. 'portare 30 clienti nuovi entro marzo'. Lo leggono tutti i membri." },
         membri: {
           type: "array",
           items: {

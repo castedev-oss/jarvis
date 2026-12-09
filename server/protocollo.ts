@@ -44,7 +44,7 @@ export interface InfoMembro {
   passi: ("fatto" | "in_corso" | "da_fare")[];
   nomiPassi?: string[];
 }
-export interface InfoSquadra { id: string; nome: string; membri: InfoMembro[] }
+export interface InfoSquadra { id: string; nome: string; obiettivo?: string; membri: InfoMembro[] }
 
 /** Consumi degli agenti e limiti dell'abbonamento del cervello attivo. */
 export interface ContoConsumi { turni: number; token: number; costo: number }

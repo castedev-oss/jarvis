@@ -110,7 +110,7 @@ const server = Bun.serve({
       membro: (token) => squadre.diToken(token) ?? operai.diToken(token),
       consumi: () => consumi.testo(),
       squadra: async (azione, a) => {
-        if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : []);
+        if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : [], typeof a.obiettivo === "string" ? a.obiettivo : undefined);
         if (azione === "assegna") return squadre.assegna(String(a.squadra ?? ""), String(a.membro ?? ""), String(a.compito ?? ""));
         if (azione === "togli") {
           const r = await squadre.togli(String(a.squadra ?? ""), a.membro ? String(a.membro) : undefined);

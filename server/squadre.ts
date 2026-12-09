@@ -15,7 +15,7 @@ import type { Cervello } from "./agenti.ts";
 import type { InfoMembro, InfoSquadra } from "./protocollo.ts";
 
 export interface DefMembro { nome: string; ruolo: string; istruzioni: string }
-interface DefSquadra { nome: string; membri: DefMembro[] }
+interface DefSquadra { nome: string; membri: DefMembro[]; /** a cosa lavora tutta la squadra */ obiettivo?: string }
 
 interface Compito {
   testo: string;
@@ -86,10 +86,11 @@ export function slug(s: string) {
 }
 
 /** Chi è e come lavora un membro: va nel system prompt e nei suoi CLAUDE.md / AGENTS.md. */
-export function istruzioniMembro(m: DefMembro, squadra: string, capo: string, lingua: string) {
+export function istruzioniMembro(m: DefMembro, squadra: string, capo: string, lingua: string, obiettivo = "") {
   const l = LINGUE[lingua] ?? `la lingua con codice "${lingua}"`;
   return [
     `Sei ${m.nome}, membro della squadra "${squadra}" di ${capo}, l'assistente vocale dell'utente. Il tuo ruolo: ${m.ruolo}.`,
+    obiettivo.trim() ? `L'obiettivo di tutta la squadra: ${obiettivo.trim()}. Ogni compito serve a questo; se vedi qualcosa che lo aiuta, dillo nel risultato.` : "",
     m.istruzioni.trim() ? `Istruzioni del tuo ruolo:\n${m.istruzioni.trim()}` : "",
     `Lavori in background: l'utente non legge i tuoi passaggi. Il tuo ultimo messaggio è il risultato e ${capo} lo riferisce a voce: breve (due o quattro frasi), in ${l}, senza markdown.`,
     `Questa cartella è tua. memoria.md è la tua memoria: leggila all'inizio di ogni compito e aggiungi quello che conviene ricordare la prossima volta (anche con lo strumento ricorda).`,
@@ -119,18 +120,19 @@ export class Squadre {
       try {
         const s = JSON.parse(readFileSync(f, "utf8")) as DefSquadra;
         if (!s?.nome || !Array.isArray(s.membri)) continue;
-        this.squadre.set(d.name, { nome: String(s.nome), membri: s.membri.slice(0, MAX_MEMBRI).map((m) => ({ nome: String(m.nome), ruolo: String(m.ruolo ?? ""), istruzioni: String(m.istruzioni ?? "") })) });
+        this.squadre.set(d.name, { nome: String(s.nome), obiettivo: typeof s.obiettivo === "string" ? s.obiettivo.slice(0, 600) : undefined, membri: s.membri.slice(0, MAX_MEMBRI).map((m) => ({ nome: String(m.nome), ruolo: String(m.ruolo ?? ""), istruzioni: String(m.istruzioni ?? "") })) });
         for (const m of this.squadre.get(d.name)!.membri) this.prepara(d.name, m);
       } catch { /* squadra.json rotto: la si salta */ }
     }
   }
 
   /** Crea la squadra o aggiunge/aggiorna i membri (stesso nome = stesso membro). */
-  crea(nome: string, membri: DefMembro[]): string {
+  crea(nome: string, membri: DefMembro[], obiettivo?: string): string {
     const id = slug(nome);
     if (!id) throw new Error("serve il nome della squadra");
     if (!membri.length) throw new Error("serve almeno un membro: {nome, ruolo, istruzioni}");
-    const s = this.squadre.get(id) ?? { nome: nome.trim(), membri: [] };
+    const s: DefSquadra = this.squadre.get(id) ?? { nome: nome.trim(), membri: [] };
+    if (typeof obiettivo === "string" && obiettivo.trim()) s.obiettivo = obiettivo.trim().slice(0, 600);
     for (const m of membri) {
       const def = { nome: String(m.nome ?? "").trim().slice(0, 40), ruolo: String(m.ruolo ?? "").trim().slice(0, 200), istruzioni: String(m.istruzioni ?? "").trim().slice(0, 4000) };
       if (!slug(def.nome)) throw new Error("ogni membro ha bisogno di un nome");
@@ -155,7 +157,7 @@ export class Squadre {
     const dentro = relative(this.base, resolve(cartella));
     if (dentro.startsWith("..")) throw new Error("cartella fuori da squadre/");
     mkdirSync(cartella, { recursive: true });
-    const testo = istruzioniMembro(def, this.squadre.get(squadra)?.nome ?? squadra, this.o.nomeCapo(), this.o.lingua());
+    const testo = istruzioniMembro(def, this.squadre.get(squadra)?.nome ?? squadra, this.o.nomeCapo(), this.o.lingua(), this.squadre.get(squadra)?.obiettivo);
     for (const f of ["CLAUDE.md", "AGENTS.md"]) writeFileSync(join(cartella, f), `${testo}\n`);
     const mem = join(cartella, "memoria.md");
     if (!existsSync(mem)) writeFileSync(mem, `# Memoria di ${def.nome}\n\n`);
@@ -332,7 +334,7 @@ export class Squadre {
     try {
       await agente.avvia();
       const mcp = this.o.mcp(m.token, agente.mcpHttp);
-      const istruzioni = istruzioniMembro(m, this.squadre.get(m.squadra)?.nome ?? m.squadra, this.o.nomeCapo(), this.o.lingua());
+      const istruzioni = istruzioniMembro(m, this.squadre.get(m.squadra)?.nome ?? m.squadra, this.o.nomeCapo(), this.o.lingua(), this.squadre.get(m.squadra)?.obiettivo);
       const firma = this.firma(m, istruzioni);
       const salvate = this.leggiSessioni();
       const s = salvate[m.id];
@@ -405,14 +407,14 @@ export class Squadre {
   }
 
   info(): InfoSquadra[] {
-    return [...this.squadre.entries()].map(([id, s]) => ({ id, nome: s.nome, membri: this.diSquadra(id).map((m) => this.info1(m)) }));
+    return [...this.squadre.entries()].map(([id, s]) => ({ id, nome: s.nome, obiettivo: s.obiettivo, membri: this.diSquadra(id).map((m) => this.info1(m)) }));
   }
 
   private aggiorna() { this.ev.aggiorna(this.info()); }
 
   stato(): string {
     if (!this.squadre.size) return "Nessuna squadra. Si crea con squadra_crea.";
-    return this.info().map((s) => [`Squadra «${s.nome}» (squadre/${s.id}):`, ...s.membri.map((m) =>
+    return this.info().map((s) => [`Squadra «${s.nome}» (squadre/${s.id})${s.obiettivo ? `, obiettivo: ${s.obiettivo}` : ""}:`, ...s.membri.map((m) =>
       `- ${m.nome}, ${m.ruolo}: ${m.stato}${m.compito ? `, su «${m.compito.slice(0, 80)}»` : ""}${m.coda ? `, ${m.coda} in coda` : ""}${m.risultato && !m.compito ? `. Ultimo risultato: ${m.risultato.slice(0, 160)}` : ""}`)].join("\n")).join("\n\n");
   }
 

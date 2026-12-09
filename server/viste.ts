@@ -94,7 +94,7 @@ export function vistaSquadre(squadre: InfoSquadra[]): DefWidget[] {
   const larghezza = squadre.length === 1 ? 12 : squadre.length === 2 ? 6 : 4;
   for (const s of squadre.slice(0, 6)) {
     w.push({
-      id: `squadre-${s.id}`.slice(0, 40), tipo: "compiti", titolo: s.nome, sottotitolo: `${s.membri.length} ${s.membri.length === 1 ? "membro" : "membri"}`, larghezza, altezza: 3,
+      id: `squadre-${s.id}`.slice(0, 40), tipo: "compiti", titolo: s.nome, sottotitolo: s.obiettivo ? `obiettivo: ${s.obiettivo}` : `${s.membri.length} ${s.membri.length === 1 ? "membro" : "membri"}`, larghezza, altezza: 3,
       dati: {
         voci: s.membri.map((m) => ({
           testo: `${m.nome}, ${m.ruolo}`,

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gestisciMcp, STRUMENTI, STRUMENTI_MEMBRO, TOKEN_MCP, type Strumenti } from "./mcp-jarvis.ts";
-import { NIENTE, Squadre } from "./squadre.ts";
+import { istruzioniMembro, NIENTE, Squadre } from "./squadre.ts";
 import type { InfoSquadra } from "./protocollo.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-squadre-"));
@@ -111,4 +111,10 @@ test("MCP: ogni membro ha il suo token e solo i suoi strumenti", async () => {
   expect(vietato.result.isError).toBe(true);
   expect(chiamate).toEqual(["ads/ada apri"]);
   expect((await rpc("sbagliato", "tools/list")).status).toBe(401);
+});
+
+test("obiettivo della squadra: nelle istruzioni di ogni membro", () => {
+  const t = istruzioniMembro({ nome: "Ada", ruolo: "ads", istruzioni: "" }, "vendite", "Jarvis", "it", "30 clienti nuovi entro marzo");
+  expect(t).toContain("obiettivo di tutta la squadra: 30 clienti nuovi entro marzo");
+  expect(istruzioniMembro({ nome: "Ada", ruolo: "ads", istruzioni: "" }, "vendite", "Jarvis", "it")).not.toContain("obiettivo");
 });
