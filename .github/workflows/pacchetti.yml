@@ -70,8 +70,10 @@ jobs:
             app/src-tauri/target/release/bundle/msi/*.msi
 
   # solo con un tag v*: i pacchetti di tutti i sistemi nella Release del tag
+  # anche se un sistema non è partito (GitHub a volte non trova un Mac Apple Silicon libero e
+  # annulla dopo 15 minuti): gli altri pacchetti finiscono lo stesso nella Release
   rilascio:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
     needs: pacchetti
     runs-on: ubuntu-latest
     permissions:
