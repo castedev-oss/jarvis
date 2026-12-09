@@ -184,7 +184,7 @@ Jarvis si usa anche da Telegram, quando non sei al computer: scrivi o mandi un v
 2. In Impostazioni, Telefono, incolla il token: compare un codice di sei cifre.
 3. Apri la chat col tuo bot e scrivi il codice. Da quel momento il bot risponde solo a te; gli altri vengono ignorati.
 
-I vocali li trascrive Whisper sul computer (serve `ffmpeg`, su Mac `brew install ffmpeg`). Foto e file che mandi finiscono in `telefono/` nella cartella di lavoro, la posizione arriva all'agente come coordinate. Se è acceso "Permessi e annunci sul telefono", le domande di permesso arrivano anche lì (rispondi sì, no o sempre, hai dieci minuti) e così i lavori finiti degli operai e delle squadre e le abitudini dell'agenda. `/stop` ferma il lavoro in corso. Nessuna porta aperta: Jarvis chiede lui a Telegram se ci sono messaggi nuovi.
+I vocali li trascrive Whisper sul computer (serve `ffmpeg`, su Mac `brew install ffmpeg`). Foto e file che mandi finiscono in `telefono/` nella cartella di lavoro, la posizione arriva all'agente come coordinate. Se è acceso "Permessi e annunci sul telefono", le domande di permesso arrivano anche lì (rispondi sì, no o sempre, hai dieci minuti) e così i lavori finiti degli operai e delle squadre e le abitudini dell'agenda. `/stop` ferma il lavoro in corso. Se mandi un vocale, la risposta arriva scritta e poi anche come vocale con la voce di Jarvis (si spegne nelle Impostazioni). Nessuna porta aperta: Jarvis chiede lui a Telegram se ci sono messaggi nuovi.
 
 ### Chiavi di Jarvis
 

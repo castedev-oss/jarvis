@@ -343,11 +343,29 @@ async function audioDa(dati: Uint8Array): Promise<Float32Array> {
   return out;
 }
 
-const canaleTelefono: Canale = {
-  nome: "telefono",
-  rispondi: (testo) => void telegram.scrivi(testo),
-  scrivendo: () => void telegram.scrivendo(),
-};
+/** Una risposta come vocale: la voce di Jarvis, in OGG Opus con ffmpeg. Le risposte lunghe restano solo scritte. */
+async function rispondiAVoce(testo: string) {
+  const ff = Bun.which("ffmpeg");
+  const t = testo.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+  if (!ff || !t || t.length > 900) return;
+  try {
+    const clip = await voce.clip(t);
+    const proc = Bun.spawn([ff, "-loglevel", "error", "-f", "f32le", "-ar", String(clip.rate), "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1"], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+    proc.stdin.write(new Uint8Array(clip.samples.buffer, clip.samples.byteOffset, clip.samples.byteLength));
+    await proc.stdin.end();
+    const ogg = new Uint8Array(await new Response(proc.stdout).arrayBuffer());
+    if ((await proc.exited) === 0 && ogg.length) await telegram.vocale(ogg);
+  } catch (e) { console.error("telegram: vocale:", e instanceof Error ? e.message : e); }
+}
+
+function canaleTelefono(vocale: boolean): Canale {
+  return {
+    nome: "telefono",
+    // prima il testo (arriva subito), poi il vocale se il messaggio era un vocale
+    rispondi: (testo) => { void telegram.scrivi(testo).then(() => (vocale && config.telegram.vocale ? rispondiAVoce(testo) : undefined)); },
+    scrivendo: () => void telegram.scrivendo(),
+  };
+}
 
 async function dalTelefono(m: MessaggioTelefono) {
   const parti: string[] = [];
@@ -378,7 +396,7 @@ async function dalTelefono(m: MessaggioTelefono) {
   if (/^\/start\b/i.test(testo)) { void telegram.scrivi("Ci sono. Scrivimi o mandami un vocale."); return; }
   void direttore.esegui(
     `${testo}\n\n(Messaggio dal telefono: l'utente non è al computer e leggerà la risposta per iscritto, quindi puoi usare elenchi brevi e link; non mostrare niente sullo schermo a meno che lo chieda.)`,
-    false, canaleTelefono);
+    false, canaleTelefono(!!m.vocale));
 }
 
 const operai: Operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
@@ -537,6 +555,7 @@ function infoImpostazioni() {
       codice: config.telegram.chat ? "" : codiceTelefono,
       chi: config.telegram.chi,
       annunci: config.telegram.annunci,
+      vocale: config.telegram.vocale,
       ffmpeg: !!Bun.which("ffmpeg"),
     },
   };
@@ -731,6 +750,11 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       break;
     case "telefono-scollega":
       config = { ...config, telegram: { ...config.telegram, chat: 0, chi: "" } };
+      scriviConfig(config);
+      rispondi(infoImpostazioni());
+      break;
+    case "telefono-vocale":
+      config = { ...config, telegram: { ...config.telegram, vocale: !!c.attivo } };
       scriviConfig(config);
       rispondi(infoImpostazioni());
       break;

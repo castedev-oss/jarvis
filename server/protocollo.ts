@@ -109,6 +109,7 @@ export interface InfoTelefono {
   codice: string;
   chi: string;
   annunci: boolean;
+  vocale: boolean;
   ffmpeg: boolean;
 }
 
@@ -199,6 +200,7 @@ export type Comando =
   | { t: "telefono-token"; valore: string }
   | { t: "telefono-scollega" }
   | { t: "telefono-annunci"; attivo: boolean }
+  | { t: "telefono-vocale"; attivo: boolean }
   | { t: "connettore-togli"; nome: string }
   | { t: "chiave"; nome: string; valore: string }
   | { t: "prova-voce"; testo?: string }

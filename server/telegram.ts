@@ -163,6 +163,19 @@ export class Telegram {
     }
   }
 
+  /** Manda un vocale (OGG Opus) alla chat collegata. */
+  async vocale(ogg: Uint8Array, chat = this.d.chat()) {
+    const token = this.d.token();
+    if (!this.acceso || !chat || !token) return;
+    const f = new FormData();
+    f.append("chat_id", String(chat));
+    f.append("voice", new Blob([new Uint8Array(ogg)], { type: "audio/ogg" }), "jarvis.ogg");
+    try {
+      const r = await fetch(`${API}/bot${token}/sendVoice`, { method: "POST", body: f, signal: AbortSignal.timeout(60_000) });
+      if (!r.ok) console.error(`telegram: vocale ${r.status}`);
+    } catch { console.error("telegram: vocale non inviato"); }
+  }
+
   /** "sta scrivendo..." nella chat: dura 5 secondi, va ripetuto. */
   async scrivendo(chat = this.d.chat()) {
     if (!this.acceso || !chat) return;

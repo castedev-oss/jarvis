@@ -257,6 +257,7 @@ function mostraTelefono(t: InfoTelefono) {
   $("tel-stato").classList.toggle("ok", s.t === "attivo" && !!t.chi);
   $("tel-scollega").hidden = !t.chi;
   $<HTMLInputElement>("tel-annunci").checked = t.annunci;
+  $<HTMLInputElement>("tel-vocale").checked = t.vocale;
   $("tel-ffmpeg").hidden = t.ffmpeg;
   $<HTMLInputElement>("tel-token-valore").placeholder = t.token ? "salvato: scrivine uno nuovo per cambiarlo" : "123456:ABC...";
 }
@@ -272,6 +273,7 @@ function moduloTelefono() {
     avviso("token salvato");
   };
   $("tel-scollega").onclick = () => invia({ t: "telefono-scollega" });
+  $<HTMLInputElement>("tel-vocale").onchange = (e) => invia({ t: "telefono-vocale", attivo: (e.target as HTMLInputElement).checked });
   $<HTMLInputElement>("tel-annunci").onchange = (e) => invia({ t: "telefono-annunci", attivo: (e.target as HTMLInputElement).checked });
 }
 

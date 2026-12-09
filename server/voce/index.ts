@@ -48,6 +48,9 @@ export class Voce {
     for (const f of frasi) if (!this.cache.has(f)) this.cache.set(f, await this.motore.genera(f));
   }
 
+  /** L'audio di una frase senza suonarlo (il vocale per il telefono). */
+  clip(testo: string): Promise<Clip> { return this.genera(testo); }
+
   private async genera(testo: string) {
     return this.cache.get(testo) ?? this.motore.genera(testo);
   }

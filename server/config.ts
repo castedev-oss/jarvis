@@ -69,6 +69,8 @@ export interface Config {
     chi: string;
     /** anche permessi e annunci sul telefono, oltre alle risposte */
     annunci: boolean;
+    /** a un vocale si risponde anche con un vocale (serve ffmpeg) */
+    vocale: boolean;
   };
 }
 
@@ -102,7 +104,7 @@ export const DEFAULT: Config = {
   personalita: "maggiordomo",
   personalita_testo: "",
   connettori: [],
-  telegram: { chat: 0, chi: "", annunci: true },
+  telegram: { chat: 0, chi: "", annunci: true, vocale: true },
 };
 
 export function limitaPausa(v: unknown) {
@@ -307,7 +309,7 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   if (q.voce === "descritta") config.qwen = { voce: /femminile/i.test(q.descrizione ?? "") ? "assistente" : "maggiordomo" };
   config.connettori = leggiConnettori(config.connettori);
   const tg = (config.telegram ?? {}) as Partial<Config["telegram"]>;
-  config.telegram = { chat: Number.isSafeInteger(tg.chat) ? tg.chat! : 0, chi: typeof tg.chi === "string" ? tg.chi.slice(0, 80) : "", annunci: tg.annunci !== false };
+  config.telegram = { chat: Number.isSafeInteger(tg.chat) ? tg.chat! : 0, chi: typeof tg.chi === "string" ? tg.chi.slice(0, 80) : "", annunci: tg.annunci !== false, vocale: tg.vocale !== false };
   config.velocita = limitaVelocita(config.velocita);
   config.pausa = limitaPausa(config.pausa);
   return { config, p, nuova };
