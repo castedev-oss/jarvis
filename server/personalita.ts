@@ -24,7 +24,19 @@ export interface Frasi {
   operaio: (progetto: string, ok: boolean) => string;
   pronto: (nome: string) => string;
   provaVoce: string;
+  /** la prima chiamata dopo tanto tempo: il saluto dell'ora, e il prossimo impegno se c'è */
+  saluto: (momento: Momento, prossimo?: string) => string;
 }
+
+export type Momento = "mattina" | "pomeriggio" | "sera" | "notte";
+
+/** Il momento della giornata, per il saluto. */
+export function momento(d = new Date()): Momento {
+  const h = d.getHours();
+  return h >= 5 && h < 13 ? "mattina" : h >= 13 && h < 18 ? "pomeriggio" : h >= 18 && h < 23 ? "sera" : "notte";
+}
+
+const BUON: Record<Momento, string> = { mattina: "Buongiorno", pomeriggio: "Buon pomeriggio", sera: "Buonasera", notte: "Ancora sveglio" };
 
 const NEUTRE: Frasi = {
   si: "Sì?",
@@ -44,6 +56,7 @@ const NEUTRE: Frasi = {
   operaio: (p, ok) => (ok ? `Il lavoro su ${p} è finito.` : `L'operaio su ${p} si è fermato.`),
   pronto: (n) => `Sono pronto. Quando serve, chiamami: ${n}.`,
   provaVoce: "Ciao. Questa è la mia voce.",
+  saluto: (m, p) => `${BUON[m]}${m === "notte" ? "?" : "."}${p ? ` ${p}.` : ""} Dimmi.`,
 };
 
 export interface Personalita {
@@ -84,6 +97,7 @@ export const PERSONALITA: Personalita[] = [
       operaio: (p, ok) => (ok ? `Signore, il lavoro su ${p} è finito.` : `Signore, l'operaio su ${p} si è fermato.`),
       pronto: (n) => `Sono pronto, signore. Quando le serve, mi chiami: ${n}.`,
       provaVoce: "Buonasera, signore. Questa è la mia voce.",
+      saluto: (m, p) => `${m === "notte" ? "Ancora in piedi, signore?" : `${BUON[m]}, signore.`}${p ? ` Le ricordo: ${p}.` : ""} Mi dica.`,
     },
   },
   {
@@ -105,6 +119,7 @@ export const PERSONALITA: Personalita[] = [
       operaio: (p, ok) => `${p}: ${ok ? "finito" : "fermo"}.`,
       pronto: (n) => `Pronto. Chiamami: ${n}.`,
       provaVoce: "Questa è la mia voce.",
+      saluto: (m, p) => `${m === "notte" ? "Ciao." : `${BUON[m]}.`}${p ? ` ${p}.` : ""}`,
     },
   },
   {
@@ -128,6 +143,7 @@ export const PERSONALITA: Personalita[] = [
       operaio: (p, ok) => (ok ? `Il lavoro su ${p} è finito. Ti racconto com'è andata.` : `L'operaio su ${p} si è fermato. Ecco cosa è successo.`),
       pronto: (n) => `Sono pronto. Quando ti serve qualcosa, chiamami per nome: ${n}, e poi dimmi cosa fare.`,
       provaVoce: "Ciao, questa è la mia voce: se vuoi cambiarla, la scegli qui nelle impostazioni.",
+      saluto: (m, p) => `${m === "notte" ? "Ciao, è tardi!" : `${BUON[m]}!`}${p ? ` Ti ricordo il prossimo impegno di oggi: ${p}.` : " Oggi in agenda non c'è altro."} Dimmi pure cosa ti serve.`,
     },
   },
   {
@@ -154,6 +170,7 @@ export const PERSONALITA: Personalita[] = [
       operaio: (p, ok) => `Lavoro ${p} ${ok ? "finito" : "fermo"}.`,
       pronto: (n) => `Io pronto. Tu chiamare ${n}.`,
       provaVoce: "Ugh. Questa mia voce.",
+      saluto: (m, p) => `${{ mattina: "Ugh. Sole sorgere.", pomeriggio: "Ugh. Sole alto.", sera: "Ugh. Sole andare via.", notte: "Ugh. Luna. Tu non dormire?" }[m]}${p ? ` Dopo: ${p}.` : ""} Tu dire.`,
     },
   },
   {
@@ -179,6 +196,7 @@ export const PERSONALITA: Personalita[] = [
       operaio: (p, ok) => (ok ? `Fatto il lavoro su ${p}!` : `Il lavoro su ${p} si è bloccato.`),
       pronto: (n) => `Eccomi! Quando ti serve, chiamami: ${n}.`,
       provaVoce: "Ciao! Questa è la mia voce.",
+      saluto: (m, p) => `${m === "notte" ? "Ehi, ancora sveglio?" : `Ehi, ${BUON[m].toLowerCase()}!`}${p ? ` Occhio che ${p}.` : ""} Dimmi tutto.`,
     },
   },
   {

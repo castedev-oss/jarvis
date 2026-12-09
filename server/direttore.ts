@@ -15,7 +15,7 @@ import { nomeValido, type Config } from "./config.ts";
 import { guscio } from "./guscio.ts";
 import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
-import { frasiDi, stileDi } from "./personalita.ts";
+import { frasiDi, momento, stileDi } from "./personalita.ts";
 import { vistaChiesta } from "./viste.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
@@ -29,6 +29,8 @@ const FINESTRA_MS = 3000;
 /** Dopo il nome da solo o ⌥Spazio: il comando può arrivare con calma. */
 const FINESTRA_NOME_MS = 5000;
 const ATTESA_PERMESSO_MS = 45000;
+/** Dopo quanto silenzio il nome da solo riceve il saluto dell'ora invece di "Sì?". */
+const PAUSA_SALUTO_MS = 3 * 60 * 60_000;
 /** Un permesso chiesto per iscritto (telefono): si aspetta di più. */
 const ATTESA_SCRITTA_MS = 10 * 60_000;
 /** Risposta a un permesso: sì, no, "sempre" (sì anche le prossime volte) o nessuna. */
@@ -133,6 +135,8 @@ interface Dipendenze {
   contesto?: (comando: string, extra?: string[]) => string;
   /** Comandi, risposte e lavori finiti, per giorno. */
   diario?: Diario;
+  /** Il prossimo impegno di oggi in agenda, per il saluto. */
+  prossimo?: () => string | undefined;
   /** Viste pronte sulla lavagna ("mostrami la memoria", "mostrami le squadre"). */
   vista?: (quale: "memoria" | "squadre") => void;
   /** Il telefono (Telegram): domande di permesso e annunci anche per iscritto. */
@@ -454,11 +458,20 @@ export class Direttore {
       this.finestraFino = Date.now() + FINESTRA_NOME_MS;
       this.aspettaComando = true;
       if (this.timerRisposta) clearTimeout(this.timerRisposta);
-      this.timerRisposta = setTimeout(() => { this.timerRisposta = null; void voce.dici(this.frasi.si); }, ATTESA_SI_SIGNORE_MS);
+      // la prima chiamata dopo tante ore: il saluto dell'ora e il prossimo impegno, non solo "Sì?"
+      const saluta = Date.now() - this.ultimaChiamata > PAUSA_SALUTO_MS;
+      this.ultimaChiamata = Date.now();
+      this.timerRisposta = setTimeout(() => {
+        this.timerRisposta = null;
+        let prossimo: string | undefined;
+        try { prossimo = saluta ? this.d.prossimo?.() : undefined; } catch { /* agenda illeggibile */ }
+        void voce.dici(saluta ? this.frasi.saluto(momento(), prossimo) : this.frasi.si);
+      }, ATTESA_SI_SIGNORE_MS);
       return;
     }
     this.annullaSiSignore();
     this.aspettaComando = false;
+    this.ultimaChiamata = Date.now();
     void this.esegui(comando);
   }
 
@@ -604,6 +617,8 @@ export class Direttore {
 
   /** Il canale del turno in corso (il telefono), se il comando è arrivato da lì. */
   private canaleTurno: Canale | null = null;
+  /** l'ultima volta che l'utente ha chiamato Jarvis: dopo tante ore, il nome da solo riceve un saluto */
+  private ultimaChiamata = 0;
 
   async esegui(comando: string, programmato = false, canale?: Canale) {
     if (!programmato && !canale && this.locale(comando)) return;

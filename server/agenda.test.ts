@@ -102,3 +102,13 @@ test("compiti per un membro: solo 'fai', partono quando quel membro è libero, s
   expect(a.pulisci((_, m) => m !== "Ada").map((i) => i.testo)).toEqual(["Controlla WhatsApp"]);
   expect(a.elenco().map((i) => i.testo)).toEqual(["Riassunto"]);
 });
+
+test("prossimo impegno di oggi, per il saluto", () => {
+  const f = join(mkdtempSync(join(tmpdir(), "jarvis-agenda-")), "a.json");
+  const a = new Agenda(f, () => new Date(2026, 11, 9, 10, 0));
+  expect(a.prossimo()).toBeUndefined();
+  a.aggiungi({ tipo: "abitudine", azione: "di", testo: "Palestra!", ora: "18:00" });
+  a.aggiungi({ tipo: "promemoria", azione: "di", testo: "Call con Rossi.", quando: "2026-12-09T15:30" });
+  a.aggiungi({ tipo: "abitudine", azione: "di", testo: "caffè", ora: "08:00" });
+  expect(a.prossimo()).toBe("alle 15:30, Call con Rossi");
+});

@@ -186,6 +186,28 @@ export class Agenda {
     return out;
   }
 
+  /** Il prossimo impegno di oggi (abitudine o promemoria, non gli intervalli): "alle 15:30: ...". */
+  prossimo(): string | undefined {
+    const adesso = this.ora();
+    const oggi = g(adesso);
+    const ora = hm(adesso);
+    const candidati: { ora: string; testo: string }[] = [];
+    for (const i of this.lista) {
+      if (i.tipo === "abitudine") {
+        if (i.ultimo === oggi || (i.giorni?.length && !i.giorni.includes(adesso.getDay())) || !i.ora || i.ora <= ora) continue;
+        candidati.push({ ora: i.ora, testo: i.testo });
+      } else if (i.tipo === "promemoria" && i.quando?.startsWith(oggi)) {
+        const o = i.quando.slice(11, 16);
+        if (o > ora) candidati.push({ ora: o, testo: i.testo });
+      }
+    }
+    candidati.sort((a, b) => a.ora.localeCompare(b.ora));
+    const c = candidati[0];
+    if (!c) return undefined;
+    const t = c.testo.replace(/\s+/g, " ").trim();
+    return `alle ${c.ora}, ${t.length > 90 ? `${t.slice(0, t.lastIndexOf(" ", 90))}…` : t.replace(/[.!?]+$/, "")}`;
+  }
+
   /** Controlla ogni 20 secondi. */
   avvia(pronto: (i: Impegno) => boolean, parti: (i: Impegno) => void) {
     this.timer ??= setInterval(() => { for (const i of this.scadute(pronto)) parti(i); }, 20_000);

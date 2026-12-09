@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { istruzioniVoce } from "./direttore.ts";
-import { cortesiaDi, frasiDi, personalita, PERSONALITA, stileDi } from "./personalita.ts";
+import { cortesiaDi, frasiDi, momento, personalita, PERSONALITA, stileDi } from "./personalita.ts";
 
 test("personalità: ognuna ha nome, stile e cortesia; la mia usa il testo dell'utente", () => {
   for (const p of PERSONALITA.filter((x) => x.id !== "personalizzata")) {
@@ -37,4 +37,17 @@ describe("frasi fisse", () => {
     for (const id of ["breve", "spiega", "cavernicolo", "amico", "personalizzata"]) expect(frasiDi(id).si).not.toMatch(/signore/i);
     expect(frasiDi("sconosciuta").si).toBe(frasiDi("maggiordomo").si);
   });
+});
+
+test("saluto: momento della giornata e prossimo impegno, in ogni personalità", () => {
+  expect(momento(new Date(2026, 0, 1, 9))).toBe("mattina");
+  expect(momento(new Date(2026, 0, 1, 15))).toBe("pomeriggio");
+  expect(momento(new Date(2026, 0, 1, 20))).toBe("sera");
+  expect(momento(new Date(2026, 0, 1, 2))).toBe("notte");
+  expect(frasiDi("maggiordomo").saluto("mattina", "alle 15:30, call con Rossi")).toBe("Buongiorno, signore. Le ricordo: alle 15:30, call con Rossi. Mi dica.");
+  for (const p of PERSONALITA) for (const m of ["mattina", "pomeriggio", "sera", "notte"] as const) {
+    const t = frasiDi(p.id).saluto(m, "alle 18:00, palestra");
+    expect(t).toContain("18:00");
+    expect(t).not.toMatch(/[—–]/);
+  }
 });

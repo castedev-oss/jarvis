@@ -100,7 +100,7 @@ Puoi rifare la configurazione dalle Impostazioni.
 ## Come si usa
 
 - "Mostrami la memoria": a schermo intero cosa ricorda (ricordi, procedure, giorni di diario, i file e l'ultimo ricordo), con la sfera che diventa un cervello. "Mostrami le squadre" (o "gli agenti"): ogni squadra con i suoi membri, il ruolo e cosa stanno facendo.
-- "Jarvis" da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?" (o come vuole la personalità).
+- "Jarvis" da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?" (o come vuole la personalità). La prima volta dopo qualche ora ti saluta secondo l'ora ("Buon pomeriggio, signore") e ti ricorda il prossimo impegno di oggi, se l'agenda ne ha uno.
 - "Jarvis, ..." con il comando nella stessa frase.
 - ⌥Spazio: come dire il nome. Mentre parla o lavora, lo ferma.
 - Schermo intero: menu della barra → Schermo intero, oppure "Jarvis, schermo intero". Esc o "riduciti" per uscire. Con Aspetto "schermo intero" nelle Impostazioni si apre così a ogni comando. Con più schermi, in Impostazioni, Aspetto, Schermo scegli dove compare Jarvis (overlay, schermo intero e browser); di base è quello dove sta il puntatore. In alto la barra di stato (cervello, batteria, microfono e, se scrivi una città nelle Impostazioni, il meteo da Open-Meteo); a sinistra gli operai con i passi del loro piano; a destra la conversazione e le attività.

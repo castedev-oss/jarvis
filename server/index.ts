@@ -297,6 +297,7 @@ const direttore = new Direttore({
   appAperta: (): boolean => browser.visibile() && browser.finestre().includes(CAPO),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
+  prossimo: () => agenda.prossimo(),
   vista: (quale) => {
     lavagna.pulisci();
     const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info());

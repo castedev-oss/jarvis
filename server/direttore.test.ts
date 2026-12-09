@@ -91,12 +91,15 @@ test("nome, pausa, comando: niente \"Sì, signore?\" se si riprende a parlare", 
   expect(comandi).toEqual(["Apri la posta."]);
 });
 
-test("solo il nome e poi silenzio: \"Sì, signore?\"", async () => {
+test("solo il nome e poi silenzio: la prima volta il saluto dell'ora, poi \"Sì, signore?\"", async () => {
   const { d, dette } = prova();
   d.sentito({ testo: "Ehi Jarvis", durata: 0.7, ms: 300 });
-  expect(dette).not.toContain("Sì, signore?");
+  expect(dette).toHaveLength(0);
   await Bun.sleep(800);
-  expect(dette).toContain("Sì, signore?");
+  expect(dette.at(-1)).toMatch(/^(Buongiorno|Buon pomeriggio|Buonasera), signore\.|^Ancora in piedi/);
+  d.sentito({ testo: "Ehi Jarvis", durata: 0.7, ms: 300 });
+  await Bun.sleep(800);
+  expect(dette.at(-1)).toBe("Sì, signore?");
 });
 
 function conComandi() {
@@ -225,7 +228,7 @@ test("configurazione finita con il nome scritto: il prossimo \"Jarvis\" è una c
   d.sentito({ testo: "Jarvis", durata: 0.6, ms: 300 });
   await Bun.sleep(800);
   expect(dette.some((t) => t.includes("mi chiamo") || t.includes("resto"))).toBe(false);
-  expect(dette).toContain("Sì, signore?");
+  expect(dette.at(-1)).toMatch(/signore|Ancora in piedi/);
 });
 
 test("schermo intero anche sentito male; \"esci dallo schermo intero\" esce", () => {

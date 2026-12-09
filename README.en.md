@@ -102,7 +102,7 @@ You can run the setup again from the settings.
 ## How to use it
 
 - **"Mostrami la memoria"** ("show me your memory"): full screen view of what it remembers (memories, procedures, days of diary, the files and the latest memory), with the sphere turning into a brain. **"Mostrami le squadre"** ("show me the teams", or "the agents"): every team with its members, their role and what they are doing.
-- **"Jarvis" on its own:** it listens for a few seconds without needing the name again. If you stay silent it answers "Sì, signore?" (or whatever fits the chosen personality).
+- **"Jarvis" on its own:** it listens for a few seconds without needing the name again. If you stay silent it answers "Sì, signore?" (or whatever fits the chosen personality). The first time after a few hours it greets you for the time of day ("Buon pomeriggio, signore") and reminds you of your next item for today, if the schedule has one.
 - **"Jarvis, ..."** with the command in the same sentence.
 - **⌥Space** works like saying the name. While Jarvis is talking or working, it stops it.
 - **Full screen:** menu bar, Schermo intero, or say "Jarvis, schermo intero". Press Esc or say "riduciti" to leave. With the "schermo intero" look in the settings it opens like this for every command. With several screens, pick where Jarvis shows up (overlay, full screen and browser) in the settings, under Aspetto, Schermo; by default it is the screen where the pointer is. The layout:
