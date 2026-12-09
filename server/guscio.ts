@@ -20,7 +20,9 @@ export type VersoGuscio =
   | { t: "mic"; acceso: boolean }
   /** lo schermo di Jarvis scelto nelle Impostazioni; vuoto = quello del puntatore */
   | { t: "schermo"; id: string }
-  | { t: "chiedi-schermi" };
+  | { t: "chiedi-schermi" }
+  /** porta davanti un'app per pid (il Chrome di Jarvis sopra lo schermo intero; solo macOS) */
+  | { t: "attiva"; pid: number };
 
 /**
  * Durante la configurazione guidata l'utente guarda quella finestra: overlay e schermo intero

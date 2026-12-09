@@ -360,6 +360,19 @@ function mostraSistema(s: InfoSistema) {
   $("stato-sistema").replaceChildren(...voci);
 }
 let micAcceso = true;
+
+/** In alto a sinistra nello schermo intero: un clic spegne o riaccende il microfono. */
+function pulsanteMic() {
+  const b = document.getElementById("pulsante-mic");
+  if (!b) return;
+  b.innerHTML = micAcceso ? ICONA_MIC : ICONA_MIC_NO;
+  b.classList.toggle("spento", !micAcceso);
+  b.setAttribute("aria-pressed", String(!micAcceso));
+  b.title = micAcceso ? "Spegni il microfono" : "Riaccendi il microfono";
+  b.setAttribute("aria-label", b.title);
+}
+document.getElementById("pulsante-mic")?.addEventListener("click", () => invia({ t: "microfono", acceso: !micAcceso }));
+pulsanteMic();
 let ultimoSistema: InfoSistema | null = null;
 
 function aggiungiAttivita(ora: string, tipo: string, testo: string) {
@@ -513,6 +526,7 @@ function connetti() {
       case "mic":
         $("mic-spento").hidden = m.acceso;
         micAcceso = m.acceso;
+        pulsanteMic();
         if (ultimoSistema) mostraSistema(ultimoSistema);
         break;
       case "sistema": ultimoSistema = m; mostraSistema(m); break;

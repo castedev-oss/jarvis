@@ -549,6 +549,7 @@ const browser: Browser = new Browser(process.env.JARVIS_BROWSER ?? join(datiApp(
     guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" });
   },
   sopraSchermo: () => aSchermoIntero(),
+  davanti: (pid) => guscio({ t: "attiva", pid }),
   serveUtente: (chi) => { if (chi === CAPO) tieniBrowser = true; },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
   liberi: () => modoLibero(config.modo),
@@ -863,6 +864,11 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
     case "apri-benvenuto":
       // nell'app la apre il guscio; in sviluppo (browser normale) la pagina ci va da sola
       if (process.env.JARVIS_SIDECAR === "1") guscio({ t: "mostra", vista: "benvenuto" }); else rispondi({ t: "vai", dove: "/benvenuto" });
+      break;
+    case "microfono":
+      // come dal menu della barra: anche il guscio lo sa (spunta del menu)
+      microfono(!!c.acceso); guscio({ t: "mic", acceso: !!c.acceso });
+      if (!c.acceso) orecchie.svuota();
       break;
     case "prova-voce": void voce.dici(c.testo?.slice(0, 200) || frasiDi(config.personalita).provaVoce); break;
     case "scarica":

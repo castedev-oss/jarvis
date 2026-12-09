@@ -190,6 +190,7 @@ export type Comando =
   | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi" | "media" } // solo nella pagina di sviluppo
   | { t: "log"; testo: string }
   | { t: "ping" }
+  | { t: "microfono"; acceso: boolean } // il pulsante dello schermo intero
   | { t: "impostazioni" }
   | { t: "salva"; modifiche: Record<string, unknown> }
   | { t: "scarica"; id: string }

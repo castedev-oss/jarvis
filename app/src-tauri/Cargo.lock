@@ -1575,6 +1575,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "jarvis"
 version = "0.0.1"
 dependencies = [
+ "objc2-app-kit",
  "serde",
  "serde_json",
  "tauri",
@@ -2088,6 +2089,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-foundation",

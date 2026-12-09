@@ -33,6 +33,8 @@ export interface EventiBrowser {
   liberi?: () => boolean;
   /** lavora senza finestra finché non serve l'utente (chi fa partire Chrome) */
   dietro?: (chi: string) => boolean;
+  /** porta davanti il processo di Chrome (pid) sopra lo schermo intero di Jarvis (lo fa il guscio) */
+  davanti?: (pid: number) => void;
   /** la finestra serve all'utente (guardare, accedere, una verifica): non si chiude da sola a fine turno */
   serveUtente?: (chi: string) => void;
   /** Jarvis è a schermo intero: la finestra del capo lo copre tutto (gli va sopra) */
@@ -157,7 +159,7 @@ export class Browser {
       ctx.on("close", () => {
         if (this.timerSessione) clearInterval(this.timerSessione);
         this.timerSessione = null;
-        this.ctx = null; this.avvio = null; this.schede.clear(); this.tutte.clear(); this.fotogramma = null;
+        this.ctx = null; this.avvio = null; this.pidChrome = null; this.schede.clear(); this.tutte.clear(); this.fotogramma = null;
         if (this.riapre) return;
         this.inVistaFinoAllaChiusura = false;
         this.ev.chiuso();
@@ -318,7 +320,7 @@ export class Browser {
     // Chrome partito dietro le quinte (un membro, il telefono) ma ora l'utente è al computer: si riapre con le finestre
     if (chi === CAPO && this.ctx && this.nascosto && this.ev.dietro && !this.ev.dietro(CAPO)) await this.inVista(CAPO, false);
     const p = await this.scheda(chi);
-    if (chi === CAPO && !this.nascosto) { this.ev.mostra(); await this.sistemaFinestre(); await p.bringToFront().catch(() => {}); }
+    if (chi === CAPO && !this.nascosto) { this.ev.mostra(); await this.sistemaFinestre(); await this.davanti(p); }
     this.ev.azione(chi, `apre ${new URL(url).hostname}`);
     await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     await p.waitForLoadState("load", { timeout: 5000 }).catch(() => {});
@@ -705,11 +707,33 @@ export class Browser {
     const p = await this.scheda(chi);
     this.ev.mostra();
     await this.sistemaFinestre();
-    await p.bringToFront().catch(() => {});
+    if (chi === CAPO) await this.davanti(p); else await p.bringToFront().catch(() => {});
     return "La finestra del browser è davanti all'utente.";
   }
 
   aperto() { return this.ctx !== null; }
+
+  private pidChrome: number | null = null;
+  /** Il processo principale del nostro Chrome (quello col nostro profilo, non i figli). Solo macOS. */
+  private async pid(): Promise<number | null> {
+    if (process.platform !== "darwin" || !this.ctx) return null;
+    if (this.pidChrome) return this.pidChrome;
+    const r = Bun.spawnSync(["ps", "-axo", "pid=,command="], { env: process.env });
+    for (const riga of r.stdout.toString().split("\n")) {
+      if (!riga.includes(`--user-data-dir=${this.profilo}`) || riga.includes("--type=")) continue;
+      const n = Number(riga.trim().split(/\s+/)[0]);
+      if (n > 0) return (this.pidChrome = n);
+    }
+    return null;
+  }
+
+  /** La finestra del capo davanti a tutto, anche sopra lo schermo intero di Jarvis. */
+  private async davanti(p: Page) {
+    await p.bringToFront().catch(() => {});
+    if (!this.ev.sopraSchermo?.() || this.nascosto) return;
+    const pid = await this.pid();
+    if (pid) this.ev.davanti?.(pid);
+  }
 
   private codaUtente: Promise<void> = Promise.resolve();
 

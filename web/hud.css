@@ -56,6 +56,16 @@ body.schermo #etichetta, body.sviluppo #etichetta { font-size: 15px; }
    frase sentita in basso */
 body.schermo #barra, body.sviluppo #barra { display: flex; position: absolute; top: 3.5vh; left: 3vw; right: 3vw; justify-content: space-between; align-items: flex-start; z-index: 2; }
 body.sviluppo #barra { top: 9vh; }
+#barra .sinistra { display: flex; align-items: flex-start; gap: 14px; }
+#pulsante-mic {
+  width: 36px; height: 36px; flex: none; display: grid; place-items: center; padding: 0; cursor: pointer;
+  border: 1px solid rgba(231, 233, 238, 0.18); border-radius: 50%; background: rgba(231, 233, 238, 0.04); color: var(--testo);
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+#pulsante-mic svg { width: 16px; height: 16px; }
+#pulsante-mic:hover { border-color: var(--accento); color: var(--accento); }
+#pulsante-mic:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
+#pulsante-mic.spento { border-color: rgba(248, 113, 113, 0.6); background: rgba(248, 113, 113, 0.12); color: #F87171; }
 #nome { font: 500 13px var(--mono); letter-spacing: 0.32em; text-transform: uppercase; }
 #stato-sistema { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 10px; font: 12px var(--mono); color: var(--tenue); }
 #stato-sistema > span { display: inline-flex; align-items: center; gap: 8px; }

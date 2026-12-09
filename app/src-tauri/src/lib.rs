@@ -293,6 +293,17 @@ fn dal_server(app: &AppHandle, m: serde_json::Value) {
             Some("overlay-via") => mostra_overlay(app, false),
             _ => {}
         },
+        // il Chrome di Jarvis davanti (sopra lo schermo intero): da macOS 14 un'app può prendersi
+        // il primo piano solo se gliela cede quella attiva, cioè Jarvis
+        Some("attiva") => {
+            #[cfg(target_os = "macos")]
+            if let Some(pid) = m["pid"].as_i64() {
+                use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+                if let Some(a) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32) {
+                    a.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
+                }
+            }
+        }
         Some("mic") => {
             let acceso = m["acceso"].as_bool().unwrap_or(true);
             let stato = app.state::<Stato>();
