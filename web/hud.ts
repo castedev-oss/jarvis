@@ -362,6 +362,7 @@ setInterval(orologio, 10_000);
 
 let nascondiAvviso: ReturnType<typeof setTimeout> | undefined;
 let logoOra: string | undefined;
+let formaOra = "sfera";
 /** Colori, forma a riposo, pannelli e densità scelti dall'utente. */
 function aspetto(a: InfoAspetto) {
   if (!parametri.get("punti") && a.densita !== densitaScelta) {
@@ -372,9 +373,10 @@ function aspetto(a: InfoAspetto) {
   applicaColori(a.colori);
   mostraStato(statoOra, $("testo-etichetta").textContent ?? undefined);
   document.body.classList.toggle("senza-pannelli", !a.pannelli);
-  if (a.logo === logoOra) return;
+  if (a.logo === logoOra && a.forma === formaOra) return;
   logoOra = a.logo;
-  if (!a.logo) { entita.formaRiposo(null); return; }
+  formaOra = a.forma;
+  if (!a.logo) { entita.formaRiposo(null, a.forma === "logo" ? "sfera" : a.forma); return; }
   // come immagine: un SVG caricato così non esegue script
   const img = new Image();
   img.onload = () => { if (logoOra === a.logo) entita.formaRiposo(daImmagine(punti, img)); };

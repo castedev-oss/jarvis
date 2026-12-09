@@ -154,7 +154,7 @@ Open them from the menu bar (Impostazioni) or at http://127.0.0.1:7777/impostazi
 - **Models.** The list with their sizes. They download only when you click.
 - **Name.** What Jarvis is called. You can change it out loud too, the first time. The new name also goes into the instructions in the working folder.
 - **Agent.** The brain (Claude, Codex, Grok, OpenCode), its model and how many agents work at once.
-- **HUD look.** The state colours and the shape at rest: the sphere, or your own SVG or PNG logo from the working folder, drawn with dots. You can choose how many dots and whether to show the panels in full screen.
+- **HUD look.** The state colours and the shape at rest: the sphere, a brain, a lattice, a ribbon, or your own SVG or PNG logo from the working folder, drawn with dots. You can choose how many dots and whether to show the panels in full screen.
 - **Connectors (Connettori).** Services Jarvis uses for you with any agent: GitHub, Notion, Home Assistant, Brave Search, Context7, with one click. See below.
 - **Usage.** Subscription, tokens and cost by day and by agent.
 

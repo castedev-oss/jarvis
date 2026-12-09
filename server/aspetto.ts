@@ -3,7 +3,7 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 import type { Config } from "./config.ts";
-import type { InfoAspetto } from "./protocollo.ts";
+import { FORME_RIPOSO, type FormaRiposo, type InfoAspetto } from "./protocollo.ts";
 
 export const CHIAVI_COLORI = ["riposo", "ascolto", "ragiona", "azione", "permesso", "parla", "errore"] as const;
 export type ChiaveColore = (typeof CHIAVI_COLORI)[number];
@@ -56,7 +56,7 @@ export function infoAspetto(config: Config, cartella: string): InfoAspetto {
   const logo = h.forma_riposo === "logo" ? fileLogo(cartella, h.logo) : null;
   return {
     colori: coloriValidi(h.colori),
-    forma: logo ? "logo" : "sfera",
+    forma: logo ? "logo" : h.forma_riposo === "logo" ? "sfera" : h.forma_riposo,
     logo: logo ? `/hud/logo?v=${logo.versione}` : undefined,
     pannelli: h.pannelli,
     densita: h.densita,
@@ -73,7 +73,7 @@ export function applicaHud(h: Config["hud"], mod: unknown): Config["hud"] {
     out.colori = { ...out.colori, ...coloriValidi(m.colori) };
     for (const k of CHIAVI_COLORI) if ((m.colori as Record<string, unknown>)?.[k] === "") delete out.colori[k];
   }
-  if (m.forma_riposo === "sfera" || m.forma_riposo === "logo") out.forma_riposo = m.forma_riposo;
+  if (FORME_RIPOSO.includes(m.forma_riposo as FormaRiposo)) out.forma_riposo = m.forma_riposo as FormaRiposo;
   if (typeof m.logo === "string") out.logo = m.logo.trim().slice(0, 200);
   if (m.pannelli !== undefined) out.pannelli = siNo(m.pannelli, out.pannelli);
   if (m.densita === "bassa" || m.densita === "media" || m.densita === "alta") out.densita = m.densita;

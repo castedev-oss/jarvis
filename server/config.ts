@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { $ } from "bun";
 import type { Cervello } from "./agenti.ts";
 import { siNo } from "./aspetto.ts";
+import type { FormaRiposo } from "./protocollo.ts";
 import { chiaveVietata, leggiConnettori, type Connettore } from "./connettori.ts";
 
 export type Voce = "kokoro" | "supertonic" | "qwen" | "elevenlabs" | "sistema";
@@ -48,7 +49,7 @@ export interface Config {
     /** colori "#RRGGBB" per stato (riposo, ascolto, ragiona, azione, permesso, parla, errore); quelli che mancano restano i default */
     colori: Partial<Record<"riposo" | "ascolto" | "ragiona" | "azione" | "permesso" | "parla" | "errore", string>>;
     /** forma a riposo: la sfera, o il logo (SVG o PNG nella cartella di lavoro) fatto di punti */
-    forma_riposo: "sfera" | "logo";
+    forma_riposo: FormaRiposo;
     logo: string;
     /** pannelli di squadre, operai, conversazione e attività a schermo intero */
     pannelli: boolean;
@@ -212,7 +213,7 @@ elevenlabs:                 # chiave ELEVENLABS_API_KEY nel .env dei dati dell'a
 hud:
   densita: media            # bassa | media | alta
   colori: {}                # per stato, es. { ascolto: "#5EEAD4", ragiona: "#A78BFA" }
-  forma_riposo: sfera       # sfera | logo
+  forma_riposo: sfera       # sfera | cervello | reticolo | nastro | logo
   logo: ""                  # SVG o PNG nella cartella di lavoro, es. logo.svg
   pannelli: si              # si | no: squadre, operai e attività a schermo intero
 meteo: ""                   # città per il meteo a schermo intero (es. Bologna); vuoto = niente meteo

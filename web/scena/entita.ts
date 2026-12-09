@@ -311,11 +311,11 @@ export class Entita {
     this.ridimensiona();
   }
 
-  /** Forma a riposo: il logo dell'utente (punti già campionati) o, con null, la sfera. */
-  formaRiposo(punti: Float32Array | null) {
+  /** Forma a riposo: il logo dell'utente (punti già campionati) o, con null, una delle forme (la sfera di base). */
+  formaRiposo(punti: Float32Array | null, forma: NomeForma = "sfera") {
     if (punti) this.forme.logo = punti;
     const r = MODI.riposo;
-    r.forma = punti ? "logo" : "sfera";
+    r.forma = punti ? "logo" : forma;
     r.piatta = !!punti;
     r.vis = punti ? 0.7 : 0.45;
     // se è a riposo adesso, cambia forma subito (anche da un logo a un altro)

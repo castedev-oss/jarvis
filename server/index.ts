@@ -457,7 +457,6 @@ async function avviaOrecchie() {
 // Microfono acceso all'avvio (JARVIS_MIC=0 per lasciarlo spento); il menu lo spegne.
 microfono(process.env.JARVIS_MIC !== "0");
 const orecchiePronte = await avviaOrecchie();
-void telegram.avvia();
 // Prima volta (o mancano i modelli): la configurazione guidata, che non scarica niente da sola.
 // Il nome lo chiede lei, all'ultimo passo.
 if (!orecchiePronte || primoAvvio) { nomeDaChiedere = false; guscio({ t: "mostra", vista: "benvenuto" }); }
@@ -821,7 +820,11 @@ async function esci() {
   sistema.ferma();
   voce.chiudi();
   server.stop(true);
+  telegram.ferma();
   await Promise.race([Promise.all([direttore.chiudi(), operai.fermaTutti(), squadre.fermaTutti(), browser.chiudi()]), Bun.sleep(2000)]);
   process.exit(0);
 }
 for (const segnale of ["SIGINT", "SIGTERM"] as const) process.on(segnale, () => void esci());
+
+// il telefono parte per ultimo: le sue notifiche usano infoImpostazioni, che vuole tutto il resto pronto
+void telegram.avvia();

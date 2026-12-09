@@ -134,7 +134,7 @@ Si aprono dal menu della barra, alla voce Impostazioni, oppure su http://127.0.0
 - **Modelli.** L'elenco con le dimensioni. Si scaricano solo con un clic.
 - **Nome.** Come si chiama Jarvis. Si può cambiare anche a voce, la prima volta. Il nome nuovo finisce anche nelle istruzioni della cartella di lavoro.
 - **Agente.** Il cervello (Claude, Codex, Grok, OpenCode), il suo modello e quanti agenti lavorano insieme.
-- **Aspetto dell'HUD.** I colori degli stati e la forma a riposo: la sfera, o un tuo logo SVG o PNG della cartella di lavoro, fatto di punti. Puoi scegliere quanti punti e se mostrare i pannelli a schermo intero.
+- **Aspetto dell'HUD.** I colori degli stati e la forma a riposo: la sfera, un cervello, un reticolo, un nastro, o un tuo logo SVG o PNG della cartella di lavoro, fatto di punti. Puoi scegliere quanti punti e se mostrare i pannelli a schermo intero.
 - **Connettori.** Servizi che Jarvis usa per te con qualsiasi agente: GitHub, Notion, Home Assistant, Brave Search, Context7, con un clic. Vedi sotto.
 - **Consumi.** Abbonamento, token e costo per giorno e per agente.
 

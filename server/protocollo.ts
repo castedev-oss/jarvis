@@ -67,9 +67,13 @@ export interface InfoSistema {
 }
 
 /** Aspetto dell'HUD scelto dall'utente (sezione hud della config). */
+/** Forme a riposo dell'entità: la sfera, le altre facce, o il logo dell'utente. */
+export type FormaRiposo = "sfera" | "cervello" | "reticolo" | "nastro" | "logo";
+export const FORME_RIPOSO: FormaRiposo[] = ["sfera", "cervello", "reticolo", "nastro", "logo"];
+
 export interface InfoAspetto {
   colori: Partial<Record<"riposo" | "ascolto" | "ragiona" | "azione" | "permesso" | "parla" | "errore", string>>;
-  forma: "sfera" | "logo";
+  forma: FormaRiposo;
   /** indirizzo del logo servito dal server, solo con forma "logo" */
   logo?: string;
   pannelli: boolean;
