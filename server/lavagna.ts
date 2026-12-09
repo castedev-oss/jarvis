@@ -8,13 +8,13 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, relative, resolve, sep } from "node:path";
 import type { Widget } from "./protocollo.ts";
 
-export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "immagine", "file", "html"] as const;
+export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "file", "html"] as const;
 export type Tipo = (typeof TIPI)[number];
 
 /** Misure di partenza (colonne su 12, righe su 4) se il capo non le dice. */
 const MISURE: Record<Tipo, [number, number]> = {
   barre: [5, 4], linee: [6, 4], torta: [4, 3], numero: [3, 1], tabella: [4, 4],
-  nota: [3, 2], compiti: [4, 3], cronologia: [4, 3], progresso: [4, 1], immagine: [4, 2], file: [4, 2], html: [6, 4],
+  nota: [3, 2], compiti: [4, 3], cronologia: [4, 3], progresso: [4, 1], grafo: [8, 4], arena: [12, 3], immagine: [4, 2], file: [4, 2], html: [6, 4],
 };
 const MAX_WIDGET = 12;
 const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
@@ -35,6 +35,8 @@ const intero = (v: unknown, min: number, max: number, def: number) => {
 };
 
 const STATI_COMPITO = ["da_fare", "in_corso", "fatto", "bloccato"];
+const STATI_MEMBRO = ["fermo", "lavora", "permesso", "aspetta", "in_coda", "errore"];
+const colore = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim() : undefined);
 
 export class Lavagna {
   private widget: Widget[] = [];
@@ -157,6 +159,39 @@ export class Lavagna {
         const valore = Number(d.valore), totale = Number(d.totale ?? 100);
         if (!Number.isFinite(valore) || !Number.isFinite(totale) || totale <= 0) throw new Error("servono dati.valore e dati.totale, oppure dati.secondi (o dati.scade) per un conto alla rovescia");
         return { ...base, valore: Math.max(0, Math.min(valore, totale)), totale, unita: testo(d.unita, 12) };
+      }
+      case "grafo": {
+        // nodi collegati: nuvole di punti con l'etichetta, archi tratteggiati
+        const grezzi = Array.isArray(d.nodi) ? d.nodi.slice(0, 80) : [];
+        const nodi = grezzi.map((v, i) => {
+          const o = (typeof v === "string" ? { etichetta: v } : v ?? {}) as Record<string, unknown>;
+          const peso = Number(o.peso);
+          return { id: corto(o.id ?? o.etichetta ?? String(i), 80), etichetta: corto(o.etichetta ?? o.id, 40), gruppo: o.gruppo ? corto(o.gruppo, 24) : undefined, peso: Number.isFinite(peso) && peso > 0 ? peso : 1 };
+        }).filter((n) => n.etichetta);
+        if (!nodi.length) throw new Error("servono dati.nodi: [{etichetta, id?, gruppo?, peso?}] e dati.archi: [{da, a, peso?}] (da e a: id o indice del nodo)");
+        const indice = (v: unknown) => {
+          if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < nodi.length) return v;
+          const i = nodi.findIndex((n) => n.id === String(v));
+          return i >= 0 ? i : -1;
+        };
+        const archi = (Array.isArray(d.archi) ? d.archi.slice(0, 300) : []).flatMap((v) => {
+          const o = (Array.isArray(v) ? { da: v[0], a: v[1], peso: v[2] } : v ?? {}) as Record<string, unknown>;
+          const a = indice(o.da), b = indice(o.a), peso = Number(o.peso);
+          return a >= 0 && b >= 0 && a !== b ? [[a, b, Number.isFinite(peso) && peso > 0 ? peso : 1] as [number, number, number]] : [];
+        });
+        return { nodi, archi };
+      }
+      case "arena": {
+        // il quartier generale: Jarvis al centro, i membri delle squadre come nuvole intorno
+        const gruppi = (Array.isArray(d.gruppi) ? d.gruppi.slice(0, 8) : []).map((v) => {
+          const o = (v ?? {}) as Record<string, unknown>;
+          const membri = (Array.isArray(o.membri) ? o.membri.slice(0, 12) : []).map((m) => {
+            const x = (m ?? {}) as Record<string, unknown>;
+            return { nome: corto(x.nome, 24), ruolo: corto(x.ruolo, 40), stato: STATI_MEMBRO.includes(x.stato as string) ? x.stato : "fermo", colore: colore(x.colore), compito: x.compito ? corto(x.compito, 80) : undefined, coda: intero(x.coda, 0, 99, 0) };
+          }).filter((m) => m.nome);
+          return { nome: corto(o.nome, 40), obiettivo: o.obiettivo ? corto(o.obiettivo, 80) : undefined, membri };
+        }).filter((g) => g.membri.length);
+        return { centro: corto(d.centro ?? "Jarvis", 24), gruppi };
       }
       case "immagine": {
         const { vero, rel } = this.dentro(testo(d.percorso, 400));

@@ -1,6 +1,7 @@
 // Lavagna dello schermo intero: disegna i widget che manda il capo, nello stile di Jarvis
 // (grafici a puntini, colori tenui, l'accento dell'ascolto su quello che conta).
 // Righe piene da 12 colonne; un widget da solo sta al centro, quello "centro" in mezzo alla prima riga.
+import { arena, grafo } from "./lavagna-vive.ts";
 import type { Widget } from "./tipi.ts";
 
 const ACCENTO = "#5EEAD4";
@@ -171,6 +172,8 @@ function creaCarta(w: Widget, ritardo: number, prima?: D): HTMLElement {
     case "compiti": compiti(corpo, d, prima); cascata(corpo, ".compiti li", dentro); break;
     case "cronologia": cronologia(corpo, d); cascata(corpo, ".cronologia li", dentro); break;
     case "progresso": progresso(corpo, d, dentro); break;
+    case "grafo": grafo(corpo, d, dentro, quieto); break;
+    case "arena": arena(corpo, d, dentro, quieto); break;
     case "immagine": immagine(corpo, d); break;
     case "file": file(corpo, d); break;
     case "html": html(corpo, d); break;

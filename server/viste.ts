@@ -5,6 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { radici } from "./memoria.ts";
 import type { InfoSquadra } from "./protocollo.ts";
 
 export type DefWidget = Record<string, unknown>;
@@ -45,6 +46,39 @@ function quandoUmano(ms: number, adesso = Date.now()) {
   return new Date(ms).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" });
 }
 
+const MAX_NODI = 60;
+const LEGAMI_PER_NODO = 4;
+
+/**
+ * Il "secondo cervello": ogni file di memoria/ e di procedure/ è un nodo, grande quanto il testo,
+ * e due file sono collegati quando hanno parole in comune (le stesse radici di `richiamo`).
+ * Ogni nodo tiene i suoi legami più forti, così il grafo resta leggibile.
+ */
+export function grafoMemoria(ricordi: FileMemoria[], procedure: FileMemoria[]) {
+  const tutti = [...ricordi.map((f) => ({ f, gruppo: "ricordo" })), ...procedure.map((f) => ({ f, gruppo: "procedura" }))]
+    .sort((a, b) => b.f.quando - a.f.quando).slice(0, MAX_NODI);
+  const etichetta = (nome: string) => nome.replace(/\.(md|txt)$/i, "").split(/[\\/]/).filter((x) => !/^(memoria|procedure)$/.test(x)).join("/") || nome;
+  const parole = tutti.map(({ f }) => radici(`${etichetta(f.nome)} ${f.testo}`));
+  const candidati: [number, number, number][] = [];
+  for (let i = 0; i < tutti.length; i++) {
+    for (let j = i + 1; j < tutti.length; j++) {
+      let comuni = 0;
+      for (const r of parole[i]!) if (parole[j]!.has(r)) comuni++;
+      if (comuni >= 2) candidati.push([i, j, comuni]);
+    }
+  }
+  // per ogni nodo i legami più forti; un legame resta se è tra i migliori di almeno uno dei due
+  const tenuti = new Set<string>();
+  for (let i = 0; i < tutti.length; i++) {
+    candidati.filter(([a, b]) => a === i || b === i).sort((x, y) => y[2] - x[2]).slice(0, LEGAMI_PER_NODO)
+      .forEach(([a, b]) => tenuti.add(`${a}-${b}`));
+  }
+  return {
+    nodi: tutti.map(({ f, gruppo }) => ({ id: f.nome, etichetta: etichetta(f.nome), gruppo, peso: Math.max(1, f.parole) })),
+    archi: candidati.filter(([a, b]) => tenuti.has(`${a}-${b}`)).map(([da, a, peso]) => ({ da, a, peso })),
+  };
+}
+
 /** I widget della memoria: numeri, l'elenco dei file e l'ultimo ricordo. */
 export function vistaMemoria(cartella: string, dirDiario: string, adesso = Date.now()): DefWidget[] {
   const ricordi: FileMemoria[] = [];
@@ -65,23 +99,22 @@ export function vistaMemoria(cartella: string, dirDiario: string, adesso = Date.
   ];
   if (tutti.length) {
     w.push({
-      id: "memoria-file", tipo: "tabella", titolo: "Cosa ricordo", sottotitolo: "dal più recente", larghezza: 7, altezza: 3,
-      dati: { colonne: ["file", "righe", "aggiornato"], righe: tutti.slice(0, 14).map((f) => [f.nome, String(f.righe), quandoUmano(f.quando, adesso)]) },
+      id: "memoria-grafo", tipo: "grafo", titolo: "Cosa ricordo", sottotitolo: "collegati dalle parole in comune", larghezza: 8, altezza: 3,
+      dati: grafoMemoria(veri, proc),
     });
     const ultimo = tutti[0]!;
     const estratto = ultimo.testo.replace(/^#.*$/gm, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 600);
-    w.push({ id: "memoria-ultimo", tipo: "nota", titolo: `Ultimo: ${ultimo.nome}`, larghezza: 5, altezza: 3, dati: { testo: estratto || "(vuoto)" } });
+    w.push({ id: "memoria-ultimo", tipo: "nota", titolo: `Ultimo: ${ultimo.nome}`, sottotitolo: quandoUmano(ultimo.quando, adesso), larghezza: 4, altezza: 3, dati: { testo: estratto || "(vuoto)" } });
   } else {
     w.push({ id: "memoria-vuota", tipo: "nota", titolo: "Ancora niente", larghezza: 6, altezza: 2, dati: { testo: "Non ho ancora ricordi. Dimmi \"ricordati che...\" e li scrivo in memoria/; \"ricordati come si fa\" salva una procedura." } });
   }
   return w;
 }
 
-const STATO_COMPITO: Record<string, string> = { lavora: "in_corso", permesso: "in_corso", aspetta: "in_corso", in_coda: "da_fare", fermo: "da_fare", errore: "bloccato" };
 const STATO_DETTO: Record<string, string> = { lavora: "al lavoro", permesso: "aspetta un permesso", aspetta: "aspetta un collega", in_coda: "in coda", fermo: "libero", errore: "si è fermato" };
 
-/** Il quartier generale: un riquadro per squadra, con ogni membro, il ruolo e cosa sta facendo. */
-export function vistaSquadre(squadre: InfoSquadra[]): DefWidget[] {
+/** Il quartier generale: Jarvis al centro e i membri delle squadre intorno, come nuvole di punti che si muovono quando lavorano. */
+export function vistaSquadre(squadre: InfoSquadra[], nome = "Jarvis"): DefWidget[] {
   if (!squadre.length) {
     return [{ id: "squadre-vuote", tipo: "nota", titolo: "Nessuna squadra", larghezza: 6, altezza: 2, dati: { testo: "Non ci sono ancora squadre. Chiedimi per esempio: \"crea una squadra vendite con uno che controlla le ads e uno che scrive i post\"." } }];
   }
@@ -91,18 +124,15 @@ export function vistaSquadre(squadre: InfoSquadra[]): DefWidget[] {
     { id: "squadre-totale", tipo: "numero", titolo: "Agenti", larghezza: 3, altezza: 1, dati: { valore: String(membri.length), nota: `${squadre.length} ${squadre.length === 1 ? "squadra" : "squadre"}` } },
     { id: "squadre-lavoro", tipo: "numero", titolo: "Al lavoro", larghezza: 3, altezza: 1, dati: { valore: String(al), nota: al ? "adesso" : "tutti liberi" } },
   ];
-  const larghezza = squadre.length === 1 ? 12 : squadre.length === 2 ? 6 : 4;
-  for (const s of squadre.slice(0, 6)) {
-    w.push({
-      id: `squadre-${s.id}`.slice(0, 40), tipo: "compiti", titolo: s.nome, sottotitolo: s.obiettivo ? `obiettivo: ${s.obiettivo}` : `${s.membri.length} ${s.membri.length === 1 ? "membro" : "membri"}`, larghezza, altezza: 3,
-      dati: {
-        voci: s.membri.map((m) => ({
-          testo: `${m.nome}, ${m.ruolo}`,
-          stato: STATO_COMPITO[m.stato] ?? "da_fare",
-          nota: m.compito ? `${STATO_DETTO[m.stato] ?? m.stato}: ${m.compito}` : `${STATO_DETTO[m.stato] ?? m.stato}${m.coda ? `, ${m.coda} in coda` : ""}`,
-        })),
-      },
-    });
-  }
+  w.push({
+    id: "squadre-arena", tipo: "arena", titolo: "Quartier generale", sottotitolo: squadre.length === 1 && squadre[0]!.obiettivo ? `obiettivo: ${squadre[0]!.obiettivo}` : `${squadre.length} ${squadre.length === 1 ? "squadra" : "squadre"}`, larghezza: 12, altezza: 3,
+    dati: {
+      centro: nome,
+      gruppi: squadre.slice(0, 8).map((s) => ({
+        nome: s.nome, obiettivo: s.obiettivo,
+        membri: s.membri.map((m) => ({ nome: m.nome, ruolo: m.ruolo, stato: m.stato, colore: m.colore, compito: m.compito ? `${STATO_DETTO[m.stato] ?? m.stato}: ${m.compito}` : undefined, coda: m.coda })),
+      })),
+    },
+  });
   return w;
 }

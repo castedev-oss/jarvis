@@ -52,13 +52,15 @@ export const STRUMENTI = [
       "- compiti: {voci: [{testo, stato: da_fare | in_corso | fatto | bloccato, nota?}]}: una lista di cose da fare o i passi di un lavoro; rimettila con lo stesso id man mano che vanno avanti\n" +
       "- cronologia: {eventi: [{quando: es. '9:00' o 'mar 12', titolo, nota?, stato?: fatto | adesso | poi}]}: una giornata, un piano, una storia, in ordine\n" +
       "- progresso: {valore, totale?: 100, unita?, nota?} per una barra; oppure {secondi} o {scade: data ISO} per un conto alla rovescia che scorre da solo (un timer)\n" +
+      "- grafo: {nodi: [{etichetta, id?, gruppo?, peso?}], archi: [{da, a, peso?}]}: cose collegate tra loro (idee, persone, file, dipendenze); da e a sono id o indici dei nodi, peso fa più grande il nodo o più forte il legame; al massimo 80 nodi\n" +
+      "- arena: {centro?, gruppi: [{nome, membri: [{nome, ruolo, stato: fermo | lavora | permesso | aspetta | in_coda | errore, colore?: '#rrggbb', compito?}]}]}: agenti o persone al lavoro intorno a te (è la vista delle squadre)\n" +
       "- immagine: {percorso} di un file nella cartella di lavoro (png, jpg, gif, webp, svg)\n" +
       "- file: {percorso, righe?: quante (max 80), evidenzia?: [testi delle righe da accendere]}\n" +
       "- html: {html} libero, per quello che gli altri tipi non fanno. Gira isolato: niente rete, niente file esterni; CSS e JS solo inline. Sfondo scuro (#07080A), testo #E7E9EE, accento #5EEAD4, font di sistema.",
     inputSchema: {
       type: "object",
       properties: {
-        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "immagine", "file", "html"] },
+        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "file", "html"] },
         titolo: { type: "string" },
         sottotitolo: { type: "string", description: "Piccolo, a destra del titolo: unità, fonte, periodo." },
         dati: { type: "object", description: "Dipende dal tipo: vedi la descrizione dello strumento." },

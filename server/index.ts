@@ -25,7 +25,7 @@ import { chiOperaio, Operai } from "./operai.ts";
 import { cortesiaDi, frasiDi, PERSONALITA } from "./personalita.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
-import type { Comando } from "./protocollo.ts";
+import type { Comando, InfoSquadra } from "./protocollo.ts";
 import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
@@ -301,7 +301,7 @@ const direttore = new Direttore({
   punto: () => ({ diario: diario.testo("oggi", 6000), domani: agenda.domani(), squadre: squadre.stato() }),
   vista: (quale) => {
     lavagna.pulisci();
-    const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info());
+    const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info(), config.nome);
     for (const x of w) lavagna.metti(x);
   },
   lontano: {
@@ -425,7 +425,11 @@ const squadre: Squadre = new Squadre({
   chiudiFinestra: (id) => void browser.chiudi(id),
   extra,
 }, {
-  aggiorna: (lista) => invia({ t: "squadre", lista }),
+  aggiorna: (lista) => {
+    invia({ t: "squadre", lista });
+    // la vista delle squadre è aperta: segue i membri dal vivo
+    if (lavagna.elenco().some((w) => w.id === "squadre-arena")) for (const x of vistaSquadre(lista, config.nome)) lavagna.metti(x);
+  },
   finito: (m, squadra, riassunto, ok) => direttore.annunciaMembro(m.nome, squadra, riassunto, ok),
   permesso: (m, squadra, req) => direttore.permesso(req, `${m.nome} della squadra ${squadra}`),
   attivita: (tipo, testo) => direttore.attivita(tipo, testo),
@@ -629,15 +633,22 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         dati: { etichette: ["Studio A", "Studio B", "Studio C", "Studio D", "Studio E", "Studio F"], valori: [48, 31, 162, 57, 74, 40], unita: "k" } };
       if (c.quale === "squadre") {
         const ora = Date.now();
-        invia({ t: "squadre", lista: [{ id: "vendite", nome: "Vendite", membri: [
+        const lista: InfoSquadra[] = [{ id: "vendite", nome: "Vendite", obiettivo: "più clienti dalle ads", membri: [
           { id: "vendite/ada", nome: "Ada", ruolo: "controlla le Meta Ads", colore: "#F472B6", stato: "lavora", coda: 0, inizio: ora - 95_000,
             compito: "Controlla le campagne di questa settimana e dimmi quale rende di più", passi: ["fatto", "in_corso", "da_fare"], nomiPassi: ["Apro Gestione inserzioni", "Leggo spesa e CPA", "Riassumo"] },
           { id: "vendite/bea", nome: "Bea", ruolo: "scrive post e testi delle ads", colore: "#34D399", stato: "aspetta", coda: 0, inizio: ora - 40_000,
             compito: "Tre testi nuovi per la campagna migliore", passi: [], ultimo: "aspetta i numeri di Ada" },
           { id: "vendite/carlo", nome: "Carlo", ruolo: "risponde ai commenti", colore: "#FBBF24", stato: "fermo", coda: 0, passi: [],
             risultato: "Ho risposto a 12 commenti, due chiedono i prezzi: te li ho segnati in memoria." },
-        ] }] });
+        ] }, { id: "sviluppo", nome: "Sviluppo", membri: [
+          { id: "sviluppo/dario", nome: "Dario", ruolo: "sistema il sito", colore: "#60A5FA", stato: "permesso", coda: 1, inizio: ora - 30_000,
+            compito: "Pubblica la pagina prezzi nuova", passi: [] },
+          { id: "sviluppo/elsa", nome: "Elsa", ruolo: "prova le pagine", colore: "#A78BFA", stato: "errore", coda: 0, passi: [],
+            compito: "Prova il modulo delle prenotazioni" },
+        ] }];
+        invia({ t: "squadre", lista });
         invia({ t: "operai", lista: [] });
+        for (const x of vistaSquadre(lista, config.nome)) lavagna.metti(x);
         break;
       }
       if (c.quale === "vivi") {

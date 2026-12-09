@@ -104,3 +104,18 @@ test("compiti, cronologia e progresso: dati puliti, errori chiari", () => {
   expect(() => l.metti({ tipo: "progresso", titolo: "x", dati: { valore: "tanto" } })).toThrow(/secondi/);
   expect(l.elenco().find((x) => x.id === "barra")!.altezza).toBe(1);
 });
+
+test("grafo e arena: dati puliti, archi per id o indice, errori chiari", () => {
+  const { l, ultimo } = prova();
+  l.metti({ tipo: "grafo", id: "g", titolo: "idee", dati: { nodi: ["a", { etichetta: "b", id: "B", peso: 3 }, { etichetta: "c", gruppo: "x" }], archi: [{ da: 0, a: "B" }, [1, 2, 2], { da: 0, a: 0 }, { da: 0, a: "nessuno" }] } });
+  const g = ultimo()[0]!.dati as { nodi: { id: string; peso: number }[]; archi: number[][] };
+  expect(g.nodi.map((n) => n.id)).toEqual(["a", "B", "c"]);
+  expect(g.nodi[1]!.peso).toBe(3);
+  expect(g.archi).toEqual([[0, 1, 1], [1, 2, 2]]);
+  expect(() => l.metti({ tipo: "grafo", dati: { nodi: [] } })).toThrow(/dati.nodi/);
+  l.metti({ tipo: "arena", id: "a", titolo: "hq", dati: { gruppi: [{ nome: "s", membri: [{ nome: "Ada", ruolo: "r", stato: "boh", colore: "red" }, { nome: "Bo", stato: "lavora", colore: "#AABBCC" }] }, { nome: "vuota", membri: [] }] } });
+  const a = ultimo().find((w) => w.id === "a")!.dati as { centro: string; gruppi: { membri: { stato: string; colore?: string }[] }[] };
+  expect(a.centro).toBe("Jarvis");
+  expect(a.gruppi.length).toBe(1);
+  expect(a.gruppi[0]!.membri.map((m) => [m.stato, m.colore])).toEqual([["fermo", undefined], ["lavora", "#AABBCC"]]);
+});

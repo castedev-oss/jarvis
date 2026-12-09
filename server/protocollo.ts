@@ -13,7 +13,7 @@ export interface InfoModello { id: string; nome: string; descrizione: string; mb
 /** Un widget della lavagna (schermo intero). Misure in celle della griglia: 12 colonne, 4 righe. */
 export interface Widget {
   id: string;
-  tipo: "barre" | "linee" | "torta" | "numero" | "tabella" | "nota" | "compiti" | "cronologia" | "progresso" | "immagine" | "file" | "html";
+  tipo: "barre" | "linee" | "torta" | "numero" | "tabella" | "nota" | "compiti" | "cronologia" | "progresso" | "grafo" | "arena" | "immagine" | "file" | "html";
   titolo: string;
   sottotitolo?: string;
   larghezza: number;

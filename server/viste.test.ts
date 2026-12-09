@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifica } from "./direttore.ts";
-import { vistaChiesta, vistaMemoria, vistaSquadre } from "./viste.ts";
+import { grafoMemoria, vistaChiesta, vistaMemoria, vistaSquadre } from "./viste.ts";
 
 test("le viste si chiedono a voce, solo con frasi corte", () => {
   expect(vistaChiesta("mostrami la memoria")).toBe("memoria");
@@ -17,7 +17,7 @@ test("le viste si chiedono a voce, solo con frasi corte", () => {
   expect(classifica("mostrami le squadre")).toBe("squadre");
 });
 
-test("vista della memoria: numeri, file dal più recente e l'ultimo ricordo", () => {
+test("vista della memoria: numeri, il grafo dei file e l'ultimo ricordo", () => {
   const c = mkdtempSync(join(tmpdir(), "jarvis-viste-"));
   mkdirSync(join(c, "memoria"), { recursive: true });
   mkdirSync(join(c, "procedure"), { recursive: true });
@@ -31,20 +31,38 @@ test("vista della memoria: numeri, file dal più recente e l'ultimo ricordo", ()
   expect(per("memoria-ricordi")?.dati.valore).toBe("1");
   expect(per("memoria-procedure")?.dati.valore).toBe("1");
   expect(per("memoria-diario")?.dati.valore).toBe("1");
-  expect((per("memoria-file")?.dati.righe as string[][]).map((r) => r[0])).toEqual(expect.arrayContaining(["memoria/clienti.md", "procedure/fattura.md"]));
+  const g = per("memoria-grafo")?.dati as { nodi: { etichetta: string; gruppo: string }[] };
+  expect(g.nodi.map((n) => `${n.gruppo}:${n.etichetta}`).sort()).toEqual(["procedura:fattura", "ricordo:clienti"]);
   expect(w.some((x) => x.id === "memoria-ultimo")).toBe(true);
   const vuota = vistaMemoria(mkdtempSync(join(tmpdir(), "jarvis-viste-")), "/nessuna");
   expect(vuota.some((x) => x.id === "memoria-vuota")).toBe(true);
 });
 
-test("vista delle squadre: un riquadro per squadra con i membri", () => {
-  const w = vistaSquadre([{ id: "vendite", nome: "Vendite", membri: [
-    { id: "vendite/anna", nome: "Anna", ruolo: "ads", colore: "#fff", stato: "lavora", coda: 0, compito: "controlla le campagne", passi: [] },
-    { id: "vendite/bruno", nome: "Bruno", ruolo: "post", colore: "#fff", stato: "fermo", coda: 1, passi: [] },
-  ] }]);
-  const s = w.find((x) => x.id === "squadre-vendite") as { dati: { voci: { testo: string; stato: string; nota: string }[] } };
-  expect(s.dati.voci[0]).toMatchObject({ testo: "Anna, ads", stato: "in_corso" });
-  expect(s.dati.voci[0]!.nota).toContain("controlla le campagne");
-  expect(s.dati.voci[1]!.nota).toContain("1 in coda");
+test("grafo della memoria: legami dalle parole in comune, i più forti per nodo", () => {
+  const f = (nome: string, testo: string, quando = 0) => ({ nome, righe: 1, parole: testo.split(" ").length, quando, testo });
+  const g = grafoMemoria([
+    f("memoria/clienti.md", "Rossi compra sedie e tavoli per il negozio di Milano"),
+    f("memoria/negozio.md", "Il negozio di Milano vende sedie tavoli e lampade"),
+    f("memoria/gatto.md", "Il gatto si chiama Fuffi e mangia alle otto"),
+  ], [f("procedure/ordine.md", "Ordine sedie: scrivi a Rossi, conferma i tavoli")]);
+  expect(g.nodi.map((n) => n.etichetta)).toEqual(["clienti", "negozio", "gatto", "ordine"]);
+  const legami = g.archi.map((a) => [g.nodi[a.da]!.etichetta, g.nodi[a.a]!.etichetta].sort().join("+"));
+  expect(legami).toContain("clienti+negozio");
+  expect(legami).toContain("clienti+ordine");
+  expect(legami.some((l) => l.includes("gatto"))).toBe(false);
+});
+
+test("vista delle squadre: l'arena con Jarvis al centro e i membri", () => {
+  const w = vistaSquadre([{ id: "vendite", nome: "Vendite", obiettivo: "più clienti", membri: [
+    { id: "vendite/anna", nome: "Anna", ruolo: "ads", colore: "#ff8800", stato: "lavora", coda: 0, compito: "controlla le campagne", passi: [] },
+    { id: "vendite/bruno", nome: "Bruno", ruolo: "post", colore: "#00ff88", stato: "fermo", coda: 1, passi: [] },
+  ] }], "Venerdì");
+  const a = w.find((x) => x.id === "squadre-arena") as { tipo: string; sottotitolo: string; dati: { centro: string; gruppi: { membri: { nome: string; stato: string; compito?: string }[] }[] } };
+  expect(a.tipo).toBe("arena");
+  expect(a.sottotitolo).toContain("più clienti");
+  expect(a.dati.centro).toBe("Venerdì");
+  expect(a.dati.gruppi[0]!.membri[0]).toMatchObject({ nome: "Anna", stato: "lavora" });
+  expect(a.dati.gruppi[0]!.membri[0]!.compito).toContain("controlla le campagne");
+  expect(w.find((x) => x.id === "squadre-lavoro")?.dati).toMatchObject({ valore: "1" });
   expect(vistaSquadre([])[0]!.id).toBe("squadre-vuote");
 });
