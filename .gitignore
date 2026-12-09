@@ -15,3 +15,5 @@ modelli/
 .DS_Store
 *.bun-build
 server/nativo/mac/.build/
+# pacchetti fatti a mano (si pubblicano nelle Release di GitHub, non nel repo)
+build/out/

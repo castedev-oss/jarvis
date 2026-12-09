@@ -40,15 +40,46 @@ Listening and speech run locally: your voice never leaves the computer. The agen
 
 ### Ready-made packages
 
-The "Pacchetti" GitHub Actions workflow (`.github/workflows/pacchetti.yml`) builds the app for each system, each on its own machine: you start it by hand or with a `v*` tag, and the files stay among the run's artifacts.
+Download them from the repo's [Releases](https://github.com/castedev-oss/jarvis/releases): open the latest one, scroll to "Assets" and pick the file for your system.
 
-| System | File | How to open it |
-|---|---|---|
-| macOS, Apple Silicon or Intel | `Jarvis_<version>_aarch64.dmg` or `_x64.dmg` | Drag Jarvis to Applications. The app is not signed: the first time, right click Jarvis, Open, and confirm. |
-| Linux x64 | `.deb` (Debian, Ubuntu), `.rpm` (Fedora), `.AppImage` (any) | `sudo apt install ./Jarvis_<version>_amd64.deb`, or make the AppImage executable and run it. For the system voice also install `espeak-ng`. |
-| Windows x64 | `Jarvis_<version>_x64-setup.exe` or `.msi` | The installer is not signed: if Windows blocks it, "More info", then "Run anyway". |
+| System | File to download |
+|---|---|
+| Mac with Apple Silicon (M1, M2, M3, M4...) | `Jarvis_<version>_aarch64.dmg` |
+| Mac with Intel | `Jarvis_<version>_x64.dmg` |
+| Linux x64, Debian and Ubuntu | `Jarvis_<version>_amd64.deb` |
+| Linux x64, Fedora | `Jarvis-<version>-1.x86_64.rpm` |
+| Linux x64, any other | `Jarvis_<version>_amd64.AppImage` |
+| Windows x64 | `Jarvis_<version>_x64-setup.exe` (or the `.msi`) |
 
-There is no Linux package for ARM: the microphone and speaker libraries (PvRecorder, PvSpeaker) do not have one.
+Not sure which Mac you have? Apple menu, "About This Mac": "Chip" says Apple M-something, "Processor" says Intel. There is no Linux package for ARM: the microphone and speaker libraries (PvRecorder, PvSpeaker) do not have one.
+
+The apps are not signed (signing costs money and Jarvis is not sold), so the first time the system asks you to confirm.
+
+**macOS**
+
+1. Open the `.dmg` and drag Jarvis into the Applications folder.
+2. Open Jarvis from Applications. macOS says it cannot verify the developer: press "Done" (or "OK").
+3. System Settings, "Privacy & Security": at the bottom there is "Jarvis was blocked"; press "Open Anyway" and confirm with your Mac password.
+4. From then on it opens normally. On first launch it asks for the microphone: it needs it to hear you.
+
+If you prefer the Terminal, instead of steps 2 and 3: `xattr -dr com.apple.quarantine /Applications/Jarvis.app`.
+
+**Linux**
+
+- `.deb`: `sudo apt install ./Jarvis_<version>_amd64.deb`, then Jarvis is among your applications.
+- `.rpm`: `sudo dnf install ./Jarvis-<version>-1.x86_64.rpm`.
+- `.AppImage`: `chmod +x Jarvis_<version>_amd64.AppImage`, then `./Jarvis_<version>_amd64.AppImage`.
+- For the system voice also install `espeak-ng` (`sudo apt install espeak-ng`).
+
+**Windows**
+
+1. Run `Jarvis_<version>_x64-setup.exe`.
+2. If "Windows protected your PC" appears, press "More info", then "Run anyway".
+3. Follow the installer; Jarvis ends up in the Start menu.
+
+After installing, the guided setup opens: see [First run](#first-run).
+
+For maintainers: the packages are built by the "Pacchetti" GitHub Actions workflow (`.github/workflows/pacchetti.yml`), each system on its own machine. A `v*` tag (`git tag v0.0.2 && git push origin v0.0.2`) builds them all and puts them in that tag's Release; started by hand they only stay among the run's artifacts.
 
 ### From source
 

@@ -38,15 +38,46 @@ Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente 
 
 ### Pacchetti pronti
 
-Il workflow "Pacchetti" di GitHub Actions (`.github/workflows/pacchetti.yml`) fa l'app per ogni sistema, ognuno sul suo computer: parte a mano o con un tag `v*`, e i file restano tra gli artifact della corsa.
+Si scaricano dalle [Release](https://github.com/castedev-oss/jarvis/releases) del repo: apri l'ultima, scendi ad "Assets" e prendi il file del tuo sistema.
 
-| Sistema | File | Come si apre |
-|---|---|---|
-| macOS, Apple Silicon o Intel | `Jarvis_<versione>_aarch64.dmg` o `_x64.dmg` | Trascina Jarvis in Applicazioni. L'app non è firmata: la prima volta clic destro su Jarvis, Apri, e conferma. |
-| Linux x64 | `.deb` (Debian, Ubuntu), `.rpm` (Fedora), `.AppImage` (tutte) | `sudo apt install ./Jarvis_<versione>_amd64.deb`, oppure rendi eseguibile l'AppImage e lanciala. Per la voce del sistema installa anche `espeak-ng`. |
-| Windows x64 | `Jarvis_<versione>_x64-setup.exe` o `.msi` | L'installatore non è firmato: se Windows lo blocca, "Ulteriori informazioni", poi "Esegui comunque". |
+| Sistema | File da scaricare |
+|---|---|
+| Mac con Apple Silicon (M1, M2, M3, M4...) | `Jarvis_<versione>_aarch64.dmg` |
+| Mac con Intel | `Jarvis_<versione>_x64.dmg` |
+| Linux x64, Debian e Ubuntu | `Jarvis_<versione>_amd64.deb` |
+| Linux x64, Fedora | `Jarvis-<versione>-1.x86_64.rpm` |
+| Linux x64, tutte le altre | `Jarvis_<versione>_amd64.AppImage` |
+| Windows x64 | `Jarvis_<versione>_x64-setup.exe` (o il `.msi`) |
 
-Su Linux non c'è un pacchetto per ARM: le librerie del microfono e dell'altoparlante (PvRecorder, PvSpeaker) non lo hanno.
+Non sai che Mac hai? Menu Apple, "Informazioni su questo Mac": alla voce "Chip" c'è Apple M qualcosa, alla voce "Processore" c'è Intel. Su Linux non c'è un pacchetto per ARM: le librerie del microfono e dell'altoparlante (PvRecorder, PvSpeaker) non lo hanno.
+
+Le app non sono firmate (la firma costa e Jarvis non si vende), quindi la prima volta il sistema chiede conferma.
+
+**macOS**
+
+1. Apri il `.dmg` e trascina Jarvis nella cartella Applicazioni.
+2. Apri Jarvis da Applicazioni. macOS dice che non può verificare lo sviluppatore: premi "Fine" (o "OK").
+3. Impostazioni di Sistema, "Privacy e sicurezza": in fondo c'è "Jarvis è stato bloccato"; premi "Apri comunque" e conferma con la password del Mac.
+4. Da lì in poi si apre normalmente. Al primo avvio chiede il microfono: serve per sentirti.
+
+Se preferisci il Terminale, al posto dei passi 2 e 3: `xattr -dr com.apple.quarantine /Applications/Jarvis.app`.
+
+**Linux**
+
+- `.deb`: `sudo apt install ./Jarvis_<versione>_amd64.deb`, poi Jarvis è tra le applicazioni.
+- `.rpm`: `sudo dnf install ./Jarvis-<versione>-1.x86_64.rpm`.
+- `.AppImage`: `chmod +x Jarvis_<versione>_amd64.AppImage`, poi `./Jarvis_<versione>_amd64.AppImage`.
+- Per la voce del sistema installa anche `espeak-ng` (`sudo apt install espeak-ng`).
+
+**Windows**
+
+1. Lancia `Jarvis_<versione>_x64-setup.exe`.
+2. Se compare "Windows ha protetto il PC", premi "Ulteriori informazioni", poi "Esegui comunque".
+3. Segui l'installazione; Jarvis finisce nel menu Start.
+
+Dopo l'installazione si apre la configurazione guidata: vedi [Primo avvio](#primo-avvio).
+
+Per chi pubblica: i pacchetti li fa il workflow "Pacchetti" di GitHub Actions (`.github/workflows/pacchetti.yml`), ogni sistema sul suo computer. Un tag `v*` (`git tag v0.0.2 && git push origin v0.0.2`) li fa tutti e li mette nella Release di quel tag; lanciato a mano restano solo tra gli artifact della corsa.
 
 ### Dal codice
 
