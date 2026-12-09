@@ -36,7 +36,14 @@ const pezzi: Float32Array[] = [];
 for (const f of CHIACCHIERE) pezzi.push(await dici(f), silenzio(0.5));
 const chiacchiere = pezzi;
 
+// senza pause da 0,3 s: niente anticipo, una voce sola lunga
+const fila: Float32Array[] = [];
+for (const f of CHIACCHIERE.slice(0, 8)) fila.push(await dici(f), silenzio(0.12));
+
 const CASI: { nome: string; audio: Float32Array; atteso: RegExp | null }[] = [
+  { nome: "monologo", audio: unisci(silenzio(0.5), ...fila, silenzio(4)), atteso: null },
+  { nome: "monologo + nome", audio: unisci(silenzio(0.5), ...fila, await dici("Jarvis, apri la posta."), silenzio(4)), atteso: /posta/i },
+  { nome: "comando lungo", audio: unisci(silenzio(0.5), await dici("Jarvis, scrivi a Marco che la riunione di domani slitta a giovedì pomeriggio e che porto io il preventivo aggiornato con i prezzi nuovi."), silenzio(4)), atteso: /marco.*preventivo/i },
   { nome: "chiacchiere", audio: unisci(silenzio(0.5), ...chiacchiere, silenzio(4)), atteso: null },
   { nome: "chiacchiere + nome", audio: unisci(silenzio(0.5), ...chiacchiere, await dici("Jarvis, apri la posta."), silenzio(4)), atteso: /posta/i },
   { nome: "comando", audio: unisci(silenzio(0.5), await dici("Jarvis, schermo intero."), silenzio(4)), atteso: /schermo intero/i },
@@ -48,11 +55,17 @@ for (const taglia of [false, true]) {
   o.nomeIn = (t) => (trovaNome(t, "Jarvis").trovato ? "Jarvis" : null);
   o.tagliaEstranei = taglia;
   await o.avvia();
+  // tempo di Whisper: quanto ha lavorato davvero
+  const w = (o as unknown as { whisper: { trascrivi: (s: Float32Array, r: number) => Promise<string> } }).whisper;
+  const vera = w.trascrivi.bind(w);
+  let msWhisper = 0;
+  w.trascrivi = async (x, r) => { const t = performance.now(); try { return await vera(x, r); } finally { msWhisper += performance.now() - t; } };
   console.log(taglia ? "con il taglio:" : "senza il taglio:");
   for (const c of CASI) {
     const sentiti: string[] = [];
     o.on("sentito", (x) => sentiti.push(x.testo));
     const prima = o.trascrizioni;
+    const msPrima = msWhisper;
     const t0 = performance.now();
     for (let i = 0; i < c.audio.length; i += PASSO) {
       const aspetta = t0 + (i / RATE) * 1000 - performance.now();
@@ -65,7 +78,7 @@ for (const taglia of [false, true]) {
     o.removeAllListeners("sentito");
     const conNome = sentiti.filter((t) => trovaNome(t, "Jarvis").trovato);
     const ok = c.atteso ? conNome.some((t) => c.atteso!.test(t)) : !conNome.length;
-    console.log(`  ${c.nome.padEnd(20)} ${String(o.trascrizioni - prima).padStart(2)} trascrizioni  ${ok ? "ok" : "SBAGLIATO"}  ${sentiti.map((t) => `«${t}»`).join(" ")}`);
+    console.log(`  ${c.nome.padEnd(20)} ${String(o.trascrizioni - prima).padStart(2)} trascrizioni ${String(Math.round(msWhisper - msPrima)).padStart(5)} ms  ${ok ? "ok" : "SBAGLIATO"}  ${sentiti.map((t) => `«${t}»`).join(" ")}`);
   }
   o.ferma();
 }

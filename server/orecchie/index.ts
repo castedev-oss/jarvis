@@ -13,6 +13,14 @@ const STORIA = RATE * 40;
 /** Il primo pezzo di voce dove cercare il nome perso, e fino a quanto dura un comando corto (s). */
 const TESTA = Math.round(RATE * 0.9);
 const MAX_COMANDO_CORTO = 6;
+/**
+ * Voce lunga fuori dalla conversazione (oltre LUNGA s, senza il nome all'inizio): si trascrive solo
+ * la CODA finale, dove cadrebbe "..., Jarvis, fai questo". Whisper su 20 s di parlato rumoroso
+ * può decodificare a lungo, e con gente che parla vicino al microfono lavorava di continuo.
+ */
+const LUNGA = 8;
+const CODA = Math.round(RATE * 5);
+const INIZIO_LUNGA = Math.round(RATE * 3);
 /** Silenzio (s) dopo cui Whisper parte in anticipo, prima che la frase sia chiusa. */
 const SILENZIO_ANTICIPO = 0.3;
 
@@ -44,7 +52,7 @@ export async function ritrovaNome(whisper: { trascrivi(s: Float32Array, rate: nu
 export class Orecchie extends EventEmitter<Eventi> {
   private vad: Vad | null = null;
   private whisper: Whisper | null = null;
-  private coda: { s: Float32Array; inizio: number; fine: number; pronto?: Promise<string | null> }[] = [];
+  private coda: { s: Float32Array; inizio: number; fine: number; pronto?: Promise<string | null>; lunga?: boolean }[] = [];
   /**
    * Trascrizione in anticipo. Il VAD chiude la frase dopo `pausa` secondi di silenzio (1,2 di
    * base), e solo allora partiva Whisper (circa un secondo). Un secondo VAD, che si accorge di un
@@ -158,13 +166,16 @@ export class Orecchie extends EventEmitter<Eventi> {
       if (!vale && controllata !== null && controllata > da && this.serveNome("")) {
         // fino a `controllata` niente nome: resta solo la parte nuova, con mezzo secondo prima
         // (il nome può cadere a cavallo); un soffio dopo il controllo non si trascrive nemmeno
-        const da2 = Math.max(da, controllata - Math.round(RATE * 0.5));
+        // e di una voce lunga solo la fine
+        const da2 = Math.max(da, controllata - Math.round(RATE * 0.5), this.tagliaEstranei && fine - da > RATE * LUNGA ? fine - CODA : 0);
         if (fine - controllata < RATE * 0.3) { console.log(`orecchie: senza nome, ${((fine - da) / RATE).toFixed(1)} s lasciati`); continue; }
         console.log(`orecchie: senza nome nei primi ${((controllata - da) / RATE).toFixed(1)} s, trascrivo solo gli ultimi ${((fine - da2) / RATE).toFixed(1)}`);
         this.coda.push({ s: s.subarray(da2 - da), inizio: quando(da2), fine: quando(fine) });
         continue;
       }
-      this.coda.push({ s, inizio: quando(da), fine: quando(fine), pronto: vale ? anticipo.risultato : undefined });
+      // voce lunga senza un controllo prima: in coda la si guarda dall'inizio (vedi trascriviCoda)
+      const lunga = !vale && this.tagliaEstranei && s.length > RATE * LUNGA && this.serveNome("");
+      this.coda.push({ s, inizio: quando(da), fine: quando(fine), pronto: vale ? anticipo.risultato : undefined, lunga });
     }
     void this.trascriviCoda();
   }
@@ -213,6 +224,20 @@ export class Orecchie extends EventEmitter<Eventi> {
     return ritrovaNome(this.whisper!, s, testo, this.serveNome, this.nomeIn);
   }
 
+  /**
+   * Voce lunga fuori dalla conversazione: prima i primi 3 s. Con il nome è un comando lungo e si
+   * trascrive tutta; senza, solo gli ultimi 5 s (il nome detto alla fine). Due trascrizioni corte
+   * al posto di una lunghissima, e una sola quando il nome c'è (all'inizio poi si rifà tutta).
+   */
+  private async lunga(s: Float32Array): Promise<string | null> {
+    if (!this.serveNome("")) return this.elabora(s);
+    this.trascrizioni++;
+    const testa = senzaRipetizioni(await this.whisper!.trascrivi(s.subarray(0, PRIMA + INIZIO_LUNGA), RATE));
+    if (testa && !this.serveNome(testa)) return this.elabora(s);
+    console.log(`orecchie: voce lunga (${(s.length / RATE).toFixed(1)} s) senza nome all'inizio, trascrivo solo gli ultimi ${CODA / RATE} s`);
+    return this.elabora(s.subarray(s.length - CODA));
+  }
+
   /** Trascrive un audio intero (un vocale dal telefono), a pezzi da 25 secondi, aspettando che Whisper sia libero. */
   async trascriviAudio(s: Float32Array): Promise<string> {
     if (!this.whisper) throw new Error("i modelli dell'ascolto non sono pronti");
@@ -248,9 +273,9 @@ export class Orecchie extends EventEmitter<Eventi> {
     this.lavoro = true;
     try {
       while (this.coda.length && !this.coda[0]!.pronto) {
-        const { s, inizio, fine } = this.coda.shift()!;
+        const { s, inizio, fine, lunga } = this.coda.shift()!;
         const t0 = performance.now();
-        const testo = await this.elabora(s);
+        const testo = lunga ? await this.lunga(s) : await this.elabora(s);
         if (testo) this.emit("sentito", { testo, durata: s.length / RATE, ms: Math.round(performance.now() - t0), inizio, fine });
       }
     } finally {
