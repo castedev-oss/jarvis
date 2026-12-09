@@ -85,6 +85,25 @@ export class Orecchie extends EventEmitter<Eventi> {
     void this.trascriviCoda();
   }
 
+  /** Trascrive un audio intero (un vocale dal telefono), a pezzi da 25 secondi, aspettando che Whisper sia libero. */
+  async trascriviAudio(s: Float32Array): Promise<string> {
+    if (!this.whisper) throw new Error("i modelli dell'ascolto non sono pronti");
+    while (this.lavoro) await new Promise((r) => setTimeout(r, 100));
+    this.lavoro = true;
+    try {
+      const passo = RATE * 25;
+      const out: string[] = [];
+      for (let i = 0; i < s.length; i += passo) {
+        const t = await this.whisper.trascrivi(s.subarray(i, i + passo), RATE);
+        if (t && !inventata(t)) out.push(t);
+      }
+      return out.join(" ").replace(/\s+/g, " ").trim();
+    } finally {
+      this.lavoro = false;
+      void this.trascriviCoda();
+    }
+  }
+
   /** Dimentica l'audio in attesa (es. mentre Jarvis parla e sentiamo la sua eco). */
   svuota() { this.coda = []; }
 

@@ -1,7 +1,7 @@
 // Pagina delle Impostazioni: legge e salva config.yaml attraverso il server,
 // scarica i modelli solo quando l'utente lo chiede.
 import { logo } from "./loghi.ts";
-import type { InfoConnettore, InfoConsumi, InfoModello, Messaggio, PresetConnettore } from "./tipi.ts";
+import type { InfoConnettore, InfoConsumi, InfoModello, InfoTelefono, Messaggio, PresetConnettore } from "./tipi.ts";
 
 type Info = Extract<Messaggio, { t: "impostazioni" }>;
 interface ConfigVista {
@@ -243,6 +243,36 @@ function mostra(i: Info) {
   mostraAspetto(c.hud);
   mostraModelli(i.modelli);
   mostraConnettori(i.connettori, i.catalogo);
+  if (i.telefono) mostraTelefono(i.telefono);
+}
+
+function mostraTelefono(t: InfoTelefono) {
+  const s = t.stato;
+  const testo = !t.token ? "Manca il token del bot."
+    : s.t === "errore" ? `Non funziona: ${s.testo}.`
+    : s.t !== "attivo" ? "Spento."
+    : t.chi ? `Collegato al bot @${s.bot}, con la chat di ${t.chi}.`
+    : `Bot @${s.bot} pronto. Per collegare il telefono apri la chat col bot e scrivi questo codice: ${t.codice}`;
+  $("tel-stato").textContent = testo;
+  $("tel-stato").classList.toggle("ok", s.t === "attivo" && !!t.chi);
+  $("tel-scollega").hidden = !t.chi;
+  $<HTMLInputElement>("tel-annunci").checked = t.annunci;
+  $("tel-ffmpeg").hidden = t.ffmpeg;
+  $<HTMLInputElement>("tel-token-valore").placeholder = t.token ? "salvato: scrivine uno nuovo per cambiarlo" : "123456:ABC...";
+}
+
+function moduloTelefono() {
+  const f = $("tel-token") as HTMLFormElement;
+  const i = $<HTMLInputElement>("tel-token-valore");
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (!i.value.trim()) return;
+    invia({ t: "telefono-token", valore: i.value.trim() });
+    i.value = "";
+    avviso("token salvato");
+  };
+  $("tel-scollega").onclick = () => invia({ t: "telefono-scollega" });
+  $<HTMLInputElement>("tel-annunci").onchange = (e) => invia({ t: "telefono-annunci", attivo: (e.target as HTMLInputElement).checked });
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...figli: (Node | string)[]) => {
@@ -512,6 +542,7 @@ function connetti() {
 }
 connetti();
 moduloConnettore();
+moduloTelefono();
 
 // il menu segue la sezione che si sta guardando
 const voci = [...document.querySelectorAll<HTMLAnchorElement>("#menu a")];

@@ -60,6 +60,15 @@ export interface Config {
   meteo: string;
   /** server MCP aggiunti dall'utente, per ogni cervello; i segreti sono "${NOME}" dal .env dei dati dell'app */
   connettori: Connettore[];
+  /** Jarvis dal telefono con un bot Telegram dell'utente (token nel .env come TELEGRAM_BOT_TOKEN) */
+  telegram: {
+    /** la chat collegata col codice delle Impostazioni (0 = nessuna) */
+    chat: number;
+    /** chi l'ha collegata, per le Impostazioni */
+    chi: string;
+    /** anche permessi e annunci sul telefono, oltre alle risposte */
+    annunci: boolean;
+  };
 }
 
 export const DEFAULT: Config = {
@@ -92,6 +101,7 @@ export const DEFAULT: Config = {
   personalita: "maggiordomo",
   personalita_testo: "",
   connettori: [],
+  telegram: { chat: 0, chi: "", annunci: true },
 };
 
 export function limitaPausa(v: unknown) {
@@ -295,6 +305,8 @@ export async function caricaConfig(): Promise<{ config: Config; p: ReturnType<ty
   const q = config.qwen as { voce: string; descrizione?: string };
   if (q.voce === "descritta") config.qwen = { voce: /femminile/i.test(q.descrizione ?? "") ? "assistente" : "maggiordomo" };
   config.connettori = leggiConnettori(config.connettori);
+  const tg = (config.telegram ?? {}) as Partial<Config["telegram"]>;
+  config.telegram = { chat: Number.isSafeInteger(tg.chat) ? tg.chat! : 0, chi: typeof tg.chi === "string" ? tg.chi.slice(0, 80) : "", annunci: tg.annunci !== false };
   config.velocita = limitaVelocita(config.velocita);
   config.pausa = limitaPausa(config.pausa);
   return { config, p, nuova };

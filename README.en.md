@@ -205,6 +205,16 @@ A connector is an [MCP](https://modelcontextprotocol.io) server that gives Jarvi
 - Connectors with a `url` work with agents that accept MCP over HTTP (Claude does; if an agent does not, the log says so); those with a `comando` (command) work with all of them. The `npx` ones need [Node.js](https://nodejs.org).
 - If you use Claude Code, the MCP servers, skills and plugins you already set up for Claude Code also work inside Jarvis.
 
+### From your phone
+
+You can also use Jarvis from Telegram when you are away from the computer: write or send a voice note, it does the work here with your agent and answers in writing.
+
+1. On Telegram, message @BotFather, send `/newbot` and copy the token it gives you.
+2. In the settings, under Telefono, paste the token: a six digit code appears.
+3. Open the chat with your bot and send the code. From then on the bot only answers you; everyone else is ignored.
+
+Voice notes are transcribed by Whisper on your computer (it needs `ffmpeg`, on a Mac `brew install ffmpeg`). Photos and files you send go to `telefono/` in the working folder, and your location reaches the agent as coordinates. With "Permessi e annunci sul telefono" on, permission questions also arrive there (answer sì, no or sempre, you have ten minutes), and so do finished jobs from workers and teams and your schedule items. `/stop` stops the current job. No open ports: Jarvis asks Telegram for new messages itself.
+
 ### Jarvis keys
 
 Only for Jarvis's own services and for connectors, never for the agents: the agent keys (`ANTHROPIC_*`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `XAI_API_KEY`) cannot be used. For ElevenLabs, put `ELEVENLABS_API_KEY` in the `.env` file in the app data folder, or in the environment.

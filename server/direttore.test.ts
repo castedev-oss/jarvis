@@ -282,3 +282,38 @@ test("fine della configurazione mentre si presenta: la presentazione si ferma", 
   d.smettiDiChiedereNome(); // già finita: niente da fermare
   expect(fermata).toBe(1);
 });
+
+test("telefono: la domanda di permesso arriva anche lì e la risposta scritta vale", async () => {
+  const dette: string[] = [];
+  const scritte: string[] = [];
+  const voce = { dici: async (t: string) => { dette.push(t); }, streaming: () => ({ aggiungi() {}, fine: async () => {} }), interrompi() {} } as unknown as Voce;
+  const config = structuredClone(DEFAULT) as Config;
+  const d = new Direttore({
+    config: () => config, voce: () => voce, cartella: "/tmp", fileSessioni: "/tmp/jarvis-test-sessioni.json",
+    mcp: () => [], microfono: () => {}, svuotaOrecchie: () => {},
+    lontano: { attivo: () => true, annunci: () => true, scrivi: (t) => scritte.push(t) },
+  });
+  const r = d.permesso(richiesta, "");
+  await Bun.sleep(10);
+  expect(scritte.at(-1)).toContain("posso esegui curl");
+  expect(scritte.at(-1)).toContain("Rispondi sì");
+  d.scritto("no");
+  expect(await r).toEqual({ outcome: { outcome: "selected", optionId: "no" } });
+  d.annunciaFine("sito", "Fatto il sito. Tre pagine.", true);
+  expect(scritte.at(-1)).toContain("sito");
+});
+
+test("telefono: un comando dal telefono risponde per iscritto, non a voce", async () => {
+  const { d, dette } = prova();
+  const risposte: string[] = [];
+  const path = process.env.PATH;
+  process.env.PATH = "/nessuna-cartella";
+  try {
+    await d.esegui("che ore sono?", false, { nome: "telefono", rispondi: (t) => risposte.push(t) });
+    expect(risposte).toHaveLength(1);
+    expect(risposte[0]).toContain("non risponde");
+    expect(dette.filter((t) => t.includes("non risponde"))).toHaveLength(0);
+  } finally {
+    process.env.PATH = path;
+  }
+});

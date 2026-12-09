@@ -97,6 +97,17 @@ export interface InfoConnettore {
   chiavi: { nome: string; presente: boolean }[];
 }
 
+/** Jarvis dal telefono (Telegram), per le Impostazioni: mai il token, solo se c'è. */
+export interface InfoTelefono {
+  token: boolean;
+  stato: { t: "spento" } | { t: "errore"; testo: string } | { t: "attivo"; bot: string };
+  /** il codice da mandare al bot, finché nessuna chat è collegata */
+  codice: string;
+  chi: string;
+  annunci: boolean;
+  ffmpeg: boolean;
+}
+
 /** Un connettore del catalogo, da aggiungere con un clic. */
 export interface PresetConnettore { id: string; nome: string; descrizione: string; come: string; chiavi: string[]; chiediUrl?: string }
 
@@ -157,7 +168,7 @@ export type Messaggio =
   | { t: "consumi" } & InfoConsumi
   | { t: "avviso"; testo: string }
   | { t: "modello"; id: string; stato: "scarico" | "estraggo" | "pronto" | "errore"; progresso?: number; errore?: string }
-  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociQwen: readonly string[]; vociCreateQwen: Record<string, string>; motoreQwen: "mlx" | "torch"; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; modiCervello: { cervello: string; corrente?: string; predefinito?: string; disponibili: { id: string; name: string; description?: string | null }[] } | null; schermi: { id: string; nome: string; x: number; y: number; w: number; h: number; principale: boolean }[]; personalita: { id: string; nome: string; descrizione: string }[]; elevenlabs: boolean; cartella: string; voceAttiva: string; connettori: InfoConnettore[]; catalogo: PresetConnettore[] }
+  | { t: "impostazioni"; config: unknown; modelli: InfoModello[]; vociKokoro: readonly string[]; vociSupertonic: readonly string[]; vociQwen: readonly string[]; vociCreateQwen: Record<string, string>; motoreQwen: "mlx" | "torch"; vociSistema: string[]; cervelli: { id: string; installato: boolean }[]; modelliCervello: { cervello: string; corrente?: string; valori: string[]; nomi: Record<string, string> } | null; modiCervello: { cervello: string; corrente?: string; predefinito?: string; disponibili: { id: string; name: string; description?: string | null }[] } | null; schermi: { id: string; nome: string; x: number; y: number; w: number; h: number; principale: boolean }[]; personalita: { id: string; nome: string; descrizione: string }[]; elevenlabs: boolean; cartella: string; voceAttiva: string; connettori: InfoConnettore[]; catalogo: PresetConnettore[]; telefono: InfoTelefono }
   | { t: "benvenuto"; macchina: InfoMacchina; profili: InfoProfilo[]; consigliato: InfoProfilo["id"]; voci: InfoVoceBenvenuto[]; cervelli: StatoCervello[]; modelli: InfoModello[];
       aiuto: Record<string, { installa: string; login: string; nota: string }>; config: { cervello: string; modello: string; whisper: string; voce: string; dettaglioVoce: string; nome: string } }
   | ({ t: "cervello-provato" } & StatoCervello)
@@ -180,6 +191,10 @@ export type Comando =
   /** connettore scritto a mano: indirizzo, comando o JSON di mcpServers; la chiave va nel .env */
   | { t: "connettore-nuovo"; nome?: string; dove: string; chiave?: string; variabile?: string }
   | { t: "connettore-attivo"; nome: string; attivo: boolean }
+  /** telefono: token del bot (nel .env), scollega la chat, permessi e annunci anche lì */
+  | { t: "telefono-token"; valore: string }
+  | { t: "telefono-scollega" }
+  | { t: "telefono-annunci"; attivo: boolean }
   | { t: "connettore-togli"; nome: string }
   | { t: "chiave"; nome: string; valore: string }
   | { t: "prova-voce"; testo?: string }

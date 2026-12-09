@@ -12,7 +12,9 @@ import { adesso, Agenda } from "./agenda.ts";
 import { CHIEDE_APPUNTI, CHIEDE_SCHERMO, fotoSchermo, leggiAppunti } from "./vedere.ts";
 import { catalogoVista, chiaviDi, daCatalogo, impronta, infoConnettori, nuovoConnettore, serverConnettori } from "./connettori.ts";
 import { avviaDemo, demoAttiva, fermaDemo } from "./demo.ts";
-import { Direttore } from "./direttore.ts";
+import { Direttore, type Canale } from "./direttore.ts";
+import { Telegram, type Messaggio as MessaggioTelefono, type StatoTelegram } from "./telegram.ts";
+import { sempre, siNo } from "./orecchie/nome.ts";
 import { eventi } from "./eventi.ts";
 import { ascoltaGuscio, guscio, inBenvenuto, type Schermo } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
@@ -294,7 +296,83 @@ const direttore = new Direttore({
   appAperta: (): boolean => browser.visibile() && browser.finestre().includes(CAPO),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
+  lontano: {
+    attivo: () => telegram.attivo && !!config.telegram.chat,
+    annunci: () => telegram.attivo && !!config.telegram.chat && config.telegram.annunci,
+    scrivi: (testo) => void telegram.scrivi(testo),
+  },
 });
+
+// ---------------- telefono (Telegram) ----------------
+
+/** Il codice per collegare la chat: nuovo a ogni avvio, solo in memoria. */
+const codiceTelefono = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900000));
+let statoTelefono: StatoTelegram = { t: "spento" };
+const telegram = new Telegram({
+  token: () => chiave("TELEGRAM_BOT_TOKEN"),
+  chat: () => config.telegram.chat,
+  codice: () => codiceTelefono,
+  collega: (chat, chi) => {
+    config = { ...config, telegram: { ...config.telegram, chat, chi } };
+    scriviConfig(config);
+    console.log(`telegram: collegata la chat di ${chi}`);
+    invia(infoImpostazioni());
+  },
+  messaggio: (m) => void dalTelefono(m),
+  stato: (s) => { statoTelefono = s; invia(infoImpostazioni()); },
+});
+
+/** Legge un audio qualsiasi (l'OGG dei vocali) come 16 kHz mono, con ffmpeg se c'è. */
+async function audioDa(dati: Uint8Array): Promise<Float32Array> {
+  const ff = Bun.which("ffmpeg");
+  if (!ff) throw new Error("per i vocali serve ffmpeg installato (per esempio con brew install ffmpeg); intanto scrivimi");
+  const proc = Bun.spawn([ff, "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "16000", "pipe:1"], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  proc.stdin.write(dati);
+  await proc.stdin.end();
+  const pcm = new Int16Array(await new Response(proc.stdout).arrayBuffer());
+  await proc.exited;
+  const out = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i]! / 32768;
+  return out;
+}
+
+const canaleTelefono: Canale = {
+  nome: "telefono",
+  rispondi: (testo) => void telegram.scrivi(testo),
+  scrivendo: () => void telegram.scrivendo(),
+};
+
+async function dalTelefono(m: MessaggioTelefono) {
+  const parti: string[] = [];
+  try {
+    if (m.vocale) {
+      if (m.vocale.durata > 600) { void telegram.scrivi("Il vocale è troppo lungo: al massimo dieci minuti."); return; }
+      void telegram.scrivendo();
+      const { dati } = await telegram.scarica(m.vocale.file);
+      const testo = await orecchie.trascriviAudio(await audioDa(dati));
+      if (!testo) { void telegram.scrivi("Non ho capito il vocale, me lo riscrivi?"); return; }
+      parti.push(testo);
+    }
+    if (m.testo) parti.push(m.testo);
+    if (m.foto) parti.push(`(l'utente ha mandato una foto dal telefono, salvata in ${await telegram.salva(m.foto.file, p.cartella, "foto.jpg")})`);
+    if (m.documento) parti.push(`(l'utente ha mandato un file dal telefono, salvato in ${await telegram.salva(m.documento.file, p.cartella, m.documento.nome)})`);
+    if (m.posizione) parti.push(`(posizione dell'utente adesso: latitudine ${m.posizione.lat}, longitudine ${m.posizione.lon})`);
+  } catch (e) {
+    void telegram.scrivi(`Non riesco a leggere il messaggio: ${e instanceof Error ? e.message : e}`);
+    return;
+  }
+  const testo = parti.join("\n").trim();
+  if (!testo) return;
+  console.log(`telegram: ${testo.slice(0, 120)}`);
+  invia({ t: "attivita", ora: new Date().toTimeString().slice(0, 8), tipo: "telefono", testo: testo.slice(0, 200) });
+  // una domanda di permesso in sospeso: "sì", "no", "sempre" valgono come risposta
+  if (direttore.aspettaRisposta && (sempre(testo) || siNo(testo) !== null)) { direttore.scritto(testo); return; }
+  if (/^\/(stop|ferma)\b/i.test(testo)) { direttore.interrompi(); void telegram.scrivi("Fermo."); return; }
+  if (/^\/start\b/i.test(testo)) { void telegram.scrivi("Ci sono. Scrivimi o mandami un vocale."); return; }
+  void direttore.esegui(
+    `${testo}\n\n(Messaggio dal telefono: l'utente non è al computer e leggerà la risposta per iscritto, quindi puoi usare elenchi brevi e link; non mostrare niente sullo schermo a meno che lo chieda.)`,
+    false, canaleTelefono);
+}
 
 const operai: Operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
   aggiorna: (lista) => invia({ t: "operai", lista }),
@@ -379,6 +457,7 @@ async function avviaOrecchie() {
 // Microfono acceso all'avvio (JARVIS_MIC=0 per lasciarlo spento); il menu lo spegne.
 microfono(process.env.JARVIS_MIC !== "0");
 const orecchiePronte = await avviaOrecchie();
+void telegram.avvia();
 // Prima volta (o mancano i modelli): la configurazione guidata, che non scarica niente da sola.
 // Il nome lo chiede lei, all'ultimo passo.
 if (!orecchiePronte || primoAvvio) { nomeDaChiedere = false; guscio({ t: "mostra", vista: "benvenuto" }); }
@@ -446,6 +525,14 @@ function infoImpostazioni() {
     voceAttiva: voce.nome,
     connettori: infoConnettori(config.connettori, chiave),
     catalogo: catalogoVista(),
+    telefono: {
+      token: !!chiave("TELEGRAM_BOT_TOKEN"),
+      stato: statoTelefono,
+      codice: config.telegram.chat ? "" : codiceTelefono,
+      chi: config.telegram.chi,
+      annunci: config.telegram.annunci,
+      ffmpeg: !!Bun.which("ffmpeg"),
+    },
   };
 }
 
@@ -631,6 +718,21 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       cambiaConnettori([...config.connettori, n.connettore]);
       break;
     }
+    case "telefono-token":
+      try { salvaChiave("TELEGRAM_BOT_TOKEN", String(c.valore ?? "")); } catch (e) { rispondi({ t: "avviso", testo: e instanceof Error ? e.message : String(e) }); break; }
+      await telegram.avvia();
+      rispondi(infoImpostazioni());
+      break;
+    case "telefono-scollega":
+      config = { ...config, telegram: { ...config.telegram, chat: 0, chi: "" } };
+      scriviConfig(config);
+      rispondi(infoImpostazioni());
+      break;
+    case "telefono-annunci":
+      config = { ...config, telegram: { ...config.telegram, annunci: !!c.attivo } };
+      scriviConfig(config);
+      rispondi(infoImpostazioni());
+      break;
     case "connettore-attivo":
       cambiaConnettori(config.connettori.map((x) => (x.nome === c.nome ? { ...x, attivo: !!c.attivo } : x)));
       break;

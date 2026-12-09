@@ -15,6 +15,7 @@
     <a href="#modelli-sezione">Modelli</a>
     <a href="#aspetto">Aspetto</a>
     <a href="#connettori">Connettori</a>
+    <a href="#telefono">Telefono</a>
     <a href="#consumi">Consumi</a>
     <a href="#altro">Altro</a>
     <div class="cartella"><span>cartella di lavoro</span><code id="cartella"></code></div>
@@ -195,6 +196,26 @@
         <div class="riga"><div class="testo"></div><div class="controllo"><button class="bottone secondario">Aggiungi</button></div></div>
       </form>
       <p class="nota">Le chiavi finiscono nel file <code>.env</code> dei dati dell'app, fuori dalla cartella di lavoro, e non vengono più mostrate: anche quelle scritte dentro il JSON. Le chiavi degli agenti (Anthropic, OpenAI, xAI) non si possono usare. Un server con un comando lo avvia l'agente sul tuo computer: aggiungi solo quelli di cui ti fidi.</p>
+    </section>
+
+    <section id="telefono">
+      <h2>Telefono</h2>
+      <p class="nota primo">Scrivi o manda un vocale a Jarvis da Telegram quando non sei al computer: fa il lavoro qui, con il tuo agente, e ti risponde per iscritto. Usa un bot tuo, che parla solo con la tua chat.</p>
+      <div class="scheda">
+        <div class="riga">
+          <div class="testo"><b>Token del bot</b><p id="tel-nota-token">Su Telegram scrivi a @BotFather, manda /newbot, scegli un nome e copia qui il token che ti dà. Resta nel file .env dei dati dell'app.</p></div>
+          <div class="controllo"><form id="tel-token" class="chiave-tel"><input id="tel-token-valore" type="password" placeholder="123456:ABC..." autocomplete="off" spellcheck="false"><button class="bottone secondario">Salva</button></form></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Stato</b><p id="tel-stato">spento</p></div>
+          <div class="controllo"><button id="tel-scollega" class="bottone secondario" type="button" hidden>Scollega la chat</button></div>
+        </div>
+        <div class="riga">
+          <div class="testo"><b>Permessi e annunci sul telefono</b><p>Quando un agente chiede un permesso, o un lavoro finisce, te lo scrive anche lì: rispondi sì, no o sempre.</p></div>
+          <div class="controllo"><label class="interruttore"><input id="tel-annunci" type="checkbox"><i></i></label></div>
+        </div>
+      </div>
+      <p class="nota" id="tel-ffmpeg" hidden>Per i vocali serve ffmpeg (su Mac: brew install ffmpeg). Senza, i messaggi scritti funzionano lo stesso.</p>
     </section>
 
     <section id="consumi">

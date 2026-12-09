@@ -198,3 +198,6 @@ textarea { width: 260px; resize: vertical; font: inherit; line-height: 1.4; }
 #connettore-nuovo textarea { width: 330px; font-family: var(--mono); font-size: 12px; }
 #connettore-nuovo input { width: 330px; }
 #connettore-nuovo .testo p code { font-size: 11.5px; }
+.chiave-tel { display: flex; gap: 8px; }
+.chiave-tel input { width: 230px; font-family: var(--mono); font-size: 12px; }
+#tel-stato.ok { color: var(--ascolto); }
