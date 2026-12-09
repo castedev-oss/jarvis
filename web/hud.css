@@ -218,6 +218,8 @@ body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
   border: 1px solid #1B1E24; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .carta .file .forte { color: #5EEAD4; }
 .carta .html { width: 100%; height: 100%; border: 0; background: transparent; }
+/* un sito vero ha il suo sfondo; se non lo dice, quello dei browser */
+.carta .html.sito { background: #fff; border-radius: 6px; }
 /* aggiornato con lo stesso id: cambia sul posto */
 .carta.subito { animation: none; }
 

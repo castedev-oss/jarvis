@@ -106,6 +106,19 @@ const server = Bun.serve({
       const f = lavagna.file(req.params.id, Number(req.params.n) || 0);
       return f ? conIntervallo(req, f.percorso, f.tipo) : new Response("non trovato", { status: 404 });
     },
+    // un sito della cartella di lavoro sulla lavagna: solo i file della sua cartella, e con una CSP
+    // "sandbox" anche se qualcuno apre l'indirizzo da solo (mai l'origine dell'HUD, mai la rete)
+    "/lavagna/sito/:id/:v/*": (req) => {
+      const { id } = req.params as { id: string; v: string };
+      const pezzi = new URL(req.url).pathname.split("/");
+      const f = lavagna.fileSito(id, pezzi.slice(5).join("/"));
+      if (!f) return new Response("non trovato", { status: 404 });
+      const r = conIntervallo(req, f.percorso, f.tipo);
+      const qui = `${new URL(req.url).origin}/lavagna/sito/${id}/`;
+      r.headers.set("content-security-policy", `sandbox allow-scripts; default-src 'none'; script-src ${qui} 'unsafe-inline'; style-src ${qui} 'unsafe-inline'; img-src ${qui} data:; media-src ${qui}; font-src ${qui} data:; connect-src 'none'; form-action 'none'; base-uri 'none'`);
+      r.headers.set("x-content-type-options", "nosniff");
+      return r;
+    },
     // la vista dal vivo del browser del capo: solo finché il suo widget è sulla lavagna
     "/lavagna/dal-vivo": async () => {
       const f = lavagna.elenco().some((w) => w.id === ID_DAL_VIVO) ? await browser.dalVivo(CAPO) : null;
@@ -213,14 +226,7 @@ const server = Bun.serve({
           case "scorri": return browser.scorri(chi, { ...b, direzione: typeof a.direzione === "string" ? a.direzione : undefined, quanto: num(a.quanto) });
           case "scegli": return browser.scegli(chi, { ref, valori: (Array.isArray(a.valori) ? a.valori : [a.valori]).filter((v): v is string => typeof v === "string") });
           case "naviga": return browser.naviga(chi, String(a.verso ?? "indietro"));
-          case "mostra":
-            // a schermo intero la pagina si mostra (e si usa) sulla lavagna, senza aprire finestre
-            if (chi === CAPO && browser.dietroLeQuinte() && aSchermoIntero()) {
-              dalVivoTolta = false;
-              vistaDalVivo("aspetta te");
-              return "La pagina è sulla lavagna, a schermo intero: l'utente la vede e la può usare (clic, scorrere, scrivere). Se deve fare un accesso con la password o non ci riesce da lì, la finestra vera si apre quando scrivi in un campo password.";
-            }
-            return browser.inVista(chi);
+          case "mostra": return mostraBrowser(chi);
           case "schede": return browser.gestisciSchede(chi, String(a.azione ?? "elenco"), num(a.numero), typeof a.indirizzo === "string" ? a.indirizzo : undefined);
           case "attendi": return browser.attendi(chi, typeof a.testo === "string" && a.testo ? a.testo : undefined, num(a.secondi));
           case "scarica": return browser.scarica(chi, b);
@@ -498,6 +504,16 @@ const sistema = new Sistema(
   (i) => invia({ t: "sistema", ...i }),
 );
 sistema.avvia();
+/** La pagina davanti all'utente: a schermo intero sulla lavagna (vista dal vivo, usabile), se no la finestra vera. */
+function mostraBrowser(chi: string, perche = "aspetta te"): Promise<string> {
+  if (chi === CAPO && browser.dietroLeQuinte() && aSchermoIntero()) {
+    dalVivoTolta = false;
+    vistaDalVivo(perche);
+    return Promise.resolve("La pagina è sulla lavagna, a schermo intero: l'utente la vede e la può usare (clic, scorrere, scrivere). Se deve fare un accesso con la password o non ci riesce da lì, la finestra vera si apre quando scrivi in un campo password.");
+  }
+  return browser.inVista(chi);
+}
+
 const browser: Browser = new Browser(process.env.JARVIS_BROWSER ?? join(datiApp(), "browser"), join(p.cartella, "download"),
   (chi) => (chi === CAPO ? { nome: config.nome, colore: "#3B82F6" }
     : chi.startsWith("operaio/") ? { nome: `Operaio #${chi.slice(8)}`, colore: "#F59E0B" }
@@ -512,6 +528,8 @@ const browser: Browser = new Browser(process.env.JARVIS_BROWSER ?? join(datiApp(
   // con lo schermo intero davanti la pagina sta sulla lavagna (vista dal vivo, usabile);
   // senza, se l'utente è al computer, il capo apre la sua finestra; membri e operai sempre dietro
   dietro: (chi) => config.browser !== "davanti" && (chi !== CAPO || aSchermoIntero() || !direttore.dalComputer()),
+  // membri e operai non hanno lo schermo: lo dicono all'agente, che lo passa al capo
+  verifica: (chi) => chi === CAPO ? mostraBrowser(chi, "verifica anti-robot: tocca a te") : Promise.resolve("Sei dietro le quinte: di' a chi ti ha dato il compito che serve la verifica dell'utente."),
 });
 
 

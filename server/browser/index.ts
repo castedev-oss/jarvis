@@ -33,6 +33,20 @@ export interface EventiBrowser {
   liberi?: () => boolean;
   /** lavora senza finestra finché non serve l'utente (chi fa partire Chrome) */
   dietro?: (chi: string) => boolean;
+  /** la pagina chiede una verifica anti-robot: la si mette davanti all'utente (come browser_mostra) */
+  verifica?: (chi: string) => Promise<string>;
+}
+
+/** Testi e indirizzi delle pagine di verifica anti-robot (captcha, "sei umano?"). */
+const VERIFICA_TESTO = /captcha|non sono un robot|i'?m not a robot|are you a robot|sei un robot|verify (that )?you are (a )?human|verifica(re)? (di essere|che sei) (un )?umano|confirm this search was made by a human|bots use duckduckgo|unusual traffic|traffico insolito|checking your browser|just a moment\.\.\./i;
+const VERIFICA_URL = /recaptcha|hcaptcha|challenges\.cloudflare\.com|\/captcha|turnstile|arkoselabs|funcaptcha/i;
+
+/** Vero se la pagina è (o contiene) una verifica anti-robot. Solo per passarla all'utente, mai per aggirarla. */
+export async function chiedeVerifica(p: Page): Promise<boolean> {
+  if (VERIFICA_URL.test(p.url())) return true;
+  if (p.frames().some((f) => VERIFICA_URL.test(f.url()))) return true;
+  const t = await p.evaluate(() => `${document.title}\n${(document.body?.innerText ?? "").slice(0, 3000)}`).catch(() => "");
+  return VERIFICA_TESTO.test(t);
 }
 
 /** Chi guida una finestra: il capo, o un membro di una squadra. Nome e colore del cursore. */
@@ -295,7 +309,18 @@ export class Browser {
     await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     await p.waitForLoadState("load", { timeout: 5000 }).catch(() => {});
     await this.fumetto(p, `su ${new URL(p.url()).hostname}`);
-    return this.leggi(chi);
+    return (await this.seVerifica(chi, p)) + (await this.leggi(chi));
+  }
+
+  /**
+   * Se la pagina chiede una verifica anti-robot, la mette davanti all'utente e lo dice all'agente:
+   * la risolve l'utente, Jarvis non la aggira mai. Stringa vuota se non c'è.
+   */
+  private async seVerifica(chi: string, p: Page): Promise<string> {
+    if (!(await chiedeVerifica(p))) return "";
+    this.ev.azione(chi, "aspetta la verifica anti-robot");
+    const dove = this.ev.verifica ? await this.ev.verifica(chi).catch(() => "") : "";
+    return `ATTENZIONE: questa pagina chiede una verifica anti-robot (captcha). Non provare mai ad aggirarla e non cambiare fonte in silenzio. ${dove || "Chiama browser_mostra."} Di' subito all'utente, a voce e in breve, che la pagina chiede una verifica e che deve risolverla lui; poi aspetta che ti dica che ha fatto (browser_attendi) e continua. Se l'utente preferisce, usa un'altra fonte e diglielo.\n\n`;
   }
 
   /** Esegue un'azione e, se fa cambiare pagina, aspetta che la nuova sia pronta. */
@@ -467,7 +492,7 @@ export class Browser {
   private async dopo(chi: string, p: Page, fatto: string) {
     void this.salvaSessione();
     const attiva = this.schede.get(chi) ?? p;
-    return `${fatto}. Ora su: ${await attiva.title().catch(() => "")} (${attiva.url()}). Per vedere il risultato: browser_guarda o browser_leggi.`;
+    return `${await this.seVerifica(chi, attiva)}${fatto}. Ora su: ${await attiva.title().catch(() => "")} (${attiva.url()}). Per vedere il risultato: browser_guarda o browser_leggi.`;
   }
 
   async clicca(chi: string, a: Bersaglio & { modo?: string }): Promise<string> {

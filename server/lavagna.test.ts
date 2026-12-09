@@ -145,3 +145,28 @@ test("grafo e arena: dati puliti, archi per id o indice, errori chiari", () => {
   expect(a.gruppi.length).toBe(1);
   expect(a.gruppi[0]!.membri.map((m) => [m.stato, m.colore])).toEqual([["fermo", undefined], ["lavora", "#AABBCC"]]);
 });
+
+test("lavagna: un sito della cartella di lavoro si mostra con i file della sua cartella, mai fuori", () => {
+  const { l, ultimo } = prova();
+  const cartella = (l as unknown as { cartella: string }).cartella;
+  mkdirSync(join(cartella, "progetti", "sito", "stile"), { recursive: true });
+  writeFileSync(join(cartella, "progetti", "sito", "index.html"), "<link rel=stylesheet href=stile/a.css>");
+  writeFileSync(join(cartella, "progetti", "sito", "stile", "a.css"), "body{}");
+  writeFileSync(join(cartella, "progetti", "sito", "dati.env"), "X=1");
+  writeFileSync(join(cartella, "pagina.html"), "x");
+  const id = l.metti({ tipo: "html", dati: { percorso: "progetti/sito/index.html" } });
+  const src = String(ultimo()[0]!.dati.src);
+  expect(src).toMatch(new RegExp(`^/lavagna/sito/${id}/\\d+/index\\.html$`));
+  expect(l.fileSito(id, "index.html")?.tipo).toContain("text/html");
+  expect(l.fileSito(id, "stile/a.css")?.tipo).toContain("text/css");
+  // fuori dalla cartella del sito, tipi non ammessi, link simbolici che escono: niente
+  expect(l.fileSito(id, "../../note.txt")).toBeNull();
+  expect(l.fileSito(id, "%2e%2e/%2e%2e/foto.png")).toBeNull();
+  expect(l.fileSito(id, "dati.env")).toBeNull();
+  expect(l.fileSito("altro", "index.html")).toBeNull();
+  // un .html nella radice esporrebbe tutta la cartella di lavoro
+  expect(() => l.metti({ tipo: "html", dati: { percorso: "pagina.html" } })).toThrow();
+  expect(() => l.metti({ tipo: "html", dati: { percorso: "note.txt" } })).toThrow();
+  l.togli(id);
+  expect(l.fileSito(id, "index.html")).toBeNull();
+});

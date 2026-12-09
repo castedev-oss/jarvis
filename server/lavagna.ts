@@ -5,8 +5,10 @@
 // Sicurezza: immagini, video e file solo dalla cartella di lavoro (niente link simbolici che
 // escono); l'html libero gira nell'HUD dentro un iframe sandbox senza rete né accesso alla pagina,
 // e vede solo i file che il capo gli dà in `media` (serviti da /lavagna/media/<id>/<n>).
+// Un sito della cartella di lavoro (`percorso` di un .html) si mostra com'è, con i file della sua
+// cartella (/lavagna/sito/<id>/...), sempre in sandbox e senza rete.
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { extname, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, relative, resolve, sep } from "node:path";
 import type { Widget } from "./protocollo.ts";
 
 export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "video", "galleria", "file", "html", "browser"] as const;
@@ -21,6 +23,12 @@ const MAX_WIDGET = 12;
 const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".avif": "image/avif" };
 const VIDEO: Record<string, string> = { ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime" };
 const MAX_GALLERIA = 24;
+/** Tipi dei file di un sito mostrato sulla lavagna; il resto non si serve. */
+const SITO: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
+  ...IMMAGINI, ...VIDEO,
+};
 /** Il widget della vista dal vivo del browser del capo (lo mette Jarvis, non l'agente). */
 export const ID_DAL_VIVO = "browser-dal-vivo";
 
@@ -53,6 +61,8 @@ export class Lavagna {
   private widget: Widget[] = [];
   /** id -> percorsi veri dei file del widget, serviti da /lavagna/media/<id>/<n> */
   private media = new Map<string, string[]>();
+  /** id -> cartella vera di un sito mostrato con `percorso` */
+  private siti = new Map<string, string>();
   private versione = 0;
 
   constructor(private cartella: string, private cambiata: (w: Widget[]) => void) {}
@@ -67,10 +77,11 @@ export class Lavagna {
     const id = testo(a.id, 40).replace(/[^\w-]/g, "") || `w${++this.versione}`;
     const [w0, h0] = MISURE[tipo];
     // se i dati nuovi sono sbagliati il widget di prima resta com'era, con i suoi file
-    const mediaPrima = this.media.get(id);
+    const mediaPrima = this.media.get(id), sitoPrima = this.siti.get(id);
     let datiNuovi: Record<string, unknown>;
-    try { datiNuovi = this.datiPer(tipo, dati, id); } catch (e) {
+    try { this.siti.delete(id); datiNuovi = this.datiPer(tipo, dati, id); } catch (e) {
       if (mediaPrima) this.media.set(id, mediaPrima); else this.media.delete(id);
+      if (sitoPrima) this.siti.set(id, sitoPrima);
       throw e;
     }
     const w: Widget = {
@@ -95,6 +106,7 @@ export class Lavagna {
     const prima = this.widget.length;
     this.widget = this.widget.filter((w) => w.id !== id);
     this.media.delete(id);
+    this.siti.delete(id);
     if (avvisa && prima !== this.widget.length) this.cambiata(this.widget);
     return prima !== this.widget.length;
   }
@@ -104,6 +116,7 @@ export class Lavagna {
     const c = this.widget.length > 0;
     this.widget = [];
     this.media.clear();
+    this.siti.clear();
     if (c) this.cambiata(this.widget);
     return c;
   }
@@ -114,6 +127,17 @@ export class Lavagna {
     if (!p || !existsSync(p)) return null;
     const e = extname(p).toLowerCase();
     return { percorso: p, tipo: IMMAGINI[e] ?? VIDEO[e] ?? "application/octet-stream" };
+  }
+
+  /** Un file del sito del widget (`rel` dentro la sua cartella), per la rotta HTTP. Mai fuori da lì. */
+  fileSito(id: string, rel: string): { percorso: string; tipo: string } | null {
+    const cartella = this.siti.get(id);
+    if (!cartella) return null;
+    let p: string;
+    try { p = realpathSync(resolve(cartella, decodeURIComponent(rel).replace(/^\/+/, ""))); } catch { return null; }
+    if (!p.startsWith(cartella + sep) || !statSync(p).isFile()) return null;
+    const tipo = SITO[extname(p).toLowerCase()];
+    return tipo ? { percorso: p, tipo } : null;
   }
 
   /** Un'immagine o un video della cartella di lavoro, registrato come file n del widget. */
@@ -250,8 +274,17 @@ export class Lavagna {
         return { percorso: rel, contenuto, evidenzia: stringhe(d.evidenzia, 200).slice(0, 10) };
       }
       case "html": {
-        // i file dati in media si usano nell'html come "media:nome" (img, video, sfondi css)
         this.media.delete(id);
+        // un sito già scritto nella cartella di lavoro: si mostra com'è, con la sua cartella
+        if (d.percorso) {
+          const { vero, rel } = this.dentro(testo(d.percorso, 400));
+          if (!/^\.html?$/i.test(extname(vero))) throw new Error(`${rel}: serve un file .html`);
+          const cartella = dirname(vero);
+          if (cartella === realpathSync(this.cartella)) throw new Error("il sito deve stare in una sua cartella (per esempio progetti/<nome>/index.html), non nella radice della cartella di lavoro");
+          this.siti.set(id, cartella);
+          return { src: `/lavagna/sito/${id}/${++this.versione}/${encodeURIComponent(basename(vero))}`, percorso: rel };
+        }
+        // i file dati in media si usano nell'html come "media:nome" (img, video, sfondi css)
         const media = (typeof d.media === "object" && d.media !== null ? Object.entries(d.media as Record<string, unknown>) : []).slice(0, MAX_GALLERIA);
         const url = new Map(media.map(([nome, percorso], n) => {
           const vid = !!VIDEO[extname(testo(percorso, 400)).toLowerCase()];

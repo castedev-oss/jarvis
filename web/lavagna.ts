@@ -744,6 +744,13 @@ function html(dove: HTMLElement, d: D) {
   f.className = "html";
   f.setAttribute("sandbox", "allow-scripts");
   f.setAttribute("referrerpolicy", "no-referrer");
+  // un sito della cartella di lavoro: la pagina vera, con i suoi file (il server mette la CSP)
+  if (typeof d.src === "string" && d.src.startsWith("/lavagna/sito/")) {
+    f.classList.add("sito");
+    f.src = d.src;
+    dove.append(f);
+    return;
+  }
   f.srcdoc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: ${location.origin}/lavagna/media/; media-src ${location.origin}/lavagna/media/; font-src data:">
 <base href="${location.origin}/">

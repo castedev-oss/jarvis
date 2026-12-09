@@ -19,7 +19,7 @@ const PAGINA = `<!doctype html><meta charset="utf-8"><title>Prova</title>
 <p><a href="/due">Vai alla seconda pagina</a></p><div class="alto"></div><p id="fondo">Fine pagina</p>
 <script>setTimeout(()=>{const p=document.createElement('p');p.textContent='Caricato dopo';document.body.prepend(p)},1500)</script>`;
 
-const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new Response(new URL(r.url).pathname === "/due" ? "<title>Due</title><p>Seconda</p>" : PAGINA, { headers: { "content-type": "text/html; charset=utf-8" } }) });
+const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new Response(new URL(r.url).pathname === "/due" ? "<title>Due</title><p>Seconda</p>" : new URL(r.url).pathname === "/verifica" ? "<title>DuckDuckGo</title><p>Unfortunately, bots use DuckDuckGo too. Please complete the following challenge to confirm this search was made by a human.</p>" : PAGINA, { headers: { "content-type": "text/html; charset=utf-8" } }) });
 const url = `http://127.0.0.1:${srv.port}/`;
 const d = mkdtempSync(join(tmpdir(), "jarvis-browser-"));
 const b = new Browser(join(d, "profilo"), join(d, "download"), (chi) => (chi === CAPO ? { nome: "Jarvis", colore: "#3B82F6" } : { nome: "Ada", colore: "#F472B6" }), {
@@ -28,7 +28,9 @@ const b = new Browser(join(d, "profilo"), join(d, "download"), (chi) => (chi ===
   mostra: () => {},
   permesso: async (t) => { console.log("PERMESSO?", t, "-> no"); return false; },
   dietro: () => true,
+  verifica: async () => { verifiche++; return "Pagina messa davanti all'utente."; },
 });
+let verifiche = 0;
 let ok = 0, ko = 0;
 const verifica = (nome: string, v: boolean, extra = "") => { v ? ok++ : ko++; console.log(`${v ? "ok " : "NO "} ${nome}${extra ? `: ${extra}` : ""}`); };
 const ref = (albero: string, re: RegExp) => albero.split("\n").find((r) => re.test(r))?.match(/\[ref=([\w]+)\]/)?.[1];
@@ -107,6 +109,12 @@ await b.gestisciSchede(CAPO, "vai", 1);
 const pw2 = await b.scrivi(CAPO, { ref: ref(await b.leggi(CAPO), /textbox "Password"/), scrivi: "x", invio: false });
 verifica("password: la finestra compare sulla stessa pagina", b.visibile() && /davanti/.test(pw2) && /Pagina: Prova/.test(await b.leggi(CAPO)));
 verifica("in vista con tutte le schede", /1\. Prova .*<- attiva\n2\. Due/.test(await b.gestisciSchede(CAPO, "elenco")));
+
+// verifica anti-robot: si passa all'utente, e l'agente lo sa
+const v1 = await b.apri(CAPO, `${url}verifica`);
+verifica("verifica anti-robot passata all'utente", verifiche === 1 && /^ATTENZIONE: .*verifica anti-robot/.test(v1) && /Pagina messa davanti/.test(v1));
+const v2 = await b.apri(CAPO, url);
+verifica("pagina normale senza avviso", verifiche === 1 && !/ATTENZIONE/.test(v2));
 
 // due insieme: Ada apre un'altra pagina nella sua finestra
 const ADA = "vendite/ada";
