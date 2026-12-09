@@ -22,13 +22,13 @@ Listening and speech run locally: your voice never leaves the computer. The agen
 ### What your computer needs
 
 - **Memory:** at least 8 GB; 16 GB if you want the Qwen voice.
-- **Disk:** from 300 MB to 5 GB, depending on the profile:
+- **Disk:** from 300 MB to 6 GB, depending on the profile:
 
   | Profile | Listening | Voice | Download |
   |---|---|---|---|
   | Leggero (Light) | Whisper base | Supertonic | about 300 MB |
-  | Equilibrato (Balanced) | Whisper small | Kokoro | about 700 MB |
-  | Il migliore (Best) | Whisper turbo | Qwen, or Kokoro where Qwen is slow | 1.4 to 5 GB |
+  | Equilibrato (Balanced) | Cohere Transcribe Nano | Kokoro | about 1 GB |
+  | Il migliore (Best) | Cohere Transcribe 2B | Qwen, or Kokoro where Qwen is slow | 2 to 5.6 GB |
 
   The first time, Qwen also installs its own Python: about 650 MB on a Mac, 2.6 GB elsewhere.
 - **A microphone and speakers.** On Linux and Windows headphones are better: without them Jarvis can hear its own voice.
@@ -166,7 +166,7 @@ Open them from the menu bar (Impostazioni) or at http://127.0.0.1:7777/impostazi
   - ElevenLabs, which needs your own key.
 
   You can listen to Kokoro, Supertonic and Qwen before downloading them. Speed goes from 0.7 to 1.5. In Italian, times, dates, numbers, percentages, euros, units, abbreviations and file names are spoken as words ("alle dieci e trenta", "dodici virgola cinque per cento"), while the subtitles show the text as written.
-- **Listening.** Whisper tiny, base, small (recommended) or turbo. You can also set the pause before Jarvis answers (1.2 s by default), that is how much silence ends a sentence. Whisper starts transcribing during the pause, so the text is ready almost at once.
+- **Listening.** Cohere Transcribe Nano (recommended), Cohere Transcribe 2B, or Whisper tiny, base, small and turbo. In our Italian tests the Nano makes fewer mistakes than Whisper turbo, also with noise and fast speech, takes about a fifth of the time and does not invent sentences out of silence; Whisper is there for the languages Cohere does not cover (Cohere does 14, Italian and English included). You can also set the pause before Jarvis answers (1.2 s by default), that is how much silence ends a sentence. The transcriber starts during the pause, so the text is ready almost at once.
 - **Models.** The list with their sizes. They download only when you click.
 - **Name.** What Jarvis is called. You can change it out loud too, the first time. The new name also goes into the instructions in the working folder.
 - **Agent.** The brain (Claude, Codex, Grok, OpenCode), its model and how many agents work at once.
@@ -229,7 +229,7 @@ You can also use Jarvis from Telegram when you are away from the computer: write
 2. In the settings, under Telefono, paste the token: a six digit code appears.
 3. Open the chat with your bot and send the code. From then on the bot only answers you; everyone else is ignored.
 
-Voice notes are transcribed by Whisper on your computer (it needs `ffmpeg`, on a Mac `brew install ffmpeg`). Photos and files you send go to `telefono/` in the working folder, and your location reaches the agent as coordinates. With "Permessi e annunci sul telefono" on, permission questions also arrive there (answer sì, no or sempre, you have ten minutes), and so do finished jobs from workers and teams and your schedule items. `/stop` stops the current job. If you send a voice note, the answer comes in writing and then also as a voice note in Jarvis's voice (you can turn this off in the settings). No open ports: Jarvis asks Telegram for new messages itself.
+Voice notes are transcribed on your computer by the listening model (it needs `ffmpeg`, on a Mac `brew install ffmpeg`). Photos and files you send go to `telefono/` in the working folder, and your location reaches the agent as coordinates. With "Permessi e annunci sul telefono" on, permission questions also arrive there (answer sì, no or sempre, you have ten minutes), and so do finished jobs from workers and teams and your schedule items. `/stop` stops the current job. If you send a voice note, the answer comes in writing and then also as a voice note in Jarvis's voice (you can turn this off in the settings). No open ports: Jarvis asks Telegram for new messages itself.
 
 ### Jarvis keys
 
@@ -239,7 +239,7 @@ Only for Jarvis's own services and for connectors, never for the agents: the age
 
 ```
 server/             Bun + TypeScript, on 127.0.0.1:7777
-  orecchie/         microphone, voice detection + Whisper (sherpa-onnx), name recognition
+  orecchie/         microphone, voice detection + Cohere Transcribe or Whisper (sherpa-onnx), name recognition
   voce/             voice engines (system, Kokoro, Supertonic, Qwen, ElevenLabs), streaming sentences, speaker
   direttore.ts      from what was heard to the agent and back: states, voice, permissions, local commands
   acp.ts            ACP client; agenti.ts: commands and cleaned environment

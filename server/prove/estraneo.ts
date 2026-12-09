@@ -5,7 +5,7 @@
 import { $ } from "bun";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { impostaCartellaModelli } from "../modelli.ts";
+import { impostaCartellaModelli, type Ascolto } from "../modelli.ts";
 import { Orecchie } from "../orecchie/index.ts";
 import { trovaNome } from "../orecchie/nome.ts";
 import { leggiWav, ricampiona } from "../voce/audio.ts";
@@ -50,7 +50,7 @@ const CASI: { nome: string; audio: Float32Array; atteso: RegExp | null }[] = [
 ];
 
 for (const taglia of [false, true]) {
-  const o = new Orecchie(modello, "it", 1.2);
+  const o = new Orecchie(modello as Ascolto, "it", 1.2);
   o.serveNome = (t) => !trovaNome(t, "Jarvis").trovato;
   o.nomeIn = (t) => (trovaNome(t, "Jarvis").trovato ? "Jarvis" : null);
   o.tagliaEstranei = taglia;

@@ -5,7 +5,7 @@ import { cpus, platform, totalmem } from "node:os";
 import { Agente } from "./acp.ts";
 import { CERVELLI, installato, type Cervello } from "./agenti.ts";
 import type { Config } from "./config.ts";
-import { CATALOGO, installato as modelloInstallato, mbDi, type IdModello } from "./modelli.ts";
+import { CATALOGO, idAscolto, installato as modelloInstallato, mbDi, nomeAscolto, type IdModello } from "./modelli.ts";
 import type { InfoMacchina, InfoProfilo, InfoVoceBenvenuto, StatoCervello } from "./protocollo.ts";
 import { VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 
@@ -63,8 +63,7 @@ interface DefProfilo {
   id: InfoProfilo["id"];
   nome: string;
   frase: string;
-  /** l'ascolto, o una funzione del computer (turbo dove va veloce) */
-  whisper: Config["whisper"] | ((m: InfoMacchina) => Config["whisper"]);
+  whisper: Config["whisper"];
   /** la voce, o una funzione del computer (Qwen dove va veloce) */
   voce: Config["voce"] | ((m: InfoMacchina) => Config["voce"]);
   cervello?: Cervello;
@@ -72,30 +71,24 @@ interface DefProfilo {
   colore: string;
 }
 
-/**
- * Whisper small sbaglia chi parla di corsa ("Jarvis, che ore sono" diventava "Jarvischio e sono"):
- * dove turbo sta sotto il secondo per frase (Apple Silicon con 16 GB) l'Equilibrato usa turbo.
- * Altrove la CPU è un'incognita (sherpa-onnx non usa la scheda video) e resta small.
- */
-export function ascoltoEquilibrato(m: InfoMacchina): Config["whisper"] {
-  return m.appleSilicon && m.memoriaGb >= 16 ? "turbo" : "small";
-}
-
+// L'ascolto: Cohere Transcribe Nano capisce l'italiano meglio di Whisper turbo, anche con il rumore e
+// detto di corsa, in un quinto del tempo (prove del 9 dicembre 2026). Il Leggero resta su Whisper base,
+// il download più piccolo per i computer con poca memoria.
 const PROFILI: DefProfilo[] = [
   { id: "equilibrato", nome: "Equilibrato", frase: "Capisce bene l'italiano. Tutto in locale, risponde svelto.",
-    whisper: ascoltoEquilibrato, voce: "kokoro", misure: { capisce: 4, voce: 5, veloce: 4 }, colore: "#5EEAD4" },
-  { id: "migliore", nome: "Il migliore", frase: "Capisce anche con il rumore e chi parla veloce. Pesa di più.",
-    whisper: "turbo", voce: (m) => (qwenVeloce(m) ? "qwen" : "kokoro"), misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
+    whisper: "cohere-nano", voce: "kokoro", misure: { capisce: 5, voce: 5, veloce: 5 }, colore: "#5EEAD4" },
+  { id: "migliore", nome: "Il migliore", frase: "L'ascolto grande e la voce più naturale. Pesa di più.",
+    whisper: "cohere-2b", voce: (m) => (qwenVeloce(m) ? "qwen" : "kokoro"), misure: { capisce: 5, voce: 5, veloce: 3 }, colore: "#A78BFA" },
   { id: "leggero", nome: "Leggero", frase: "Per computer meno recenti. Ascolto più leggero, voce leggera.",
     whisper: "base", voce: "supertonic", misure: { capisce: 3, voce: 4, veloce: 5 }, colore: "#60A5FA" },
   { id: "locale", nome: "Tutto in locale", frase: "Niente esce dal computer, nemmeno il cervello. Più lento e meno bravo.",
-    whisper: "small", voce: "kokoro", cervello: "opencode", misure: { capisce: 4, voce: 5, veloce: 2 }, colore: "#E2E8F0" },
+    whisper: "cohere-nano", voce: "kokoro", cervello: "opencode", misure: { capisce: 5, voce: 5, veloce: 2 }, colore: "#E2E8F0" },
 ];
 
 /** I modelli che servono per un ascolto e una voce, e quelli ancora da scaricare. */
 export function modelliPer(whisper: Config["whisper"], voce: Config["voce"]) {
   const v = MODELLO_VOCE[voce];
-  const servono: IdModello[] = ["vad", `whisper-${whisper}` as IdModello, ...(v ? [v] : [])];
+  const servono: IdModello[] = ["vad", idAscolto(whisper), ...(v ? [v] : [])];
   const mancano = servono.filter((id) => !modelloInstallato(id));
   const mb = mancano.reduce((s, id) => s + mbDi(id), 0);
   return { servono, mancano, mb };
@@ -103,11 +96,11 @@ export function modelliPer(whisper: Config["whisper"], voce: Config["voce"]) {
 
 export function profili(m: InfoMacchina): InfoProfilo[] {
   return PROFILI.map((def) => {
-    const p = { ...def, whisper: typeof def.whisper === "function" ? def.whisper(m) : def.whisper, voce: typeof def.voce === "function" ? def.voce(m) : def.voce };
+    const p = { ...def, voce: typeof def.voce === "function" ? def.voce(m) : def.voce };
     const { servono, mancano, mb } = modelliPer(p.whisper, p.voce);
     const mv = MODELLO_VOCE[p.voce];
     const pezzi = [
-      { nome: `Ascolto Whisper ${p.whisper}`, mb: CATALOGO.find((x) => x.id === `whisper-${p.whisper}`)!.mb },
+      { nome: `Ascolto ${nomeAscolto(p.whisper)}`, mb: CATALOGO.find((x) => x.id === idAscolto(p.whisper))!.mb },
       { nome: NOME_VOCE[p.voce] ?? p.voce, mb: mv ? mbDi(mv) : 0 },
     ];
     if (p.cervello === "opencode") pezzi.unshift({ nome: "OpenCode + Ollama", mb: -1 });

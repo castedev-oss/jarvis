@@ -125,7 +125,7 @@ export interface InfoProfilo {
   id: "equilibrato" | "migliore" | "leggero" | "locale";
   nome: string;
   frase: string;
-  whisper: "tiny" | "base" | "small" | "turbo";
+  whisper: "tiny" | "base" | "small" | "turbo" | "cohere-nano" | "cohere-2b";
   voce: "sistema" | "kokoro" | "supertonic" | "qwen" | "elevenlabs";
   cervello?: string;
   /** da 1 a 5 */

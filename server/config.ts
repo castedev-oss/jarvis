@@ -21,7 +21,8 @@ export interface Config {
   nome: string;
   lingua: string;               // codice Whisper e voce, es. "it"
   attivazione: "trascrizione";  // "parola" arriva nella v2
-  whisper: "tiny" | "base" | "small" | "turbo";
+  /** chi trascrive: una taglia di Whisper o Cohere Transcribe (nome storico della chiave) */
+  whisper: "tiny" | "base" | "small" | "turbo" | "cohere-nano" | "cohere-2b";
   aspetto: "overlay" | "schermo_intero";
   /** lo schermo dove compare Jarvis (id dal guscio); vuoto = quello dove sta il puntatore */
   schermo: string;
@@ -78,7 +79,7 @@ export const DEFAULT: Config = {
   nome: "Jarvis",
   lingua: "it",
   attivazione: "trascrizione",
-  whisper: "small",
+  whisper: "cohere-nano",
   aspetto: "overlay",
   browser: "dietro",
   schermo: "",
@@ -190,7 +191,7 @@ const CONFIG_INIZIALE = (c: Config) => `# Configurazione di ${c.nome}. Dettagli 
 nome: ${c.nome}
 lingua: ${c.lingua}
 attivazione: trascrizione   # trascrizione (parola: in arrivo)
-whisper: ${c.whisper}              # tiny | base | small | turbo
+whisper: ${c.whisper}              # tiny | base | small | turbo (Whisper), cohere-nano | cohere-2b
 aspetto: ${c.aspetto}            # overlay | schermo_intero
 browser: ${c.browser}             # dietro (senza finestra finché non serve) | davanti
 schermo: ""                 # dalle Impostazioni; vuoto = quello dove sta il puntatore

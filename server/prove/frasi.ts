@@ -45,6 +45,11 @@ export const CASI: Caso[] = [
 
 /** Frasi come le scrive Whisper quando sente male: devono valere lo stesso. */
 export const SENTITE_MALE: Caso[] = [
+  // Cohere Transcribe: l'imperativo in terza persona, l'apostrofo sciolto (prove del 9 dicembre 2026)
+  { frase: "Jarvis apre le impostazioni.", nome: true, locale: "impostazioni" },
+  { frase: "Jarvis pulisce lo schermo.", nome: true, locale: "lavagna" },
+  { frase: "Jarvis chiude il brouser.", nome: true, locale: "browser" },
+  { frase: "Jarvis, come è andata oggi?", nome: true, locale: null, punto: true },
   { frase: "Gervis, che ore sono?", nome: true, locale: null, parole: ["ore"] },
   { frase: "Jervis che ore sono", nome: true, locale: null, parole: ["ore"] },
   { frase: "E i Jarvis, che ore sono?", nome: true, locale: null, parole: ["ore"] },

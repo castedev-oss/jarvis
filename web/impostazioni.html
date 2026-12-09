@@ -114,12 +114,14 @@
       <p class="intro">Come capisce quello che dici. Un rilevatore sente quando parli, poi Whisper (il modello di trascrizione di OpenAI, che qui gira sul tuo computer) scrive le parole. L'audio non esce mai dal computer.</p>
       <div class="scheda">
         <div class="riga colonna">
-          <div class="testo"><b><span class="logo-inline" data-logo="openai"></span>Modello di trascrizione</b><p id="nota-whisper">Più grande capisce meglio, ma ci mette di più. Se non è scaricato, lo scarichi in Modelli.</p></div>
+          <div class="testo"><b>Modello di trascrizione</b><p id="nota-whisper">Cohere Nano capisce meglio l'italiano ed è il più veloce. Se non è scaricato, lo scarichi in Modelli.</p></div>
           <div class="segmenti piccoli" id="whisper" role="radiogroup">
-            <label><input type="radio" name="whisper" value="tiny"><span><b>Il più veloce</b><small>tiny · per PC lenti, sbaglia di più</small><em data-modello="whisper-tiny"></em></span></label>
-            <label><input type="radio" name="whisper" value="base"><span><b>Veloce</b><small>base · discreto</small><em data-modello="whisper-base"></em></span></label>
-            <label><input type="radio" name="whisper" value="small"><span><b>Equilibrato</b><small>small · consigliato</small><em data-modello="whisper-small"></em></span></label>
-            <label><input type="radio" name="whisper" value="turbo"><span><b>Il più preciso</b><small>turbo · regge meglio il rumore</small><em data-modello="whisper-turbo"></em></span></label>
+            <label><input type="radio" name="whisper" value="cohere-nano"><span><i class="logo" data-logo="cohere"></i><b>Consigliato</b><small>Cohere Nano · il più preciso, il più veloce</small><em data-modello="cohere-nano"></em></span></label>
+            <label><input type="radio" name="whisper" value="cohere-2b"><span><i class="logo" data-logo="cohere"></i><b>Il grande</b><small>Cohere 2B · preciso, più pesante</small><em data-modello="cohere-2b"></em></span></label>
+            <label><input type="radio" name="whisper" value="tiny"><span><i class="logo" data-logo="openai"></i><b>Il più leggero</b><small>Whisper tiny · per PC lenti, sbaglia di più</small><em data-modello="whisper-tiny"></em></span></label>
+            <label><input type="radio" name="whisper" value="base"><span><i class="logo" data-logo="openai"></i><b>Leggero</b><small>Whisper base · discreto</small><em data-modello="whisper-base"></em></span></label>
+            <label><input type="radio" name="whisper" value="small"><span><i class="logo" data-logo="openai"></i><b>Medio</b><small>Whisper small · per le lingue che Cohere non ha</small><em data-modello="whisper-small"></em></span></label>
+            <label><input type="radio" name="whisper" value="turbo"><span><i class="logo" data-logo="openai"></i><b>Whisper grande</b><small>Whisper turbo · preciso, più lento</small><em data-modello="whisper-turbo"></em></span></label>
           </div>
         </div>
         <div class="riga">

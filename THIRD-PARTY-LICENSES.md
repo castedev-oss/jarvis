@@ -22,7 +22,7 @@ Libraries bundled in the app or installed with `bun install`.
 | [Agent Client Protocol SDK](https://github.com/agentclientprotocol) | talks to the agents | Apache-2.0 |
 | [Playwright](https://playwright.dev) (`playwright-core`) | Jarvis's browser | Apache-2.0 |
 | [three.js](https://threejs.org) | the particle sphere | MIT |
-| [Lobe Icons](https://github.com/lobehub/lobe-icons) | the logos of the agents, OpenAI (Whisper), Qwen, ElevenLabs, Ollama, MCP and Microsoft | MIT |
+| [Lobe Icons](https://github.com/lobehub/lobe-icons) | the logos of the agents, OpenAI (Whisper), Cohere, Qwen, ElevenLabs, Ollama, MCP and Microsoft | MIT |
 | [Simple Icons](https://simpleicons.org) | the logos of Apple, Linux, GitHub, Notion, Home Assistant, Brave, Telegram and Upstash (Context7) | CC0-1.0 |
 
 The logos only show what you are choosing or connecting (the agent, the voice, the model, the connector). The trademarks (Claude, Codex, Grok, OpenCode, OpenAI, GitHub, Telegram and the others) belong to their owners. Jarvis is not affiliated with any of them.
@@ -35,6 +35,7 @@ Jarvis does not contain these models: it downloads them from their authors only 
 |---|---|---|
 | [Silero VAD](https://github.com/snakers4/silero-vad) | detects when you speak | MIT |
 | OpenAI [Whisper](https://github.com/openai/whisper) (tiny, base, small, turbo), as packaged by sherpa-onnx | transcribes what you say | MIT |
+| Cohere [Cohere Transcribe](https://huggingface.co/CohereLabs): the 2B as packaged by sherpa-onnx, the 2.0 Nano in the sherpa-onnx conversion by [choppli](https://huggingface.co/choppli/choppli-cohere-transcribe-2-nano-sherpa) | transcribes what you say | Apache-2.0 |
 | [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) | voice | Apache-2.0 |
 | Supertone [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), as packaged by sherpa-onnx | voice | OpenRAIL: free to use with responsible use restrictions, read the model license |
 | Alibaba Qwen [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (CustomVoice and Base, 1.7B), also in the MLX conversions by [mlx-community](https://huggingface.co/mlx-community) | voice | Apache-2.0 |

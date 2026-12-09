@@ -22,7 +22,7 @@ Librerie incluse nell'app o installate con `bun install`.
 | [Agent Client Protocol SDK](https://github.com/agentclientprotocol) | parla con gli agenti | Apache-2.0 |
 | [Playwright](https://playwright.dev) (`playwright-core`) | il browser di Jarvis | Apache-2.0 |
 | [three.js](https://threejs.org) | la sfera a particelle | MIT |
-| [Lobe Icons](https://github.com/lobehub/lobe-icons) | i loghi degli agenti, di OpenAI (Whisper), Qwen, ElevenLabs, Ollama, MCP e Microsoft | MIT |
+| [Lobe Icons](https://github.com/lobehub/lobe-icons) | i loghi degli agenti, di OpenAI (Whisper), Cohere, Qwen, ElevenLabs, Ollama, MCP e Microsoft | MIT |
 | [Simple Icons](https://simpleicons.org) | i loghi di Apple, Linux, GitHub, Notion, Home Assistant, Brave, Telegram e Upstash (Context7) | CC0-1.0 |
 
 I loghi indicano solo cosa scegli o colleghi (l'agente, la voce, il modello, il connettore). I marchi (Claude, Codex, Grok, OpenCode, OpenAI, GitHub, Telegram e gli altri) appartengono ai rispettivi proprietari. Jarvis non è affiliato a nessuno di loro.
@@ -35,6 +35,7 @@ Jarvis non contiene questi modelli: li scarica dai loro autori solo quando li sc
 |---|---|---|
 | [Silero VAD](https://github.com/snakers4/silero-vad) | capisce quando parli | MIT |
 | [Whisper](https://github.com/openai/whisper) di OpenAI (tiny, base, small, turbo), nella versione di sherpa-onnx | trascrive quello che dici | MIT |
+| [Cohere Transcribe](https://huggingface.co/CohereLabs) di Cohere: il 2B nella versione ufficiale di sherpa-onnx, il 2.0 Nano nella conversione di [choppli](https://huggingface.co/choppli/choppli-cohere-transcribe-2-nano-sherpa) per sherpa-onnx | trascrive quello che dici | Apache-2.0 |
 | [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) | voce | Apache-2.0 |
 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) di Supertone, nella versione di sherpa-onnx | voce | OpenRAIL: uso libero con limiti d'uso responsabile, leggi la licenza del modello |
 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) di Alibaba Qwen (CustomVoice e Base, 1.7B), anche nelle conversioni MLX di [mlx-community](https://huggingface.co/mlx-community) | voce | Apache-2.0 |

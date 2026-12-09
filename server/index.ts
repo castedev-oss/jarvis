@@ -18,7 +18,7 @@ import { sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import { eventi } from "./eventi.ts";
 import { ascoltaGuscio, guscio, inBenvenuto, type Schermo } from "./guscio.ts";
 import { gestisciMcp, salvaRicordo, serverMcp, STRUMENTI_MEMBRO } from "./mcp-jarvis.ts";
-import { elenco, impostaCartellaModelli, scarica, type IdModello } from "./modelli.ts";
+import { ASCOLTI, elenco, impostaCartellaModelli, nomeAscolto, scarica, type IdModello } from "./modelli.ts";
 import { VOCI_SUPERTONIC, vociKokoroPer } from "./nativo/sherpa.ts";
 import { motoreQwen, VOCI_CREATE_QWEN, VOCI_QWEN } from "./voce/qwen.ts";
 import { chiOperaio, Operai } from "./operai.ts";
@@ -472,12 +472,12 @@ async function avviaOrecchie() {
   orecchie.serveNome = (testo) => !trovaNome(testo, config.nome).trovato && direttore.serveNome();
   orecchie.nomeIn = (testa) => (trovaNome(testa, config.nome).trovato ? config.nome : null);
   orecchie.on("sentito", (x) => {
-    if (process.env.JARVIS_DEBUG) console.log(`orecchie: "${x.testo}" (whisper ${x.ms} ms)`);
+    if (process.env.JARVIS_DEBUG) console.log(`orecchie: "${x.testo}" (trascritto in ${x.ms} ms)`);
     direttore.sentito(x);
   });
   orecchie.on("voce", (v) => { direttore.voceUtente(v); invia({ t: "utente", parla: v }); });
   if (await orecchie.avvia()) {
-    console.log(`orecchie: Whisper ${config.whisper} pronto`);
+    console.log(`orecchie: ${nomeAscolto(config.whisper)} pronto`);
     // primo avvio: appena può sentire, Jarvis chiede come chiamarlo (una volta sola)
     if (nomeDaChiedere && process.env.JARVIS_MIC !== "0") { nomeDaChiedere = false; setTimeout(() => direttore.chiediNome(), 1500); }
     return true;
@@ -581,7 +581,7 @@ function applica(mod: Record<string, unknown>): Config {
   c.qwen.voce = testo(mod.voceQwen, [...VOCI_QWEN, ...Object.keys(VOCI_CREATE_QWEN)]) ?? c.qwen.voce;
   c.sistema.voce = typeof mod.voceSistema === "string" ? mod.voceSistema : c.sistema.voce;
   c.elevenlabs.voce = testo(mod.voceElevenlabs) ?? c.elevenlabs.voce;
-  c.whisper = (testo(mod.whisper, ["tiny", "base", "small", "turbo"]) as Config["whisper"]) ?? c.whisper;
+  c.whisper = (testo(mod.whisper, ASCOLTI) as Config["whisper"]) ?? c.whisper;
   c.cervello = (testo(mod.cervello, [...CERVELLI]) as Config["cervello"]) ?? c.cervello;
   if (typeof mod.modello === "string") c.modello = mod.modello.trim().slice(0, 120);
   c.aspetto = (testo(mod.aspetto, ["overlay", "schermo_intero"]) as Config["aspetto"]) ?? c.aspetto;

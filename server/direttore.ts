@@ -94,7 +94,8 @@ export function classifica(comando: string): Locale | null {
   const t = normalizza(comando);
   const corta = t.split(" ").length <= 6;
   // lavagna: "togli", "pulisci lo schermo" (solo come frase intera, è una parola comune)
-  if (/^(togli|togli( tutto| il grafico| i grafici| la lavagna| questo| quello)|pulisci|pulisci( lo schermo| la lavagna| tutto)|via (tutto|il grafico|i grafici))$/.test(t)) return "lavagna";
+  // Cohere Transcribe a volte sente l'imperativo in terza persona: "pulisce lo schermo", "apre le impostazioni", "chiude il browser"
+  if (/^(togli|togli( tutto| il grafico| i grafici| la lavagna| questo| quello)|pulisc[ie]|pulisc[ie]( lo schermo| la lavagna| tutto)|via (tutto|il grafico|i grafici))$/.test(t)) return "lavagna";
   // congedo: "chiuditi", "spegniti", "vai via", anche dentro una frase corta ("ok ferma, chiuditi")
   if (/^(nasconditi|sparisci|vai via|nascondi)/.test(t) || (corta && /\b(chiuditi|spegniti|nasconditi|sparisci|puoi andare)\b/.test(t)) || congedoSentitoMale(t)) return "congedo";
   // stop: all'inizio, o in una frase corta ("eto basta!")
@@ -107,12 +108,12 @@ export function classifica(comando: string): Locale | null {
   // Whisper a volte sente "schermi inter", "schermo inter": basta l'inizio delle due parole
   if (/\bscherm[oi]? ?inter|\bfull ?screen\b/.test(t)) return "schermo";
   if (/impostazioni/.test(t) && !/\b(mac|macos|sistema|computer|windows|telefono)\b/.test(t)
-    && /^(apri|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) return "impostazioni";
+    && /^(apri|apre|aprire|aprimi|mostra|mostrami|fammi vedere|vai|vorrei|voglio|puoi|le impostazioni|impostazioni)/.test(t.replace(/^(per favore|puoi|potresti) /, ""))) return "impostazioni";
   // "spendi il microfon", "stenghi il microfono": Whisper sbaglia il verbo, ma il microfono si sente
   if (/^(spegn|spend|steng|disattiv)\w* (il |l )?microfon|microfono spento/.test(t)) return "microfono";
-  if (/^(chiudi|chiudere|basta con) (il )?(browser|pagina|sito|web)/.test(t)) return "browser";
+  if (/^(chiudi|chiude|chiudere|basta con) (il )?(browser|brouser|pagina|sito|web)/.test(t)) return "browser";
   // "Qdil browser": il chiudi sentito male, in due o tre parole; mai "apri il browser"
-  if (/^(?!(apri|aprire|aprimi|riapri|vai|usa|mostra|mostrami)\b)\S+( il)? browser$/.test(t)) return "browser";
+  if (/^(?!(apri|apre|aprire|aprimi|riapri|vai|usa|mostra|mostrami)\b)\S+( il)? browser$/.test(t)) return "browser";
   if (/^nuov[ae] conversazion/.test(t)) return "nuova";
   const vista = vistaChiesta(t);
   if (vista) return vista;
@@ -506,7 +507,7 @@ export class Direttore {
     if (!nome.trovato && !inFinestra) { console.log(`ignorato (senza nome, HUD nascosto): "${testo}"`); return; } // non era per noi: non lo mostriamo
     invia({ t: "sentito", testo, comando: true });
     this.attivita("sentito", testo);
-    console.log(`sentito: "${testo}" (whisper ${x.ms} ms)`);
+    console.log(`sentito: "${testo}" (trascritto in ${x.ms} ms)`);
 
     const comando = nome.trovato ? nome.comando : testo;
     if (!comando) {

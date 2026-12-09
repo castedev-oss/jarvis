@@ -179,7 +179,7 @@ function disegnaSegni() {
 
 function mostraNotaMotore(v: string) { $("nota-motore").textContent = NOTA_MOTORE[v] ?? ""; }
 
-/** Le quattro taglie di Whisper come schede, con "installato" o il peso da scaricare. */
+/** I trascrittori (Cohere Transcribe e le taglie di Whisper) come schede, con "installato" o il peso da scaricare. */
 function mostraWhisper(scelto: string, modelli: InfoModello[]) {
   document.querySelectorAll<HTMLInputElement>('input[name="whisper"]').forEach((r) => { r.checked = r.value === scelto; });
   document.querySelectorAll<HTMLElement>("[data-modello]").forEach((e) => {
@@ -188,10 +188,10 @@ function mostraWhisper(scelto: string, modelli: InfoModello[]) {
     e.textContent = !m ? "" : m.installato ? "installato" : peso(m.mb);
     e.title = m && !m.installato ? "Da scaricare in Modelli" : "";
   });
-  const m = modelli.find((x) => x.id === `whisper-${scelto}`);
+  const m = modelli.find((x) => x.id === (scelto.startsWith("cohere") ? scelto : `whisper-${scelto}`));
   $("nota-whisper").textContent = m && !m.installato
     ? "Quello scelto non è ancora scaricato: scaricalo in Modelli. Intanto Jarvis usa quello che c'è."
-    : "Più grande capisce meglio, ma ci mette di più. Si cambia subito, senza riavviare.";
+    : "Cohere Nano capisce meglio l'italiano ed è il più veloce; Whisper serve per le lingue che Cohere non ha. Si cambia subito, senza riavviare.";
 }
 
 const peso = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
@@ -442,12 +442,12 @@ function mostraAspetto(h: ConfigVista["hud"]) {
   $<HTMLInputElement>("pannelli").checked = h.pannelli !== false;
 }
 
-/** Il segno di un modello del catalogo: OpenAI per Whisper, Qwen per Qwen, i nostri per gli altri. */
+/** Il segno di un modello del catalogo: OpenAI per Whisper, Cohere, Qwen, i nostri per gli altri. */
 const segnoModello = (id: string) =>
-  id.startsWith("whisper") ? logo("openai", 18) : id.startsWith("qwen") ? logo("qwen", 18) : icona(id === "vad" ? "rilevatore" : "onda", 18);
+  id.startsWith("whisper") ? logo("openai", 18) : id.startsWith("cohere") ? logo("cohere", 18) : id.startsWith("qwen") ? logo("qwen", 18) : icona(id === "vad" ? "rilevatore" : "onda", 18);
 
 function mostraModelli(modelli: InfoModello[]) {
-  const gruppo = (id: string) => (id === "vad" || id.startsWith("whisper") ? "Ascolto" : "Voci");
+  const gruppo = (id: string) => (id === "vad" || id.startsWith("whisper") || id.startsWith("cohere") ? "Ascolto" : "Voci");
   const righe: HTMLElement[] = [];
   let ultimo = "";
   for (const m of modelli) {

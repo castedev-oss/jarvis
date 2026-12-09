@@ -16,11 +16,12 @@ test("profilo consigliato: Leggero sui computer piccoli, altrimenti Equilibrato"
   expect(consigliato(mac({ sistema: "Linux", appleSilicon: false, memoriaGb: 32 }))).toBe("equilibrato");
 });
 
-test("Equilibrato: Whisper turbo sui Mac Apple Silicon con 16 GB, altrove small", () => {
-  const eq = (m: InfoMacchina) => profili(m).find((x) => x.id === "equilibrato")!.whisper;
-  expect(eq(mac())).toBe("turbo");
-  expect(eq(mac({ memoriaGb: 8 }))).toBe("small");
-  expect(eq(mac({ sistema: "Windows", appleSilicon: false, memoriaGb: 32, nvidia: true }))).toBe("small");
+test("ascolto dei profili: Cohere Nano, il 2B nel Migliore, Whisper base nel Leggero", () => {
+  const a = (id: string) => profili(mac()).find((x) => x.id === id)!.whisper;
+  expect(a("equilibrato")).toBe("cohere-nano");
+  expect(a("migliore")).toBe("cohere-2b");
+  expect(a("leggero")).toBe("base");
+  expect(a("locale")).toBe("cohere-nano");
 });
 
 test("cosa manca da scaricare dipende da quello che c'è già", () => {
@@ -32,10 +33,13 @@ test("cosa manca da scaricare dipende da quello che c'è già", () => {
   for (const f of ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"]) writeFileSync(join(dir, "whisper-small", `small-${f}`), "x");
   expect(modelliPer("small", "kokoro").mancano).toEqual(["kokoro"]);
 
-  // con 8 GB l'Equilibrato resta su small (con 16 sarebbe turbo)
-  const p = profili(mac({ memoriaGb: 8 }));
+  const p = profili(mac());
   expect(p.map((x) => x.id)).toEqual(["equilibrato", "migliore", "leggero", "locale"]);
-  expect(p.find((x) => x.id === "equilibrato")!.mancano).toEqual(["kokoro"]);
+  expect(p.find((x) => x.id === "equilibrato")!.mancano).toEqual(["cohere-nano", "kokoro"]);
+  expect(modelliPer("cohere-nano", "sistema")).toEqual({ servono: ["vad", "cohere-nano"], mancano: ["cohere-nano"], mb: 690 });
+  mkdirSync(join(dir, "cohere-nano"));
+  for (const f of ["encoder.onnx", "encoder.onnx.data", "decoder.onnx", "decoder.onnx.data", "tokens.txt"]) writeFileSync(join(dir, "cohere-nano", f), "x");
+  expect(modelliPer("cohere-nano", "sistema").mancano).toEqual([]);
   // Tutto in locale solo con Ollama
   expect(p.find((x) => x.id === "locale")!.disponibile).toBe(false);
   expect(p.find((x) => x.id === "locale")!.motivo).toBe("serve Ollama");

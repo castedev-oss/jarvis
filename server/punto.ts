@@ -12,7 +12,8 @@ export function puntoChiesto(t: string): boolean {
     || /^(il )?punto (della giornata|della situazione|di oggi)\b/.test(t)
     || /\b(riepilogo|riassunto|resoconto) (della giornata|di oggi|di stasera)\b/.test(t)
     || /\b(riepilogami|riassumimi) (la giornata|oggi)\b/.test(t)
-    || /\bcom'? ?e andat[aeo] (oggi|la giornata)\b/.test(t);
+    // "come è andata": Cohere Transcribe scioglie l'apostrofo
+    || /\bcom(e |'? ?)e andat[aeo] (oggi|la giornata)\b/.test(t);
 }
 
 export interface DatiPunto {

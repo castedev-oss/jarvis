@@ -1,4 +1,4 @@
-// Modelli locali (VAD, Whisper, Kokoro, Supertonic, Qwen). Non si scarica mai niente da solo:
+// Modelli locali (VAD, Whisper, Cohere Transcribe, Kokoro, Supertonic, Qwen). Non si scarica mai niente da solo:
 // è l'utente a scegliere dalle Impostazioni, che mostrano cosa serve e quanto pesa.
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,7 +15,7 @@ const NOTA_QWEN = motoreQwen() === "mlx"
 const HF = "https://huggingface.co/csukuangfj";
 const GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 
-export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-create";
+export type IdModello = "vad" | "whisper-tiny" | "whisper-base" | "whisper-small" | "whisper-turbo" | "cohere-nano" | "cohere-2b" | "kokoro" | "supertonic" | "qwen-voci" | "qwen-create";
 
 interface Voce {
   id: IdModello;
@@ -38,13 +38,28 @@ const whisper = (m: string, mb: number, descrizione: string): Voce => ({
   })),
 });
 
+/**
+ * Cohere Transcribe 2.0 Nano (Cohere, Apache-2.0) nella conversione per sherpa-onnx di choppli
+ * (Apache-2.0): quella di Sporer manda in crash l'ONNX Runtime 1.28 di sherpa-onnx 1.13. Revisione
+ * fissata, così i file non cambiano sotto i piedi. Sherpa-onnx non ha ancora un export ufficiale del Nano.
+ */
+const NANO = "https://huggingface.co/choppli/choppli-cohere-transcribe-2-nano-sherpa/resolve/9a7bd0840fd99dc24dd6191544b72938b94448f1";
+/** Cohere Transcribe 2B int8, export ufficiale di sherpa-onnx. */
+export const CARTELLA_COHERE_2B = "sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01";
+
 export const CATALOGO: Voce[] = [
   { id: "vad", nome: "Rilevatore di voce (Silero VAD)", descrizione: "Capisce quando qualcuno parla. Serve sempre.", mb: 2,
     file: [{ url: `${GH}/asr-models/silero_vad_v5.onnx`, dest: "silero_vad_v5.onnx" }] },
   whisper("tiny", 105, "Velocissimo, sbaglia di più. Per PC lenti."),
   whisper("base", 160, "Veloce, discreto."),
-  whisper("small", 370, "Consigliato: ~1 s per frase su un Mac recente, preciso in italiano."),
+  whisper("small", 370, "~1 s per frase su un Mac recente, discreto in italiano."),
   whisper("turbo", 1000, "Più preciso, circa il doppio più lento di small."),
+  { id: "cohere-nano", nome: "Cohere Transcribe Nano", mb: 690,
+    descrizione: "Consigliato: il più preciso in italiano anche con il rumore, circa 0,2 s per frase, non inventa testo sul silenzio.",
+    file: ["encoder.onnx", "encoder.onnx.data", "decoder.onnx", "decoder.onnx.data", "tokens.txt"].map((f) => ({ url: `${NANO}/${f}`, dest: `cohere-nano/${f}` })) },
+  { id: "cohere-2b", nome: "Cohere Transcribe 2B", mb: 1620,
+    descrizione: "Il modello grande: preciso, più lento del Nano e più pesante (2,9 GB sul disco).",
+    archivio: { url: `${GH}/asr-models/${CARTELLA_COHERE_2B}.tar.bz2`, cartella: CARTELLA_COHERE_2B, controllo: "tokens.txt" } },
   { id: "kokoro", nome: "Voce Kokoro", descrizione: "Voce locale di qualità, molte voci (ascoltale prima). ~0,5 s per secondo di audio.", mb: 333,
     archivio: { url: `${GH}/tts-models/kokoro-multi-lang-v1_0.tar.bz2`, cartella: "kokoro-multi-lang-v1_0" } },
   { id: "supertonic", nome: "Voce Supertonic", descrizione: "Voce locale, 10 voci (5 maschili, 5 femminili), 31 lingue. Veloce anche sui PC senza scheda video.", mb: 129,
@@ -54,6 +69,14 @@ export const CATALOGO: Voce[] = [
   { id: "qwen-create", nome: "Voce Qwen: maggiordomo e assistente", qwen: "create", mb: MB_QWEN.modello,
     descrizione: `Due voci inventate per Jarvis, sempre uguali da una frase all'altra, in streaming. ${NOTA_QWEN} La prima volta installa anche il suo Python (~${MB_QWEN.python} MB).` },
 ];
+
+/** Il modello che trascrive: le taglie di Whisper o Cohere Transcribe (`whisper` nella config, nome storico). */
+export type Ascolto = "tiny" | "base" | "small" | "turbo" | "cohere-nano" | "cohere-2b";
+export const ASCOLTI: Ascolto[] = ["tiny", "base", "small", "turbo", "cohere-nano", "cohere-2b"];
+export const idAscolto = (a: Ascolto): IdModello => (a.startsWith("cohere") ? a : `whisper-${a}`) as IdModello;
+export const nomeAscolto = (a: Ascolto) => CATALOGO.find((m) => m.id === idAscolto(a))!.nome;
+/** Lingue di Cohere Transcribe: fuori da queste serve Whisper. */
+export const LINGUE_COHERE = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
 
 let cartellaModelli = "";
 export function impostaCartellaModelli(c: string) { cartellaModelli = c; }

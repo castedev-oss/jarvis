@@ -251,3 +251,4 @@ textarea { width: 260px; resize: vertical; font: inherit; line-height: 1.4; }
   .modello { grid-template-columns: 34px 1fr; }
   .modello .mb, .modello .azione { grid-column: 2; justify-self: start; align-items: flex-start; }
 }
+#whisper { grid-template-columns: repeat(3, 1fr); }

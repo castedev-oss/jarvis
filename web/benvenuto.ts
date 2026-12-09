@@ -266,12 +266,15 @@ function voceDel(p: InfoProfilo) {
 const mbModello = (id: string) => modelli.find((m) => m.id === id)?.mb ?? 0;
 const daScaricare = (ids: string[]) => modelli.filter((m) => ids.includes(m.id) && !m.installato);
 
+/** L'id del modello di un ascolto: le taglie di Whisper o Cohere Transcribe. */
+const idAscolto = (a: string) => (a.startsWith("cohere") ? a : `whisper-${a}`);
+
 /** Il profilo con la voce scelta al posto della sua: pezzi e peso da scaricare. */
 function conVoce(p: InfoProfilo) {
   const v = voceDel(p);
   const pezzi = p.pezzi.filter((x) => !x.nome.startsWith("Voce")).map((x) => ({ ...x }));
   pezzi.push({ nome: `Voce ${v.nome}`, mb: v.modello ? mbModello(v.modello) : 0 });
-  const mancano = daScaricare(["vad", `whisper-${p.whisper}`, ...(v.modello ? [v.modello] : [])]);
+  const mancano = daScaricare(["vad", idAscolto(p.whisper), ...(v.modello ? [v.modello] : [])]);
   return { ...p, voce: v.motore, pezzi, mb: mancano.reduce((s, m) => s + m.mb, 0) };
 }
 
@@ -310,7 +313,7 @@ function scelta() {
   const profilo = dati?.profili.find((p) => p.id === profiloScelto);
   // "personalizza" tiene la voce scelta così com'è
   const v = profilo ? voceDel(profilo) : { motore: voceScelta.motore, modello: voceScelta.modello };
-  const mancano = daScaricare(["vad", `whisper-${whisper}`, ...(v.modello ? [v.modello] : [])]);
+  const mancano = daScaricare(["vad", idAscolto(whisper), ...(v.modello ? [v.modello] : [])]);
   return { whisper, voce: v.motore, cervello: profilo?.cervello, mancano, mb: mancano.reduce((s, m) => s + m.mb, 0) };
 }
 

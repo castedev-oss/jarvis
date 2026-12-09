@@ -1,8 +1,9 @@
-// Orecchie: frame del microfono -> VAD (Silero) -> Whisper solo quando c'è voce -> testo.
+// Orecchie: frame del microfono -> VAD (Silero) -> trascrittore (Whisper o Cohere Transcribe) solo quando c'è voce -> testo.
+// Il campo si chiama ancora `whisper`: è il trascrittore, qualunque sia.
 // Tutto in locale: l'audio non esce mai dal computer.
 import { EventEmitter } from "node:events";
-import { Vad, Whisper } from "../nativo/sherpa.ts";
-import { installato, percorsoModello, type IdModello } from "../modelli.ts";
+import { Cohere, Vad, Whisper } from "../nativo/sherpa.ts";
+import { CARTELLA_COHERE_2B, LINGUE_COHERE, idAscolto, installato, percorsoModello, type Ascolto, type IdModello } from "../modelli.ts";
 import { audio } from "./microfono.ts";
 import { inventata, quasiNome, senzaRipetizioni } from "./nome.ts";
 
@@ -58,7 +59,7 @@ export async function ritrovaNome(whisper: { trascrivi(s: Float32Array, rate: nu
 
 export class Orecchie extends EventEmitter<Eventi> {
   private vad: Vad | null = null;
-  private whisper: Whisper | null = null;
+  private whisper: { trascrivi(s: Float32Array, rate: number): Promise<string> } | null = null;
   private coda: { s: Float32Array; inizio: number; fine: number; pronto?: Promise<string | null>; lunga?: boolean }[] = [];
   /**
    * Trascrizione in anticipo. Il VAD chiude la frase dopo `pausa` secondi di silenzio (1,2 di
@@ -100,18 +101,22 @@ export class Orecchie extends EventEmitter<Eventi> {
   nomeIn: (testo: string) => string | null = () => null;
 
   /** pausa: secondi di silenzio che chiudono la frase (config.pausa). */
-  constructor(private modello: string, private lingua: string, private pausa = 1.2) { super(); }
+  constructor(private modello: Ascolto, private lingua: string, private pausa = 1.2) { super(); }
 
   /** Mancano modelli? Restituisce gli id da scaricare. */
   mancanti(): IdModello[] {
-    return (["vad", `whisper-${this.modello}`] as IdModello[]).filter((id) => !installato(id));
+    return (["vad", idAscolto(this.modello)] as IdModello[]).filter((id) => !installato(id));
   }
 
   async avvia() {
     if (this.mancanti().length) return false;
     this.vad = new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: this.pausa, minParlato: 0.15, maxParlato: 20 });
     this.veloce = this.pausa > SILENZIO_ANTICIPO + 0.2 ? new Vad(percorsoModello("silero_vad_v5.onnx"), { sogliaSilenzio: SILENZIO_ANTICIPO, minParlato: 0.1, maxParlato: 20 }) : null;
-    this.whisper = await Whisper.crea(percorsoModello(""), this.modello, this.lingua);
+    if (this.modello === "cohere-nano" || this.modello === "cohere-2b") {
+      if (!LINGUE_COHERE.includes(this.lingua)) console.warn(`orecchie: Cohere Transcribe non ha la lingua "${this.lingua}", meglio Whisper`);
+      // parola per parola: il testo "ripulito" sbagliava di più con i comandi (prove in ricerca)
+      this.whisper = await Cohere.crea(percorsoModello(this.modello === "cohere-nano" ? "cohere-nano" : CARTELLA_COHERE_2B), this.lingua, false);
+    } else this.whisper = await Whisper.crea(percorsoModello(""), this.modello, this.lingua);
     if (!this.attive) audio.on("pcm", this.frame);
     this.attive = true;
     this.emit("pronte");

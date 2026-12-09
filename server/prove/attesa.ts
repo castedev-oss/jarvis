@@ -5,7 +5,7 @@
 import { $ } from "bun";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { impostaCartellaModelli } from "../modelli.ts";
+import { impostaCartellaModelli, type Ascolto } from "../modelli.ts";
 import { Orecchie, type Sentito } from "../orecchie/index.ts";
 import { leggiWav, ricampiona } from "../voce/audio.ts";
 
@@ -36,7 +36,7 @@ const CASI: { nome: string; audio: Float32Array; attesa: RegExp }[] = [
 ];
 
 async function prova(anticipo: boolean) {
-  const o = new Orecchie(modello, "it", Number(pausaArg));
+  const o = new Orecchie(modello as Ascolto, "it", Number(pausaArg));
   o.serveNome = () => false;
   await o.avvia();
   if (!anticipo) (o as unknown as { veloce: unknown }).veloce = null;

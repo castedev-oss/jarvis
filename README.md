@@ -20,13 +20,13 @@ Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente 
 ### Cosa serve al computer
 
 - **Memoria:** almeno 8 GB; 16 GB se vuoi la voce Qwen.
-- **Spazio:** da 300 MB a 5 GB, a seconda del profilo:
+- **Spazio:** da 300 MB a 6 GB, a seconda del profilo:
 
   | Profilo | Ascolto | Voce | Da scaricare |
   |---|---|---|---|
   | Leggero | Whisper base | Supertonic | circa 300 MB |
-  | Equilibrato | Whisper small | Kokoro | circa 700 MB |
-  | Il migliore | Whisper turbo | Qwen, o Kokoro dove Qwen è lento | da 1,4 a 5 GB |
+  | Equilibrato | Cohere Transcribe Nano | Kokoro | circa 1 GB |
+  | Il migliore | Cohere Transcribe 2B | Qwen, o Kokoro dove Qwen è lento | da 2 a 5,6 GB |
 
   La prima volta, Qwen installa anche un suo Python: circa 650 MB sul Mac, 2,6 GB altrove.
 - **Microfono e altoparlanti.** Su Linux e Windows meglio le cuffie: senza, Jarvis può sentire la propria voce.
@@ -146,7 +146,7 @@ Si aprono dal menu della barra, alla voce Impostazioni, oppure su http://127.0.0
   - ElevenLabs, che richiede una tua chiave.
 
   Kokoro, Supertonic e Qwen si ascoltano prima di scaricarli. La velocità va da 0,7 a 1,5. Ore, date, numeri, percentuali, euro, unità di misura, abbreviazioni e nomi dei file si dicono a parole ("alle dieci e trenta", "dodici virgola cinque per cento"), mentre i sottotitoli mostrano il testo com'è.
-- **Ascolto.** Whisper tiny, base, small (consigliato) o turbo. Puoi regolare anche la pausa prima della risposta (1,2 s di partenza), cioè quanto silenzio chiude una frase. Whisper comincia a trascrivere già durante la pausa, così il testo è pronto quasi subito.
+- **Ascolto.** Cohere Transcribe Nano (consigliato), Cohere Transcribe 2B, o Whisper tiny, base, small e turbo. Nelle nostre prove in italiano il Nano sbaglia meno di Whisper turbo, anche con il rumore e detto di corsa, ci mette circa un quinto del tempo e non inventa frasi sul silenzio; Whisper serve per le lingue che Cohere non ha (Cohere ne fa 14, italiano e inglese compresi). Puoi regolare anche la pausa prima della risposta (1,2 s di partenza), cioè quanto silenzio chiude una frase. Il trascrittore comincia già durante la pausa, così il testo è pronto quasi subito.
 - **Modelli.** L'elenco con le dimensioni. Si scaricano solo con un clic.
 - **Nome.** Come si chiama Jarvis. Si può cambiare anche a voce, la prima volta. Il nome nuovo finisce anche nelle istruzioni della cartella di lavoro.
 - **Agente.** Il cervello (Claude, Codex, Grok, OpenCode), il suo modello e quanti agenti lavorano insieme.
@@ -199,7 +199,7 @@ Jarvis si usa anche da Telegram, quando non sei al computer: scrivi o mandi un v
 2. In Impostazioni, Telefono, incolla il token: compare un codice di sei cifre.
 3. Apri la chat col tuo bot e scrivi il codice. Da quel momento il bot risponde solo a te; gli altri vengono ignorati.
 
-I vocali li trascrive Whisper sul computer (serve `ffmpeg`, su Mac `brew install ffmpeg`). Foto e file che mandi finiscono in `telefono/` nella cartella di lavoro, la posizione arriva all'agente come coordinate. Se è acceso "Permessi e annunci sul telefono", le domande di permesso arrivano anche lì (rispondi sì, no o sempre, hai dieci minuti) e così i lavori finiti degli operai e delle squadre e le abitudini dell'agenda. `/stop` ferma il lavoro in corso. Se mandi un vocale, la risposta arriva scritta e poi anche come vocale con la voce di Jarvis (si spegne nelle Impostazioni). Nessuna porta aperta: Jarvis chiede lui a Telegram se ci sono messaggi nuovi.
+I vocali li trascrive sul computer il modello dell'ascolto (serve `ffmpeg`, su Mac `brew install ffmpeg`). Foto e file che mandi finiscono in `telefono/` nella cartella di lavoro, la posizione arriva all'agente come coordinate. Se è acceso "Permessi e annunci sul telefono", le domande di permesso arrivano anche lì (rispondi sì, no o sempre, hai dieci minuti) e così i lavori finiti degli operai e delle squadre e le abitudini dell'agenda. `/stop` ferma il lavoro in corso. Se mandi un vocale, la risposta arriva scritta e poi anche come vocale con la voce di Jarvis (si spegne nelle Impostazioni). Nessuna porta aperta: Jarvis chiede lui a Telegram se ci sono messaggi nuovi.
 
 ### Chiavi di Jarvis
 
@@ -209,7 +209,7 @@ Solo per servizi di Jarvis e per i connettori, mai per gli agenti: le chiavi deg
 
 ```
 server/             Bun + TypeScript, su 127.0.0.1:7777
-  orecchie/         microfono, rilevamento della voce + Whisper (sherpa-onnx), riconoscimento del nome
+  orecchie/         microfono, rilevamento della voce + Cohere Transcribe o Whisper (sherpa-onnx), riconoscimento del nome
   voce/             motori di voce (sistema, Kokoro, Supertonic, Qwen, ElevenLabs), frasi in streaming, altoparlante
   direttore.ts      dal sentito all'agente e ritorno: stati, voce, permessi, comandi locali
   acp.ts            client ACP; agenti.ts: comandi e ambiente ripulito
