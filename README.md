@@ -36,7 +36,21 @@ Ascolto e voce girano in locale: la tua voce non lascia il computer. All'agente 
 
 ## Installazione
 
-Per ora non ci sono pacchetti pronti: Jarvis si compila dal codice. Serve:
+### Pacchetti pronti
+
+Il workflow "Pacchetti" di GitHub Actions (`.github/workflows/pacchetti.yml`) fa l'app per ogni sistema, ognuno sul suo computer: parte a mano o con un tag `v*`, e i file restano tra gli artifact della corsa.
+
+| Sistema | File | Come si apre |
+|---|---|---|
+| macOS, Apple Silicon o Intel | `Jarvis_<versione>_aarch64.dmg` o `_x64.dmg` | Trascina Jarvis in Applicazioni. L'app non è firmata: la prima volta clic destro su Jarvis, Apri, e conferma. |
+| Linux x64 | `.deb` (Debian, Ubuntu), `.rpm` (Fedora), `.AppImage` (tutte) | `sudo apt install ./Jarvis_<versione>_amd64.deb`, oppure rendi eseguibile l'AppImage e lanciala. Per la voce del sistema installa anche `espeak-ng`. |
+| Windows x64 | `Jarvis_<versione>_x64-setup.exe` o `.msi` | L'installatore non è firmato: se Windows lo blocca, "Ulteriori informazioni", poi "Esegui comunque". |
+
+Su Linux non c'è un pacchetto per ARM: le librerie del microfono e dell'altoparlante (PvRecorder, PvSpeaker) non lo hanno.
+
+### Dal codice
+
+Serve:
 
 - [Bun](https://bun.sh) 1.3 o più recente;
 - [Rust](https://rustup.rs) stabile;
@@ -48,7 +62,7 @@ cd jarvis
 bun install
 ```
 
-### macOS
+#### macOS
 
 1. Installa gli strumenti di Xcode: `xcode-select --install`. Servono anche per il pezzo in Swift che usa la cancellazione dell'eco.
 2. Compila e apri l'app:
@@ -59,7 +73,7 @@ bun install
    Oppure lanciala senza fare il pacchetto: `bun run app`.
 3. La prima volta macOS chiede il permesso per il microfono. Se l'app non ti sente, controlla in Impostazioni di Sistema, Privacy e sicurezza, Microfono. L'app compilata in casa non è firmata, quindi dopo ogni nuova compilazione il permesso va riattivato.
 
-### Linux
+#### Linux
 
 1. Pacchetti di sistema (Debian e Ubuntu; per le altre distribuzioni guarda la pagina di Tauri):
    ```sh
@@ -72,7 +86,7 @@ bun install
    bun run --cwd app tauri build --bundles deb      # oppure appimage
    ```
 
-### Windows
+#### Windows
 
 1. Installa i [Build Tools di Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) con "Sviluppo di applicazioni desktop con C++". Ti serve anche WebView2, che su Windows 11 c'è già.
 2. Lancia l'app: `bun run app`. Oppure fai l'installatore:
@@ -80,7 +94,7 @@ bun install
    bun run --cwd app tauri build --bundles nsis
    ```
 
-### Senza l'app
+#### Senza l'app
 
 `bun run dev` avvia solo il server e l'HUD su http://127.0.0.1:7777. La pagina ha anche una casella per scrivere i comandi. Va bene per provare Jarvis o per lavorarci sopra.
 

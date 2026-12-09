@@ -1,0 +1,65 @@
+# Pacchetti dell'app per macOS (Apple Silicon e Intel), Linux x64 e Windows x64.
+# Parte a mano (Actions, "Pacchetti", Run workflow) o con un tag v*. I file restano come artifact
+# della corsa: niente viene pubblicato da solo. App non firmate (vedi README).
+name: Pacchetti
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  pacchetti:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: macos-arm64
+            os: macos-15
+          - nome: macos-x64
+            os: macos-15-intel
+          - nome: linux-x64
+            os: ubuntu-22.04
+          - nome: windows-x64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Librerie di sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+
+      - name: Dipendenze
+        run: bun install
+
+      # un test che fallisce su un sistema si vede nella corsa, ma il pacchetto si fa lo stesso
+      - name: Test
+        continue-on-error: true
+        run: bun run test
+
+      - name: App
+        env:
+          CI: "true"
+        run: bun run app:build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-${{ matrix.nome }}
+          if-no-files-found: error
+          path: |
+            app/src-tauri/target/release/bundle/dmg/*.dmg
+            app/src-tauri/target/release/bundle/deb/*.deb
+            app/src-tauri/target/release/bundle/rpm/*.rpm
+            app/src-tauri/target/release/bundle/appimage/*.AppImage
+            app/src-tauri/target/release/bundle/nsis/*.exe
+            app/src-tauri/target/release/bundle/msi/*.msi

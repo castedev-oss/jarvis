@@ -1,6 +1,7 @@
 // Compila il server in un unico eseguibile per il sidecar di Tauri.
 // Nome richiesto da Tauri: binaries/jarvis-server-<target triple>.
 import { $ } from "bun";
+import { fileURLToPath } from "node:url";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -17,7 +18,8 @@ const bunTarget: Record<string, string> = {
 const target = bunTarget[triple];
 if (!target) throw new Error(`target non supportato: ${triple}`);
 
-const radice = new URL("../..", import.meta.url).pathname;
+// fileURLToPath: su Windows .pathname dà "/C:/..." e tutti i percorsi sbagliano
+const radice = fileURLToPath(new URL("../..", import.meta.url));
 const ext = triple.includes("windows") ? ".exe" : "";
 const out = `${radice}app/src-tauri/binaries/jarvis-server-${triple}${ext}`;
 

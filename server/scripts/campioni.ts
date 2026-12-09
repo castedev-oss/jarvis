@@ -4,6 +4,7 @@
 // Per qwen la cartella dei modelli deve avere qwen/venv e qwen/voci, come dopo l'installazione. I campioni di
 // maggiordomo e assistente sono i loro riferimenti (server/voce/riferimenti): non si rigenerano.
 import { $ } from "bun";
+import { fileURLToPath } from "node:url";
 import { Kokoro, Supertonic, VOCI_SUPERTONIC, vociKokoroPer } from "../nativo/sherpa.ts";
 import { aInt16 } from "../voce/audio.ts";
 import { linguaQwen, Qwen, VOCI_QWEN } from "../voce/qwen.ts";
@@ -14,7 +15,7 @@ const FRASI: Record<string, string> = {
 };
 const M = process.argv[2], lingua = process.argv[3] ?? "it";
 if (!M) { console.error("uso: bun server/scripts/campioni.ts <cartella modelli> [lingua]"); process.exit(2); }
-const out = new URL("../../web/campioni/", import.meta.url).pathname;
+const out = fileURLToPath(new URL("../../web/campioni/", import.meta.url));
 const quale = process.argv[4] ?? "kokoro";
 const testo = FRASI[lingua] ?? FRASI.it!;
 async function salva(nome: string, a: { samples: Float32Array; rate: number }) {
