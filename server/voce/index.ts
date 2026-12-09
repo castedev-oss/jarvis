@@ -2,7 +2,7 @@
 import type { Config } from "../config.ts";
 import { installato } from "../modelli.ts";
 import { interrompi as zittisci, suona } from "./altoparlante.ts";
-import { stimaParole } from "./audio.ts";
+import { allineaParole, stimaParole } from "./audio.ts";
 import type { Clip } from "./audio.ts";
 import { Frasi } from "./frasi.ts";
 import { perLaVoce } from "./leggibile.ts";
@@ -94,7 +94,9 @@ export class Voce {
     const mio = this.turno;
     const pezzi = inAnticipo(this.motore.flusso!(perLaVoce(testo, this.lingua)));
     const fatto = this.coda.then(async () => {
-      let durata = 0, primo = true;
+      let primo = true;
+      const tutti: Float32Array[] = [];
+      let rate = 24000;
       try {
         for await (const c of pezzi) {
           if (mio !== this.turno) return;
@@ -104,10 +106,15 @@ export class Voce {
             voce.fine = await suona(c, testo, { parole: stimaParole(testo, durataStimata(testo)) });
             primo = false;
           } else voce.fine = await suona(c, testo, { segue: true });
-          durata += c.samples.length / c.rate;
+          tutti.push(c.samples); rate = c.rate;
         }
-        // finita: le parole con i tempi giusti, ora che si sa quanto dura
-        if (!primo && mio === this.turno) await suona({ samples: new Float32Array(0), rate: 24000 }, testo, { segue: true, parole: stimaParole(testo, durata) });
+        // finita: le parole allineate all'audio intero, ora che c'è tutto
+        if (!primo && mio === this.turno) {
+          const intero = new Float32Array(tutti.reduce((n, x) => n + x.length, 0));
+          let o = 0;
+          for (const x of tutti) { intero.set(x, o); o += x.length; }
+          await suona({ samples: new Float32Array(0), rate }, testo, { segue: true, parole: allineaParole(testo, intero, rate) });
+        }
       } catch (e) { console.error("voce:", e); }
       finally { await pezzi.return?.(undefined); }
     });

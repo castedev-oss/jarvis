@@ -80,3 +80,92 @@ export function stimaParole(testo: string, durata: number) {
   let t = 0;
   return parole.map((w, i) => { const r = { w, t: (t / tot) * durata }; t += peso[i]!; return r; });
 }
+
+/**
+ * Tempi delle parole allineati all'audio vero, per i motori senza tempi (Kokoro, Supertonic, il
+ * sistema). La stima sulle sole sillabe spalmava le parole su tutta la clip: il silenzio prima e dopo
+ * e le pause lunghe o corte alla punteggiatura la facevano andare avanti o restare indietro.
+ *
+ * Qui si trova dove c'è voce (energia ogni 10 ms) e le pause dentro (almeno 120 ms). Tutto si misura
+ * in "tempo parlato", cioè senza le pause: lì le sillabe dicono dove cade ogni parola. La punteggiatura
+ * si abbina alle pause con un allineamento in ordine (programmazione dinamica): una virgola può non
+ * avere pausa, una pausa può non avere punteggiatura. Tra due pause abbinate le parole si dividono
+ * per sillabe; per tornare al tempo vero si saltano tutte le pause. Senza voce, la stima di prima.
+ */
+export function allineaParole(testo: string, s: Float32Array, rate: number) {
+  const parole = testo.split(/\s+/).filter(Boolean);
+  const durata = s.length / rate;
+  if (!parole.length || durata < 0.2) return stimaParole(testo, durata);
+  const passo = Math.round(rate / 100), n = Math.floor(s.length / passo);
+  const db: number[] = [];
+  for (let f = 0; f < n; f++) {
+    let e = 0;
+    for (let i = f * passo; i < (f + 1) * passo; i++) e += s[i]! * s[i]!;
+    db.push(10 * Math.log10(e / passo + 1e-10));
+  }
+  const picco = [...db].sort((a, b) => a - b)[Math.floor(db.length * 0.95)]!;
+  const soglia = Math.max(-50, picco - 30);
+  const voce = db.map((x) => x > soglia);
+  const primo = voce.indexOf(true), ultimo = voce.lastIndexOf(true);
+  if (primo < 0) return stimaParole(testo, durata);
+  const inizio = primo / 100, fine = (ultimo + 1) / 100;
+
+  // pause dentro la voce, con la loro posizione in tempo parlato (`p`)
+  const pause: { da: number; a: number; p: number }[] = [];
+  let saltato = 0;
+  for (let f = primo; f <= ultimo; f++) {
+    if (voce[f]) continue;
+    let g = f;
+    while (g <= ultimo && !voce[g]) g++;
+    if (g - f >= 12) { pause.push({ da: f / 100, a: g / 100, p: f / 100 - inizio - saltato }); saltato += (g - f) / 100; }
+    f = g;
+  }
+  const parlato = fine - inizio - saltato;
+  const peso = parole.map((w) => Math.max(1, (w.match(/[aeiouàèéìòóùy]+/gi) ?? []).length));
+  const totale = peso.reduce((a, b) => a + b, 0);
+  const prima: number[] = []; // sillabe prima di ogni parola
+  peso.reduce((acc, x, i) => { prima[i] = acc; return acc + x; }, 0);
+  const posizione = (i: number) => (prima[i]! / totale) * parlato; // inizio della parola i, tempo parlato
+  const confini = parole.map((w, i) => ({ i, p: posizione(i + 1 < parole.length ? i + 1 : i) }))
+    .filter(({ i }) => i < parole.length - 1 && /[,.;:!?…»"]$/.test(parole[i]!));
+
+  // abbinamento in ordine: costo = distanza; saltare un confine 0,35 s, saltare una pausa 0,15 s
+  const B = confini.length, P = pause.length, SALTA_B = 0.35, SALTA_P = 0.15;
+  const c = Array.from({ length: B + 1 }, () => new Array<number>(P + 1).fill(Infinity));
+  const da = Array.from({ length: B + 1 }, () => new Array<number>(P + 1).fill(0));
+  c[0]![0] = 0;
+  for (let b = 0; b <= B; b++) for (let q = 0; q <= P; q++) {
+    const x = c[b]![q]!;
+    if (x === Infinity) continue;
+    if (b < B && x + SALTA_B < c[b + 1]![q]!) { c[b + 1]![q] = x + SALTA_B; da[b + 1]![q] = 1; }
+    if (q < P && x + SALTA_P < c[b]![q + 1]!) { c[b]![q + 1] = x + SALTA_P; da[b]![q + 1] = 2; }
+    if (b < B && q < P) {
+      const y = x + Math.abs(confini[b]!.p - pause[q]!.p);
+      if (y < c[b + 1]![q + 1]!) { c[b + 1]![q + 1] = y; da[b + 1]![q + 1] = 3; }
+    }
+  }
+  const ancore: { i: number; p: number }[] = [];
+  for (let b = B, q = P; b > 0 || q > 0;) {
+    const m = da[b]![q]!;
+    if (m === 3) { ancore.unshift({ i: confini[b - 1]!.i, p: pause[q - 1]!.p }); b--; q--; }
+    else if (m === 1) b--;
+    else q--;
+  }
+
+  // tempo parlato di ogni parola: tra due ancore, in proporzione alle sillabe
+  const parlatoDi = new Array<number>(parole.length);
+  let daI = 0, daP = 0;
+  for (const a of [...ancore, { i: parole.length - 1, p: parlato }]) {
+    const fineP = a.i === parole.length - 1 ? parlato : a.p;
+    const s0 = prima[daI]!, s1 = a.i + 1 < parole.length ? prima[a.i + 1]! : totale;
+    for (let i = daI; i <= a.i; i++) parlatoDi[i] = daP + ((prima[i]! - s0) / Math.max(1, s1 - s0)) * (fineP - daP);
+    daI = a.i + 1; daP = fineP;
+  }
+  // dal tempo parlato al tempo vero: si aggiungono le pause che vengono prima (o proprio lì)
+  return parole.map((w, i) => {
+    const x = parlatoDi[i]!;
+    let t = inizio + x;
+    for (const q of pause) if (q.p <= x + 1e-6) t += q.a - q.da;
+    return { w, t };
+  });
+}

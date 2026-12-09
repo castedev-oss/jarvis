@@ -173,6 +173,6 @@ canvas.sfera { display: block; }
 .lato-nome { text-align: center; display: flex; flex-direction: column; align-items: center; }
 .detto { position: relative; font: 13px/20px var(--mono); color: var(--tenue); margin-top: 6px; min-height: 20px; max-height: 60px; overflow: hidden; scroll-behavior: smooth; }
 /* parole che si accendono mentre Jarvis le dice, come i sottotitoli dell'HUD */
-.karaoke span { color: var(--scuro); transition: color .25s; }
+.karaoke span { color: var(--scuro); transition: color .08s; }
 .karaoke span.detta { color: var(--testo); }
 .detto.karaoke span.detta { color: var(--testo); }

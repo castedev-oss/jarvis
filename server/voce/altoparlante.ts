@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { caricaPvSpeaker } from "../nativo/pv.ts";
 import { voceIO } from "../nativo/voceio.ts";
 import { invia } from "../bus.ts";
-import { aInt16, analizza, ricampiona, stimaParole, type Clip } from "./audio.ts";
+import { aInt16, allineaParole, analizza, ricampiona, type Clip } from "./audio.ts";
 
 const RATE = 24000;
 const BUFFER_SECONDI = 30;
@@ -76,7 +76,7 @@ export async function suona(clip: Clip, testo: string, opz: { segue?: boolean; p
     testo: opz.segue ? "" : testo,
     ritardo: Math.round(inizio - ora),
     durata: Math.round(durata * 1000),
-    parole: (opz.parole ?? (opz.segue ? [] : clip.parole ?? stimaParole(testo, durata))).map((p) => ({ w: p.w, t: Math.round(p.t * 1000) })),
+    parole: (opz.parole ?? (opz.segue ? [] : clip.parole ?? allineaParole(testo, clip.samples, clip.rate))).map((p) => ({ w: p.w, t: Math.round(p.t * 1000) })),
     analisi: analizza(clip.samples, clip.rate),
     ...(opz.segue ? { segue: true } : {}),
   });
