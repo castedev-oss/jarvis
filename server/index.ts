@@ -298,6 +298,7 @@ const direttore = new Direttore({
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
   prossimo: () => agenda.prossimo(),
+  punto: () => ({ diario: diario.testo("oggi", 6000), domani: agenda.domani(), squadre: squadre.stato() }),
   vista: (quale) => {
     lavagna.pulisci();
     const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info());

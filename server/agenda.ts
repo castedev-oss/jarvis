@@ -208,6 +208,25 @@ export class Agenda {
     return `alle ${c.ora}, ${t.length > 90 ? `${t.slice(0, t.lastIndexOf(" ", 90))}…` : t.replace(/[.!?]+$/, "")}`;
   }
 
+  /** Gli impegni di domani, in ordine di ora: abitudini del giorno, promemoria con quella data, intervalli. */
+  domani(): string[] {
+    const d = new Date(this.ora().getTime() + 86400_000);
+    const giorno = g(d);
+    const righe: { ora: string; testo: string }[] = [];
+    const breve = (t: string) => { const x = t.replace(/\s+/g, " ").trim(); return x.length > 120 ? `${x.slice(0, x.lastIndexOf(" ", 120))}…` : x; };
+    const chi = (i: Impegno) => (i.membro ? ` (${i.membro})` : "");
+    for (const i of this.lista) {
+      const oggiVale = !i.giorni?.length || i.giorni.includes(d.getDay());
+      if (i.tipo === "abitudine" && i.ora && oggiVale) righe.push({ ora: i.ora, testo: `${i.ora} ${breve(i.testo)}${chi(i)}` });
+      else if (i.tipo === "promemoria" && i.quando?.startsWith(giorno)) righe.push({ ora: i.quando.slice(11, 16), testo: `${i.quando.slice(11, 16)} ${breve(i.testo)}${chi(i)}` });
+      else if (i.tipo === "intervallo" && oggiVale) {
+        const ogni = i.ogni! % 60 === 0 ? (i.ogni === 60 ? "ogni ora" : `ogni ${i.ogni! / 60} ore`) : `ogni ${i.ogni} minuti`;
+        righe.push({ ora: i.dalle ?? "00:00", testo: `${ogni}${i.dalle && i.alle ? ` dalle ${i.dalle} alle ${i.alle}` : ""}: ${breve(i.testo)}${chi(i)}` });
+      }
+    }
+    return righe.sort((a, b) => a.ora.localeCompare(b.ora)).map((r) => r.testo);
+  }
+
   /** Controlla ogni 20 secondi. */
   avvia(pronto: (i: Impegno) => boolean, parti: (i: Impegno) => void) {
     this.timer ??= setInterval(() => { for (const i of this.scadute(pronto)) parti(i); }, 20_000);

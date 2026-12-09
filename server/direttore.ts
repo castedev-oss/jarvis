@@ -17,6 +17,7 @@ import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
 import { frasiDi, momento, stileDi } from "./personalita.ts";
 import { vistaChiesta } from "./viste.ts";
+import { puntoChiesto, richiestaPunto, type DatiPunto } from "./punto.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
 import type { Voce } from "./voce/index.ts";
@@ -141,6 +142,8 @@ interface Dipendenze {
   vista?: (quale: "memoria" | "squadre") => void;
   /** Il telefono (Telegram): domande di permesso e annunci anche per iscritto. */
   lontano?: Lontano;
+  /** "Fai il punto": diario di oggi, impegni di domani e squadre, già pronti per il capo. */
+  punto?: () => DatiPunto;
 }
 
 /** Etichette per gli strumenti del nostro MCP (il titolo arriva come "jarvis: lancia_task"). */
@@ -651,9 +654,11 @@ export class Direttore {
       const stile = stileDi(c.personalita, c.personalita_testo);
       const nuovoStile = stile !== this.stileSessione ? `L'utente ha cambiato il tuo modo di parlare: da adesso ${stile || "parla in modo naturale, senza uno stile particolare"} (vale anche se prima parlavi diversamente).` : "";
       try { contesto = this.d.contesto?.(comando, nuovoStile ? [nuovoStile] : []) ?? ""; } catch (e) { console.error("memoria:", e); }
-      const richiesta = programmato
+      let punto = "";
+      try { if (this.d.punto && puntoChiesto(normalizza(comando))) punto = `\n\n${richiestaPunto(this.d.punto())}`; } catch (e) { console.error("punto:", e); }
+      const richiesta = (programmato
         ? `Abitudine programmata dall'utente nell'agenda (adesso nessuno ha parlato): ${comando}\nFallo e di' il risultato in breve, nel tuo modo di parlare, facendo capire che è l'abitudine programmata.`
-        : comando;
+        : comando) + punto;
       const motivo = await this.capo.prompt(this.sessione, contesto ? `${contesto}\n\n${richiesta}` : richiesta, (u) => {
         if (mio !== this.turno) return;
         // tra un messaggio e l'altro c'è uno strumento: il testo prima e quello dopo sono frasi diverse
