@@ -30,7 +30,8 @@ test("codex vuole una cartella git", () => {
   expect(() => controllaCartella(d, "codex")).toThrow(/git/);
 });
 
-test("open e xdg-open bloccati nel PATH degli agenti", () => {
+// su Windows non c'è un "open" da mettere davanti: le app si aprono con start, che è di cmd
+test.skipIf(process.platform === "win32")("open e xdg-open bloccati nel PATH degli agenti", () => {
   const { env } = ambientePulito({ PATH: "/usr/bin:/bin" });
   const r = Bun.spawnSync(["open", "https://example.com"], { env });
   expect(r.exitCode).toBe(1);

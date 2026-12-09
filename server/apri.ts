@@ -22,7 +22,8 @@ export function comandoApri(cartella: string, percorso: string, modo: Modo, piat
   const vero = realpathSync(p);
   if (vero !== base && !vero.startsWith(base + sep)) throw new Error("posso aprire solo file e cartelle dentro la cartella di lavoro");
   const cartellaVera = statSync(vero).isDirectory();
-  const rel = relative(base, vero) || ".";
+  // con le barre normali anche su Windows: va detto all'agente e scritto nel registro
+  const rel = relative(base, vero).split(sep).join("/") || ".";
   if (modo === "apri" && !cartellaVera && !DOCUMENTI.has(extname(vero).toLowerCase())) {
     throw new Error(`non apro ${rel} con un'app: non è un documento. Posso mostrarlo nel Finder (modo "mostra").`);
   }

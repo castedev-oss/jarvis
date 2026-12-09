@@ -7,7 +7,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { homedir } from "node:os";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { ambienteExtra, ambientePulito, COMANDI, MODI_OPENCODE, modelliOllama, type Cervello, type Modo } from "./agenti.ts";
 
 export type { SessionUpdate, McpServer, RequestPermissionRequest, RequestPermissionResponse };
@@ -18,6 +18,8 @@ export function controllaCartella(cartella: string, cervello: Cervello) {
   // rifiuta la home e ogni cartella che la contiene (la radice compresa)
   const versoHome = relative(abs, resolve(homedir()));
   if (versoHome === "" || (!versoHome.startsWith("..") && !isAbsolute(versoHome))) throw new Error("gli agenti non lavorano nella home né sopra di essa");
+  // nemmeno nella radice di un disco: su Windows la home sta su C:, e D:\ non la contiene
+  if (dirname(abs) === abs) throw new Error("gli agenti non lavorano nella radice di un disco");
   if (cervello === "codex" && !existsSync(resolve(abs, ".git"))) throw new Error("codex richiede una cartella git (git init)");
   return abs;
 }

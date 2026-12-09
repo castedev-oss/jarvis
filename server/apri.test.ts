@@ -23,7 +23,7 @@ test("mostra un file nel Finder", () => {
 
 test("una cartella si apre, anche con il percorso assoluto", () => {
   const r = comandoApri(base, join(base, "progetti/opsent"), "mostra", "darwin");
-  expect(r.cmd).toEqual(["open", expect.stringContaining("progetti/opsent")]);
+  expect(r.cmd).toEqual(["open", expect.stringContaining(join("progetti", "opsent"))]);
 });
 
 test("niente fuori dalla cartella di lavoro", () => {
