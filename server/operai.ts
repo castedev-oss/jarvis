@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
 import type { Cervello } from "./agenti.ts";
-import type { InfoOperaio } from "./protocollo.ts";
+import { faDaStrumento, type InfoOperaio } from "./protocollo.ts";
 
 export interface Eventi {
   /** Lista aggiornata, per l'HUD. */
@@ -34,7 +34,7 @@ export class Operai {
   diToken(token: string) { return this.perToken.get(token); }
 
   info(): InfoOperaio[] {
-    return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, inizio }));
+    return this.lista.map(({ id, nome, stato, passi, nomiPassi, ultimo, fa, inizio }) => ({ id, nome, stato, passi, nomiPassi, ultimo, fa, inizio }));
   }
 
   private aggiorna() { this.ev.aggiorna(this.info()); }
@@ -53,7 +53,7 @@ export class Operai {
     const id = this.prossimo++;
     const token = randomBytes(24).toString("hex");
     this.perToken.set(token, chiOperaio(id));
-    const o: Operaio = { id, nome, stato: "lavora", passi: [], testo: "", inizio: Date.now(), agente: null as unknown as Agente, token };
+    const o: Operaio = { id, nome, stato: "lavora", fa: "ragiona", passi: [], testo: "", inizio: Date.now(), agente: null as unknown as Agente, token };
     o.agente = new Agente({
       ...this.extra(`operaio ${nome}`),
       cervello: this.cervello(),
@@ -81,6 +81,9 @@ export class Operai {
           case "agent_message_chunk":
             if (u.content.type === "text") o.testo += u.content.text;
             break;
+          case "agent_thought_chunk":
+            if (o.fa !== "ragiona") { o.fa = "ragiona"; this.aggiorna(); }
+            break;
           case "plan":
             o.passi = u.entries.map((e) => (e.status === "completed" ? "fatto" : e.status === "in_progress" ? "in_corso" : "da_fare"));
             o.nomiPassi = u.entries.map((e) => e.content.slice(0, 80));
@@ -88,6 +91,7 @@ export class Operai {
             break;
           case "tool_call":
             o.ultimo = u.title;
+            o.fa = faDaStrumento(u.kind, u.title);
             o.testo = ""; // conta il testo dopo l'ultimo strumento: è il riassunto finale
             this.ev.attivita(`#${o.id} ${u.kind ?? "azione"}`, u.title);
             this.aggiorna();

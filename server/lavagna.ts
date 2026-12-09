@@ -49,6 +49,7 @@ const intero = (v: unknown, min: number, max: number, def: number) => {
 
 const STATI_COMPITO = ["da_fare", "in_corso", "fatto", "bloccato"];
 const STATI_MEMBRO = ["fermo", "lavora", "permesso", "aspetta", "in_coda", "errore"];
+const FA = ["ragiona", "cerca", "terminale", "file", "web"];
 const colore = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim() : undefined);
 
 /** Didascalia e link della fonte (solo http e https: nell'HUD si legge, non si apre). */
@@ -236,12 +237,12 @@ export class Lavagna {
         return { nodi, archi };
       }
       case "arena": {
-        // il quartier generale: Jarvis al centro, i membri delle squadre come nuvole intorno
+        // il quartier generale: Jarvis al centro, i membri delle squadre come sfere intorno (fa: la forma della sfera)
         const gruppi = (Array.isArray(d.gruppi) ? d.gruppi.slice(0, 8) : []).map((v) => {
           const o = (v ?? {}) as Record<string, unknown>;
           const membri = (Array.isArray(o.membri) ? o.membri.slice(0, 12) : []).map((m) => {
             const x = (m ?? {}) as Record<string, unknown>;
-            return { nome: corto(x.nome, 24), ruolo: corto(x.ruolo, 40), stato: STATI_MEMBRO.includes(x.stato as string) ? x.stato : "fermo", colore: colore(x.colore), compito: x.compito ? corto(x.compito, 80) : undefined, coda: intero(x.coda, 0, 99, 0) };
+            return { nome: corto(x.nome, 24), ruolo: corto(x.ruolo, 40), stato: STATI_MEMBRO.includes(x.stato as string) ? x.stato : "fermo", fa: FA.includes(x.fa as string) ? x.fa : undefined, colore: colore(x.colore), compito: x.compito ? corto(x.compito, 80) : undefined, coda: intero(x.coda, 0, 99, 0) };
           }).filter((m) => m.nome);
           return { nome: corto(o.nome, 40), obiettivo: o.obiettivo ? corto(o.obiettivo, 80) : undefined, membri };
         }).filter((g) => g.membri.length);

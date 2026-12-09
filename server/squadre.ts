@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join, relative, resolve } from "node:path";
 import { Agente, type ExtraAgente, type McpServer, type RequestPermissionRequest, type RequestPermissionResponse } from "./acp.ts";
 import type { Cervello } from "./agenti.ts";
-import type { InfoMembro, InfoSquadra } from "./protocollo.ts";
+import { faDaStrumento, type InfoMembro, type InfoSquadra } from "./protocollo.ts";
 
 export interface DefMembro { nome: string; ruolo: string; istruzioni: string }
 interface DefSquadra { nome: string; membri: DefMembro[]; /** a cosa lavora tutta la squadra */ obiettivo?: string }
@@ -41,6 +41,7 @@ interface Membro extends DefMembro {
   compito?: string;
   da?: string;
   ultimo?: string;
+  fa?: InfoMembro["fa"];
   risultato?: string;
   inizio?: number;
   passi: InfoMembro["passi"];
@@ -313,7 +314,7 @@ export class Squadre {
 
   private async lavora(m: Membro, c: Compito) {
     const cervello = this.o.cervello();
-    Object.assign(m, { stato: "lavora", compito: c.testo, da: c.da, inizio: Date.now(), passi: [], nomiPassi: [], ultimo: undefined });
+    Object.assign(m, { stato: "lavora", fa: "ragiona", compito: c.testo, da: c.da, inizio: Date.now(), passi: [], nomiPassi: [], ultimo: undefined });
     this.aggiorna();
     const nomeDa = c.da === "capo" ? this.o.nomeCapo() : this.membri.get(c.da)?.nome ?? "un collega";
     this.ev.attivita(m.nome, `parte: ${c.testo.slice(0, 80)}`);
@@ -353,6 +354,9 @@ export class Squadre {
           case "agent_message_chunk":
             if (u.content.type === "text") testo += u.content.text;
             break;
+          case "agent_thought_chunk":
+            if (m.fa !== "ragiona") { m.fa = "ragiona"; this.aggiorna(); }
+            break;
           case "plan":
             m.passi = u.entries.map((e) => (e.status === "completed" ? "fatto" : e.status === "in_progress" ? "in_corso" : "da_fare"));
             m.nomiPassi = u.entries.map((e) => e.content.slice(0, 80));
@@ -360,6 +364,7 @@ export class Squadre {
             break;
           case "tool_call":
             m.ultimo = u.title;
+            m.fa = faDaStrumento(u.kind, u.title);
             testo = ""; // conta il testo dopo l'ultimo strumento: è il risultato
             this.ev.attivita(m.nome, u.title);
             this.aggiorna();
@@ -402,7 +407,7 @@ export class Squadre {
   private info1(m: Membro): InfoMembro {
     return {
       id: m.id, nome: m.nome, ruolo: m.ruolo, stato: m.stato, colore: m.colore, coda: m.coda.length,
-      compito: m.compito, ultimo: m.ultimo, risultato: m.risultato, inizio: m.inizio, passi: m.passi, nomiPassi: m.nomiPassi,
+      compito: m.compito, ultimo: m.ultimo, fa: m.fa, risultato: m.risultato, inizio: m.inizio, passi: m.passi, nomiPassi: m.nomiPassi,
     };
   }
 

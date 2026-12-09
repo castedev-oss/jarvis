@@ -25,7 +25,7 @@ import { chiOperaio, Operai } from "./operai.ts";
 import { cortesiaDi, frasiDi, PERSONALITA } from "./personalita.ts";
 import { Orecchie } from "./orecchie/index.ts";
 import { microfono } from "./orecchie/microfono.ts";
-import type { Comando, InfoSquadra } from "./protocollo.ts";
+import type { Comando, InfoOperaio, InfoSquadra } from "./protocollo.ts";
 import { Voce } from "./voce/index.ts";
 import { vociSistema } from "./voce/motori.ts";
 import { completaPath, trova } from "./percorso.ts";
@@ -758,7 +758,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (c.quale === "squadre") {
         const ora = Date.now();
         const lista: InfoSquadra[] = [{ id: "vendite", nome: "Vendite", obiettivo: "più clienti dalle ads", membri: [
-          { id: "vendite/ada", nome: "Ada", ruolo: "controlla le Meta Ads", colore: "#F472B6", stato: "lavora", coda: 0, inizio: ora - 95_000,
+          { id: "vendite/ada", nome: "Ada", ruolo: "controlla le Meta Ads", colore: "#F472B6", stato: "lavora", fa: "web", coda: 0, inizio: ora - 95_000,
             compito: "Controlla le campagne di questa settimana e dimmi quale rende di più", passi: ["fatto", "in_corso", "da_fare"], nomiPassi: ["Apro Gestione inserzioni", "Leggo spesa e CPA", "Riassumo"] },
           { id: "vendite/bea", nome: "Bea", ruolo: "scrive post e testi delle ads", colore: "#34D399", stato: "aspetta", coda: 0, inizio: ora - 40_000,
             compito: "Tre testi nuovi per la campagna migliore", passi: [], ultimo: "aspetta i numeri di Ada" },
@@ -770,9 +770,20 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
           { id: "sviluppo/elsa", nome: "Elsa", ruolo: "prova le pagine", colore: "#A78BFA", stato: "errore", coda: 0, passi: [],
             compito: "Prova il modulo delle prenotazioni" },
         ] }];
+        const finti: InfoOperaio[] = [
+          { id: 1, nome: "idraulico-milano", stato: "lavora", fa: "terminale", inizio: ora - 200_000, passi: ["fatto", "in_corso", "da_fare"], nomiPassi: ["Struttura", "Stile", "Contatti"] },
+          { id: 2, nome: "menu-pizzeria", stato: "lavora", fa: "file", inizio: ora - 60_000, passi: ["in_corso", "da_fare"], nomiPassi: ["Leggo il menu", "Scrivo la pagina"] },
+        ];
         invia({ t: "squadre", lista });
-        invia({ t: "operai", lista: [] });
-        for (const x of vistaSquadre(lista, config.nome)) lavagna.metti(x);
+        invia({ t: "operai", lista: finti });
+        for (const x of vistaSquadre(lista, config.nome, finti)) lavagna.metti(x);
+        // le sfere cambiano forma: Ada passa da un lavoro all'altro
+        const giro = ["cerca", "file", "terminale", "ragiona", "web"] as const;
+        giro.forEach((fa, i) => setTimeout(() => {
+          if (!lavagna.elenco().some((w) => w.id === "squadre-arena")) return;
+          lista[0]!.membri[0]!.fa = fa;
+          for (const x of vistaSquadre(lista, config.nome, finti)) lavagna.metti(x);
+        }, 2500 * (i + 1)));
         break;
       }
       if (c.quale === "vivi") {

@@ -9,6 +9,15 @@ export const STATI: readonly Stato[] = [
   "file", "web", "permesso", "parla", "errore",
 ];
 
+/** Che cosa fa un agente, come la sfera di Jarvis: dal tipo di strumento ACP (i browser di Jarvis sono "web"). */
+export type Fa = "ragiona" | "cerca" | "terminale" | "file" | "web";
+const FA_DA_TIPO: Record<string, Fa> = {
+  read: "file", edit: "file", delete: "file", move: "file", search: "cerca", execute: "terminale", think: "ragiona", fetch: "web",
+};
+export function faDaStrumento(tipo: string | undefined | null, titolo: string): Fa {
+  return titolo.includes("browser_") ? "web" : FA_DA_TIPO[tipo ?? ""] ?? "ragiona";
+}
+
 export interface InfoModello { id: string; nome: string; descrizione: string; mb: number; installato: boolean; inCorso: boolean }
 /** Un widget della lavagna (schermo intero). Misure in celle della griglia: 12 colonne, 4 righe. */
 export interface Widget {
@@ -29,6 +38,8 @@ export interface InfoOperaio {
   /** il testo di ogni passo del piano, stesso ordine di passi */
   nomiPassi?: string[];
   ultimo?: string;
+  /** cosa sta facendo adesso (la forma della sua sfera) */
+  fa?: Fa;
   /** quando è partito (ms, epoch) */
   inizio?: number;
 }
@@ -41,6 +52,8 @@ export interface InfoMembro {
   /** compiti in coda dopo quello in corso */
   coda: number;
   compito?: string; ultimo?: string; risultato?: string; inizio?: number;
+  /** cosa sta facendo adesso (la forma della sua sfera) */
+  fa?: Fa;
   passi: ("fatto" | "in_corso" | "da_fare")[];
   nomiPassi?: string[];
 }

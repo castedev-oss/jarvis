@@ -3,6 +3,9 @@
 // Canvas 2D a 30 fotogrammi al secondo al massimo; si fermano quando la carta esce dalla
 // pagina, e con il movimento ridotto restano fermi.
 
+import { COLORI } from "./scena/entita.ts";
+import { creaForme, type NomeForma } from "./scena/forme.ts";
+
 type D = Record<string, unknown>;
 
 const ACCENTO = "#5EEAD4";
@@ -10,7 +13,6 @@ const TENUE = "#9AA0AA";
 const SCURO = "#6B717C";
 const PUNTO = "#C9CDD4";
 const AMBRA = "#F5B971";
-const ROSSO = "#F87171";
 const GRUPPI = [ACCENTO, PUNTO, AMBRA, "#A5B4FC", "#F9A8D4"];
 const MONO = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim() || "ui-monospace, monospace";
 const FERMO = matchMedia("(prefers-reduced-motion: reduce)");
@@ -215,10 +217,67 @@ export function grafo(dove: HTMLElement, d: D, ritardo: number, subito: boolean)
 
 // ---------------- arena ----------------
 
-interface Membro { nome: string; ruolo: string; stato: string; colore?: string; compito?: string; coda?: number }
+interface Membro { nome: string; ruolo: string; stato: string; fa?: string; colore?: string; compito?: string; coda?: number }
+
+// Ogni membro ha una piccola sfera di punti come quella di Jarvis: cambia forma con quello che fa
+// (lente, terminale, documento, globo, "?" per il permesso) e colore con lo stato. Canvas 2D, pochi punti.
+const PUNTI_MINI = 140;
+let formeMini: Record<NomeForma, Float32Array> | null = null;
+const forme = () => (formeMini ??= creaForme(PUNTI_MINI));
+const FORMA_FA: Record<string, NomeForma> = { ragiona: "sfera", cerca: "lente", terminale: "terminale", file: "documento", web: "globo" };
+const PIATTE = new Set<NomeForma>(["lente", "terminale", "documento", "domanda"]);
+const rgb = (c: readonly number[]) => `rgb(${c.join(",")})`;
+/** Restano tra un aggiornamento e l'altro della carta (che si ricostruisce): la forma cambia piano, non salta. */
+const sfereMini = new Map<string, { p: Float32Array; forma: NomeForma; da: number; ultimo: number; giro: number }>();
+/** Come l'HUD: una forma resta almeno tanto (s), vale l'ultima chiesta. */
+const SOSTA_MINI = 0.75;
+
+function formaDi(mm: Membro): NomeForma {
+  if (mm.stato === "permesso") return "domanda";
+  if (mm.stato === "lavora") return FORMA_FA[mm.fa ?? "ragiona"] ?? "sfera";
+  return "sfera";
+}
+function coloreDi(mm: Membro): string {
+  if (mm.stato === "errore") return rgb(COLORI.errore);
+  if (mm.stato === "permesso") return rgb(COLORI.permesso);
+  if (mm.stato === "lavora") return rgb(mm.fa && mm.fa !== "ragiona" ? COLORI.azione : COLORI.ragiona);
+  return mm.colore || PUNTO;
+}
+
+/** Disegna la sfera del membro in (mx, my), raggio r. */
+function sferaMini(x: CanvasRenderingContext2D, chiave: string, mm: Membro, mx: number, my: number, r: number, alfa: number) {
+  const ora = performance.now() / 1000;
+  const tutte = forme();
+  const voluta = formaDi(mm);
+  let s = sfereMini.get(chiave);
+  if (!s) { s = { p: tutte[voluta].slice(), forma: voluta, da: ora, ultimo: ora, giro: 0 }; sfereMini.set(chiave, s); }
+  if (voluta !== s.forma && ora - s.da >= SOSTA_MINI) { s.forma = voluta; s.da = ora; }
+  const dt = FERMO.matches ? 10 : Math.min(0.2, ora - s.ultimo);
+  s.ultimo = ora;
+  const lavora = mm.stato === "lavora";
+  s.giro += dt * (mm.stato === "errore" ? 0.05 : lavora ? (s.forma === "sfera" ? 0.9 : 0.5) : 0.15);
+  const meta = tutte[s.forma], p = s.p, piatta = PIATTE.has(s.forma);
+  // piatte: oscillano appena, come un'icona sospesa; le altre girano
+  const ang = piatta ? Math.sin(s.giro * 1.6) * 0.35 : s.giro;
+  const co = Math.cos(ang), si = Math.sin(ang);
+  // errore: si apre e si ricompone ogni 2,6 s
+  const scoppio = mm.stato === "errore" ? Math.sin((((ora % 2.6) / 2.6) * Math.PI)) ** 4 * 0.45 : 0;
+  const respiro = lavora ? 1 + 0.06 * Math.sin(ora * 4) : 1;
+  const acceso = mm.stato === "permesso" ? 0.55 + 0.45 * Math.sin(ora * 5) ** 2 : lavora || mm.stato === "errore" ? 1 : 0.5;
+  x.fillStyle = coloreDi(mm);
+  for (let i = 0; i < PUNTI_MINI; i++) {
+    const k = 1 - Math.exp(-dt * (2.4 + 3 * ((i * 0.618) % 1)));
+    for (let j = 0; j < 3; j++) p[i * 3 + j]! += (meta[i * 3 + j]! - p[i * 3 + j]!) * k;
+    let px = p[i * 3]!, py = p[i * 3 + 1]!, pz = p[i * 3 + 2]!;
+    if (s.forma === "sfera" && lavora) { const tw = py * 0.9; const c2 = Math.cos(tw), s2 = Math.sin(tw); [px, pz] = [px * c2 - pz * s2, px * s2 + pz * c2]; }
+    const X = px * co + pz * si, Z = -px * si + pz * co;
+    const f = r * respiro * (1 + scoppio * (0.5 + ((i * 0.37) % 1)));
+    x.globalAlpha = (0.25 + 0.65 * ((Z + 1) / 2)) * acceso * alfa;
+    x.fillRect(mx + X * f - 0.6, my + py * f - 0.6, 1.2, 1.2);
+  }
+}
 interface Gruppo { nome: string; membri: Membro[] }
 
-const GIRO: Record<string, number> = { lavora: 1.8, permesso: 0.7, aspetta: 0.45, in_coda: 0.35, fermo: 0.12, errore: 0 };
 const DETTO: Record<string, string> = { lavora: "al lavoro", permesso: "aspetta un permesso", aspetta: "aspetta un collega", in_coda: "in coda", fermo: "libero", errore: "si è fermato" };
 
 export function arena(dove: HTMLElement, d: D, ritardo: number, subito: boolean) {
@@ -244,17 +303,13 @@ export function arena(dove: HTMLElement, d: D, ritardo: number, subito: boolean)
     const y = 1 - ((i + 0.5) / 260) * 2, r = Math.sqrt(1 - y * y), phi = i * 2.39996;
     return [Math.cos(phi) * r, y, Math.sin(phi) * r] as const;
   });
-  const nuvole = membri.map((mm) => {
-    const r = caso(mm.nome);
-    return Array.from({ length: 72 }, () => ({ a: r() * Math.PI * 2, d: Math.sqrt(r()), v: 0.6 + r() * 0.8, f: r() * 6, z: r() }));
-  });
 
   vivo(dove, (x, W, H, t, p) => {
     const cx = W / 2, cy = H / 2;
     const lato = Math.min(W, H);
     const rx = Math.max(60, Math.min(W * 0.34, W / 2 - 190)), ry = Math.max(30, H / 2 - 40);
     const R0 = Math.max(22, lato * 0.13);
-    const rm = limita(lato * 0.085, 12, 30);
+    const rm = limita(lato * 0.12, 15, 40);
 
     // ogni squadra ha il suo tratto d'orbita, con il nome verso il centro
     x.font = `11px ${MONO}`;
@@ -290,8 +345,7 @@ export function arena(dove: HTMLElement, d: D, ritardo: number, subito: boolean)
       const tx = cx + Math.cos(ang) * rx, ty = cy + Math.sin(ang) * ry;
       const mx = cx + (tx - cx) * v, my = cy + (ty - cy) * v;
       const lavora = mm.stato === "lavora";
-      const col = mm.stato === "errore" ? ROSSO : mm.stato === "permesso" ? AMBRA : mm.colore || PUNTO;
-      const acceso = mm.stato === "fermo" ? 0.45 : mm.stato === "permesso" ? 0.55 + 0.45 * Math.sin(t * 5) ** 2 : 1;
+      const col = coloreDi(mm);
 
       // il legame con Jarvis: punti in fila; chi lavora riceve il lavoro che scorre
       const lung = Math.hypot(mx - cx, my - cy);
@@ -310,18 +364,8 @@ export function arena(dove: HTMLElement, d: D, ritardo: number, subito: boolean)
         }
       }
 
-      // la nuvola del membro
-      const vel = GIRO[mm.stato] ?? 0.3;
-      const respiro = lavora ? 1 + 0.12 * Math.sin(t * 4) : 1;
-      x.fillStyle = col;
-      for (const q of nuvole[i]!) {
-        const ang2 = q.a + t * vel * q.v;
-        let rr = rm * q.d * respiro * v;
-        if (mm.stato === "errore") rr *= 1.25;
-        const jx = mm.stato === "errore" ? Math.sin(t * 9 + q.f) * 1.2 : 0;
-        x.globalAlpha = (0.3 + 0.6 * (1 - q.d)) * acceso * v;
-        x.beginPath(); x.arc(mx + Math.cos(ang2) * rr + jx, my + Math.sin(ang2) * rr * 0.9, 1.15, 0, Math.PI * 2); x.fill();
-      }
+      // la sfera del membro: forma e colore di quello che fa
+      sferaMini(x, `${mm.gi}:${mm.nome}`, mm, mx, my, rm * 1.2 * v, v);
 
       // nome, ruolo e cosa fa: verso l'esterno
       // a sinistra del centro il testo va a sinistra della nuvola, altrimenti a destra

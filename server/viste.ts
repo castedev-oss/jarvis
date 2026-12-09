@@ -132,7 +132,7 @@ function gruppoOperai(operai: InfoOperaio[]): InfoSquadra | null {
       const fatti = o.passi.filter((p) => p === "fatto").length;
       const passo = o.nomiPassi?.[o.passi.indexOf("in_corso")];
       const compito = [`progetti/${o.nome}`, o.passi.length ? `${fatti}/${o.passi.length} passi` : "", passo ?? o.ultimo ?? ""].filter(Boolean).join(", ");
-      return { id: `operaio/${o.id}`, nome: `#${o.id} ${o.nome}`, ruolo: "operaio", colore: "#F59E0B", stato: STATO_OPERAIO[o.stato], compito: o.stato === "finito" ? `ha finito ${compito}` : compito, coda: 0 };
+      return { id: `operaio/${o.id}`, nome: `#${o.id} ${o.nome}`, ruolo: "operaio", colore: "#F59E0B", stato: STATO_OPERAIO[o.stato], fa: o.fa, compito: o.stato === "finito" ? `ha finito ${compito}` : compito, coda: 0 };
     }),
   } as InfoSquadra;
 }
@@ -147,27 +147,24 @@ export function vistaSquadre(tutte: InfoSquadra[], nome = "Jarvis", operai: Info
   const membri = squadre.flatMap((s) => s.membri);
   const quante = [tutte.length ? `${tutte.length} ${tutte.length === 1 ? "squadra" : "squadre"}` : "", op ? `${op.membri.length} ${op.membri.length === 1 ? "operaio" : "operai"}` : ""].filter(Boolean).join(", ");
   const al = membri.filter((m) => m.stato !== "fermo").length;
-  const w: DefWidget[] = [
-    { id: "squadre-totale", tipo: "numero", titolo: "Agenti", larghezza: 3, altezza: 1, dati: { valore: String(membri.length), nota: quante } },
-    { id: "squadre-lavoro", tipo: "numero", titolo: "Al lavoro", larghezza: 3, altezza: 1, dati: { valore: String(al), nota: al ? "adesso" : "tutti liberi" } },
-  ];
-  // gli operai attivi: il loro piano, passo per passo (al massimo tre carte)
-  const conPiano = operai.filter((x) => x.nomiPassi?.length);
-  for (const o of [...conPiano.filter((x) => x.stato !== "finito"), ...conPiano.filter((x) => x.stato === "finito").reverse()].slice(0, 3)) {
-    w.push({
-      id: `squadre-operaio-${o.id}`, tipo: "compiti", titolo: `Operaio #${o.id}${o.stato === "finito" ? ", finito" : ""}`, sottotitolo: `progetti/${o.nome}`, larghezza: 4, altezza: 2,
-      dati: { voci: o.nomiPassi!.slice(0, 30).map((t, i) => ({ testo: t, stato: o.passi[i] ?? "da_fare" })) },
-    });
-  }
-  w.push({
-    id: "squadre-arena", tipo: "arena", titolo: "Quartier generale", sottotitolo: tutte.length === 1 && !op && tutte[0]!.obiettivo ? `obiettivo: ${tutte[0]!.obiettivo}` : quante, larghezza: 12, altezza: 3,
+  // il quartier generale per primo e grande: le sfere dei membri devono leggersi da lontano
+  const w: DefWidget[] = [{
+    id: "squadre-arena", tipo: "arena", titolo: "Quartier generale", sottotitolo: tutte.length === 1 && !op && tutte[0]!.obiettivo ? `obiettivo: ${tutte[0]!.obiettivo}` : quante, larghezza: 12, altezza: 4, centro: true,
     dati: {
       centro: nome,
       gruppi: squadre.slice(0, 8).map((s) => ({
         nome: s.nome, obiettivo: s.obiettivo,
-        membri: s.membri.map((m) => ({ nome: m.nome, ruolo: m.ruolo, stato: m.stato, colore: m.colore, compito: m.compito ? `${STATO_DETTO[m.stato] ?? m.stato}: ${m.compito}` : undefined, coda: m.coda })),
+        membri: s.membri.map((m) => ({ nome: m.nome, ruolo: m.ruolo, stato: m.stato, fa: m.fa, colore: m.colore, compito: m.compito ? `${STATO_DETTO[m.stato] ?? m.stato}: ${m.compito}` : undefined, coda: m.coda })),
       })),
     },
-  });
+  }, { id: "squadre-lavoro", tipo: "numero", titolo: "Al lavoro", larghezza: 3, altezza: 1, dati: { valore: String(al), nota: al ? `su ${membri.length}: ${quante}` : `tutti liberi: ${quante}` } }];
+  // sotto, gli operai attivi: il loro piano, passo per passo (al massimo tre carte)
+  const conPiano = operai.filter((x) => x.nomiPassi?.length);
+  for (const o of [...conPiano.filter((x) => x.stato !== "finito"), ...conPiano.filter((x) => x.stato === "finito").reverse()].slice(0, 3)) {
+    w.push({
+      id: `squadre-operaio-${o.id}`, tipo: "compiti", titolo: `Operaio #${o.id}${o.stato === "finito" ? ", finito" : ""}`, sottotitolo: `progetti/${o.nome}`, larghezza: 3, altezza: 1,
+      dati: { voci: o.nomiPassi!.slice(0, 30).map((t, i) => ({ testo: t, stato: o.passi[i] ?? "da_fare" })) },
+    });
+  }
   return w;
 }
