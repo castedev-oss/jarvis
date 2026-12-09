@@ -462,6 +462,8 @@ const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella
 let provati: StatoCervello[] | null = null;
 let provando: Promise<void> | null = null;
 
+let schermi: Schermo[] = [];
+let chiudendo = false;
 siamoPronti();
 
 async function avviaOrecchie() {
@@ -516,8 +518,7 @@ console.log(`jarvis: pronto in ${((performance.now() - avvio) / 1000).toFixed(1)
 // ---------------- guscio ----------------
 
 ascoltaGuscio(() => void esci());
-// lo schermo scelto vale da subito; l'elenco dei monitor serve alle Impostazioni
-let schermi: Schermo[] = [];
+// lo schermo scelto vale da subito; l'elenco dei monitor (schermi, dichiarato prima di siamoPronti) serve alle Impostazioni
 guscio({ t: "schermo", id: config.schermo });
 guscio({ t: "chiedi-schermi" });
 if (process.env.JARVIS_DEMO === "1") avviaDemo();
@@ -858,7 +859,6 @@ function cambiaNome(vecchio: string) {
 
 // ---------------- uscita ----------------
 
-let chiudendo = false;
 async function esci() {
   if (chiudendo) return;
   chiudendo = true;

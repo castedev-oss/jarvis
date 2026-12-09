@@ -20,8 +20,17 @@ export interface Motore {
 
 const MASCHILI_MAC = ["Luca", "Eddy", "Reed", "Rocko", "Grandpa"];
 
+// "say -v ?" può metterci secondi (ogni apertura delle Impostazioni lo aspettava): l'elenco si legge
+// una volta e si rilegge al massimo ogni 10 minuti, per le voci scaricate nel frattempo.
+let elencoMac: { righe: Promise<string[]>; quando: number } | null = null;
+
 async function vociMac(lingua: string) {
-  const righe = (await $`say -v ?`.text()).split("\n");
+  if (!elencoMac || Date.now() - elencoMac.quando > 600_000) {
+    const righe = $`say -v ?`.text().then((t) => t.split("\n"));
+    elencoMac = { righe, quando: Date.now() };
+    righe.catch(() => { elencoMac = null; });
+  }
+  const righe = await elencoMac.righe;
   const loc = lingua.length === 2 ? `${lingua}_` : lingua;
   // righe tipo: "Eddy (Italian (Italy)) it_IT    # Ciao! Mi chiamo Eddy."
   return [...new Set(righe
