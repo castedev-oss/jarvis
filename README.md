@@ -99,6 +99,7 @@ Puoi rifare la configurazione dalle Impostazioni.
 
 ## Come si usa
 
+- "Mostrami la memoria": a schermo intero cosa ricorda (ricordi, procedure, giorni di diario, i file e l'ultimo ricordo), con la sfera che diventa un cervello. "Mostrami le squadre" (o "gli agenti"): ogni squadra con i suoi membri, il ruolo e cosa stanno facendo.
 - "Jarvis" da solo: ascolta per qualche secondo senza bisogno del nome; se resti in silenzio risponde "Sì, signore?" (o come vuole la personalità).
 - "Jarvis, ..." con il comando nella stessa frase.
 - ⌥Spazio: come dire il nome. Mentre parla o lavora, lo ferma.

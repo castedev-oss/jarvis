@@ -342,8 +342,16 @@ function aggiungiAttivita(ora: string, tipo: string, testo: string) {
 
 // --- Lavagna (solo schermo intero): i widget del capo prendono la scena, la sfera sale piccola ---
 let lavagnaAperta = false;
+let inMemoria = false;
 function lavagna(widget: Parameters<typeof disegnaLavagna>[1]) {
   if (vista === "overlay") return;
+  // la vista della memoria: l'entità diventa un cervello, poi torna la forma scelta
+  const memoria = widget.some((w) => w.id.startsWith("memoria-"));
+  if (memoria !== inMemoria) {
+    inMemoria = memoria;
+    if (memoria) entita.formaRiposo(null, "cervello");
+    else if (ultimoAspetto) { logoOra = undefined; formaOra = ""; aspetto(ultimoAspetto); }
+  }
   const aperta = disegnaLavagna($("lavagna"), widget);
   if (aperta === lavagnaAperta) return;
   lavagnaAperta = aperta;
@@ -363,6 +371,7 @@ setInterval(orologio, 10_000);
 let nascondiAvviso: ReturnType<typeof setTimeout> | undefined;
 let logoOra: string | undefined;
 let formaOra = "sfera";
+let ultimoAspetto: InfoAspetto | null = null;
 /** Colori, forma a riposo, pannelli e densità scelti dall'utente. */
 function aspetto(a: InfoAspetto) {
   if (!parametri.get("punti") && a.densita !== densitaScelta) {
@@ -373,6 +382,8 @@ function aspetto(a: InfoAspetto) {
   applicaColori(a.colori);
   mostraStato(statoOra, $("testo-etichetta").textContent ?? undefined);
   document.body.classList.toggle("senza-pannelli", !a.pannelli);
+  ultimoAspetto = a;
+  if (inMemoria) return;
   if (a.logo === logoOra && a.forma === formaOra) return;
   logoOra = a.logo;
   formaOra = a.forma;

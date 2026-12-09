@@ -101,6 +101,7 @@ You can run the setup again from the settings.
 
 ## How to use it
 
+- **"Mostrami la memoria"** ("show me your memory"): full screen view of what it remembers (memories, procedures, days of diary, the files and the latest memory), with the sphere turning into a brain. **"Mostrami le squadre"** ("show me the teams", or "the agents"): every team with its members, their role and what they are doing.
 - **"Jarvis" on its own:** it listens for a few seconds without needing the name again. If you stay silent it answers "Sì, signore?" (or whatever fits the chosen personality).
 - **"Jarvis, ..."** with the command in the same sentence.
 - **⌥Space** works like saying the name. While Jarvis is talking or working, it stops it.

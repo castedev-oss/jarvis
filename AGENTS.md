@@ -23,7 +23,7 @@ Assistente vocale a codice aperto (PolyForm Shield 1.0.0, in `LICENSE`: ogni uso
 
 Flusso: microfono -> VAD (Silero) -> Whisper -> nome riconosciuto (`orecchie/nome.ts`) -> `direttore.ts` -> capo via ACP -> testo in streaming -> frasi (`voce/frasi.ts`) -> motore della voce -> altoparlante, con stato, sottotitoli e analisi audio verso l'HUD.
 
-Comandi che Jarvis fa da solo (`Direttore.locale`): stop, congedo, schermo intero, impostazioni, microfono, browser. "Chiuditi" detto da solo si riconosce anche spezzato dal trascrittore ("chiodi ti", "chiude ti", "QDT": `congedoSentitoMale`), e valgono anche "chiudi" ed "esci" da soli.
+Comandi che Jarvis fa da solo (`Direttore.locale`): stop, congedo, schermo intero, impostazioni, microfono, browser, e le viste (`server/viste.ts`, `vistaChiesta`): "mostrami la memoria" mette sulla lavagna ricordi, procedure, giorni di diario, i file dal più recente e l'ultimo ricordo, e l'entità diventa un cervello finché ci sono widget `memoria-*`; "mostrami le squadre" (o gli agenti, il quartier generale) un riquadro `compiti` per squadra con ogni membro, ruolo e cosa sta facendo. "Chiuditi" detto da solo si riconosce anche spezzato dal trascrittore ("chiodi ti", "chiude ti", "QDT": `congedoSentitoMale`), e valgono anche "chiudi" ed "esci" da soli.
 
 Messaggi WebSocket: tutti i tipi stanno in `server/protocollo.ts` (`Messaggio` server -> pagine, `Comando` pagine -> server); `web/tipi.ts` li reimporta. I tempi di `frase` sono in millisecondi.
 

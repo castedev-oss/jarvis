@@ -16,6 +16,7 @@ import { guscio } from "./guscio.ts";
 import { normalizza, sempre, siNo, trovaNome } from "./orecchie/nome.ts";
 import type { Sentito } from "./orecchie/index.ts";
 import { frasiDi, stileDi } from "./personalita.ts";
+import { vistaChiesta } from "./viste.ts";
 import type { Stato } from "./protocollo.ts";
 import { altoparlante, parlando, sovrapposizione } from "./voce/altoparlante.ts";
 import type { Voce } from "./voce/index.ts";
@@ -71,7 +72,7 @@ export function congedoSentitoMale(t: string) {
   return /^(chi|ci|c|q|k)h?(u|o|e|eu|io|uo)?[dt](i|e|a)?(t|tt|s)(i|e|y)?$/.test(s.replace(/ /g, ""));
 }
 
-export type Locale = "lavagna" | "congedo" | "stop" | "riduci" | "schermo" | "impostazioni" | "microfono" | "browser" | "nuova";
+export type Locale = "lavagna" | "congedo" | "stop" | "riduci" | "schermo" | "impostazioni" | "microfono" | "browser" | "nuova" | "memoria" | "squadre";
 
 const PAROLA_STOP = /\b(stop|basta|zitto|zitta|fermati|fermo|ferma|silenzio|smetti|smettila|smettere|aspetta)\b/;
 
@@ -98,6 +99,8 @@ export function classifica(comando: string): Locale | null {
   // "Qdil browser": il chiudi sentito male, in due o tre parole; mai "apri il browser"
   if (/^(?!(apri|aprire|aprimi|riapri|vai|usa|mostra|mostrami)\b)\S+( il)? browser$/.test(t)) return "browser";
   if (/^nuova conversazione/.test(t)) return "nuova";
+  const vista = vistaChiesta(t);
+  if (vista) return vista;
   return null;
 }
 
@@ -130,6 +133,8 @@ interface Dipendenze {
   contesto?: (comando: string, extra?: string[]) => string;
   /** Comandi, risposte e lavori finiti, per giorno. */
   diario?: Diario;
+  /** Viste pronte sulla lavagna ("mostrami la memoria", "mostrami le squadre"). */
+  vista?: (quale: "memoria" | "squadre") => void;
   /** Il telefono (Telegram): domande di permesso e annunci anche per iscritto. */
   lontano?: Lontano;
 }
@@ -549,6 +554,13 @@ export class Direttore {
       case "microfono": void this.d.voce().dici(this.frasi.microfono).then(() => this.d.microfono(false)); return true;
       case "browser": this.d.chiudiApp?.(); void this.d.voce().dici(this.frasi.browserChiuso); return true;
       case "nuova": void this.d.voce().dici(this.frasi.nuova); void this.nuovaConversazione(); return true;
+      case "memoria":
+      case "squadre":
+        if (!this.d.vista) return false;
+        this.d.vista(tipo);
+        guscio({ t: "mostra", vista: "schermo" });
+        void this.d.voce().dici(this.frasi.schermo);
+        return true;
     }
   }
 

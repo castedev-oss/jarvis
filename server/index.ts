@@ -32,6 +32,7 @@ import { completaPath } from "./percorso.ts";
 import { Browser, CAPO } from "./browser/index.ts";
 import { Squadre } from "./squadre.ts";
 import { Lavagna } from "./lavagna.ts";
+import { vistaMemoria, vistaSquadre } from "./viste.ts";
 import { Sistema } from "./sistema.ts";
 import { Consumi } from "./consumi.ts";
 import type { ExtraAgente } from "./acp.ts";
@@ -296,6 +297,11 @@ const direttore = new Direttore({
   appAperta: (): boolean => browser.visibile() && browser.finestre().includes(CAPO),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
+  vista: (quale) => {
+    lavagna.pulisci();
+    const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info());
+    for (const x of w) lavagna.metti(x);
+  },
   lontano: {
     attivo: () => telegram.attivo && !!config.telegram.chat,
     annunci: () => telegram.attivo && !!config.telegram.chat && config.telegram.annunci,
