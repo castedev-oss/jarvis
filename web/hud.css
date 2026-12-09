@@ -187,6 +187,33 @@ body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
 .carta .variazione.giu { color: #F87171; }
 .carta .piccola { font-size: 14px; color: #8B909A; margin-top: 6px; }
 .carta .immagine { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
+/* immagini, video e gallerie: la foto prende lo spazio, sotto una riga di didascalia e la fonte */
+.carta .media { margin: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; cursor: zoom-in; }
+.carta .media.sola { height: 100%; }
+.carta .media .immagine { flex: 1; min-height: 0; background: #0A0B0E; border-radius: 8px; }
+.carta .media figcaption { flex: none; display: flex; gap: 10px; align-items: baseline; font-size: 13px; line-height: 1.4; color: #C9CDD4; min-width: 0; }
+.carta .media figcaption span:first-child:not(.fonte) { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.carta .media .fonte { margin-left: auto; flex: none; color: #6B717C; font-family: var(--mono); font-size: 12px; }
+.carta .galleria { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: 14px; height: 100%; }
+.carta .galleria .media { height: 100%; }
+/* la vista dal vivo del browser: la pagina com'è, con il cursore di Jarvis, e l'azione di adesso */
+.carta .vivo { cursor: default; }
+.carta .vivo .immagine { cursor: pointer; transition: border-color 0.2s ease; }
+.carta .vivo.in-uso .immagine { cursor: default; border-color: #5EEAD4; }
+.carta .vivo .aiuto { color: #6B717C; font-size: 12px; }
+.carta .vivo.in-uso .aiuto { color: #5EEAD4; }
+.carta .vivo .immagine { object-fit: contain; object-position: 50% 0; border: 1px solid #1B1E24; }
+.carta .vivo figcaption { align-items: center; }
+.carta .vivo figcaption i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #5EEAD4; animation: vivo 1.6s ease-in-out infinite; }
+@keyframes vivo { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .carta .vivo figcaption i { animation: none; } }
+/* una foto della lavagna in grande */
+.lente { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 4vh 4vw; background: rgba(5, 6, 8, 0.92); cursor: zoom-out; animation: lente 0.25s ease both; }
+.lente img, .lente video { max-width: 100%; min-height: 0; flex: 0 1 auto; object-fit: contain; border-radius: 10px; }
+.lente p { margin: 0; flex: none; font-size: 14px; color: #9AA0AA; }
+@keyframes lente { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lente { animation: none; } }
 .carta .file { margin: 0; min-height: 100%; font: 13.5px/1.65 var(--mono); color: #B4B9C2; background: #0A0B0E;
   border: 1px solid #1B1E24; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .carta .file .forte { color: #5EEAD4; }

@@ -38,6 +38,31 @@ const t0 = performance.now();
 const albero = await b.apri(CAPO, url);
 verifica("apri e albero con i ref", /\[ref=e\d+\]/.test(albero), `${Math.round(performance.now() - t0)} ms, ${albero.length} caratteri`);
 verifica("dietro le quinte: nessuna finestra", !b.visibile());
+const vivo = await b.dalVivo(CAPO);
+verifica("vista dal vivo: un fotogramma jpeg", !!vivo && vivo.img[0] === 0xff && vivo.img[1] === 0xd8 && vivo.url === url);
+verifica("vista dal vivo: al massimo una foto ogni 400 ms", (await b.dalVivo(CAPO)) === vivo);
+const fotoPagina = await b.foto(CAPO, {});
+const fotoBottone = await b.foto(CAPO, { testo: "Aggiungi" });
+verifica("foto da tenere: pagina e un solo elemento", fotoPagina.img.length > fotoBottone.img.length && fotoBottone.img.length > 500, `${fotoPagina.img.length} e ${fotoBottone.img.length} byte`);
+const piccola = await b.foto(CAPO, { testo: "Fine pagina" });
+verifica("foto da tenere: una riga di testo diventa il blocco intorno", piccola.img.length > fotoBottone.img.length, `${piccola.img.length} byte`);
+{
+  // l'utente usa la pagina dalla lavagna: clic sul bottone e testo nel campo, con le sue mani
+  const pg = (b as unknown as { schede: Map<string, import("playwright-core").Page> }).schede.get(CAPO)!;
+  await pg.evaluate(() => scrollTo(0, 0)); // la foto di prima ha fatto scorrere la pagina
+  const r = await pg.locator("button", { hasText: "Aggiungi" }).boundingBox();
+  await b.usa(CAPO, { tipo: "clic", x: r!.x + r!.width / 2, y: r!.y + r!.height / 2 });
+  verifica("l'utente clicca dalla lavagna", (await valore("#esito")) === "cliccato");
+  await pg.evaluate(() => (document.getElementById("esito")!.textContent = ""));
+  const c = await pg.locator("#cerca").boundingBox();
+  await b.usa(CAPO, { tipo: "clic", x: c!.x + 5, y: c!.y + 5 });
+  await b.usa(CAPO, { tipo: "testo", testo: "ab" });
+  await b.usa(CAPO, { tipo: "tasto", tasto: "Backspace" });
+  await b.usa(CAPO, { tipo: "tasto", tasto: "rm -rf" });
+  verifica("l'utente scrive dalla lavagna, tasti strani ignorati", (await valore("#cerca", "e.value")) === "a");
+  await pg.evaluate(() => { (document.getElementById("cerca") as HTMLInputElement).value = ""; });
+}
+verifica("foto da tenere: pagina intera più alta", (await b.foto(CAPO, { intera: true })).img.length > fotoPagina.img.length);
 verifica("iframe nell'albero", /button "Dentro" \[ref=f\d+e\d+\]/.test(albero));
 const foto = await b.guarda(CAPO);
 if (process.argv[2]) writeFileSync(join(process.argv[2], "browser-guarda.jpg"), Buffer.from(foto.data, "base64"));

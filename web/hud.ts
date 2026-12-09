@@ -3,7 +3,7 @@
 import { estendi } from "./seguito.ts";
 import { applicaColori, Entita, MODI } from "./scena/entita.ts";
 import { daImmagine } from "./scena/forme.ts";
-import { disegnaLavagna } from "./lavagna.ts";
+import { disegnaLavagna, impostaInvio } from "./lavagna.ts";
 import { STATI, type InfoAspetto, type InfoConsumi, type InfoMembro, type InfoOperaio, type InfoSistema, type InfoSquadra, type Messaggio, type Stato } from "./tipi.ts";
 
 type Vista = "overlay" | "schermo" | "sviluppo";
@@ -407,6 +407,8 @@ function lavagna(widget: Widget[]) {
   if (!inTurno() || widget.every((w) => /^(memoria|squadre)-/.test(w.id))) for (const w of widget) visibili.add(w.id);
   // il primo widget del turno non aspetta se Jarvis sta già parlando
   else if (statoOra === "parla" && performance.now() - ultimoRilascio >= PASSO_PANNELLI) { const w = inAttesa()[0]; if (w) { visibili.add(w.id); ultimoRilascio = performance.now(); } }
+  // la vista dal vivo del browser non aspetta: serve proprio mentre Jarvis lavora
+  if (ids.has("browser-dal-vivo")) visibili.add("browser-dal-vivo");
   disegnaWidget();
 }
 
@@ -492,6 +494,7 @@ document.addEventListener("visibilitychange", aggiornaRendering);
 
 let ws: WebSocket | null = null;
 function invia(m: object) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
+impostaInvio(invia);
 /** Errori della pagina nel log del server (nel WebView non c'è una console a portata di mano). */
 function log(testo: string) { invia({ t: "log", testo: `${vista}: ${testo}` }); }
 window.addEventListener("error", (e) => log(`errore: ${e.message}`));
@@ -596,11 +599,11 @@ if (vista === "sviluppo") {
       if (t > 8) { clearInterval(giro); entita.utente(false); entita.volume(0); }
     }, 32);
   };
-  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi", testo: string) => {
+  const lav = (quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi" | "media", testo: string) => {
     const b = document.createElement("button");
     b.textContent = testo;
     b.onclick = () => invia({ t: "lavagna-demo", quale });
     return b;
   };
-  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), lav("notizie", "lavagna: notizie"), lav("vivi", "lavagna: compiti e timer"), lav("squadre", "squadre finte"), form, vol);
+  nav.append(demo, prova, lav("una", "lavagna: uno"), lav("tante", "lavagna: tanti"), lav("vuota", "lavagna: via"), lav("operai", "operai finti"), lav("testo", "lavagna: testo"), lav("notizie", "lavagna: notizie"), lav("vivi", "lavagna: compiti e timer"), lav("media", "lavagna: foto e html"), lav("squadre", "squadre finte"), form, vol);
 }

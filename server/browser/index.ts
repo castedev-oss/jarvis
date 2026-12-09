@@ -31,8 +31,8 @@ export interface EventiBrowser {
   permesso(titolo: string): Promise<boolean>;
   /** permessi liberi: si chiede solo prima di pagare */
   liberi?: () => boolean;
-  /** lavora senza finestra finché non serve l'utente */
-  dietro?: () => boolean;
+  /** lavora senza finestra finché non serve l'utente (chi fa partire Chrome) */
+  dietro?: (chi: string) => boolean;
 }
 
 /** Chi guida una finestra: il capo, o un membro di una squadra. Nome e colore del cursore. */
@@ -108,11 +108,11 @@ export class Browser {
 
   constructor(private profilo: string, private cartellaDownload: string, private guidatore: (chi: string) => Guidatore, private ev: EventiBrowser) {}
 
-  private async contesto(): Promise<BrowserContext> {
+  private async contesto(chi: string): Promise<BrowserContext> {
     if (this.ctx) return this.ctx;
     this.avvio ??= (async () => {
       mkdirSync(this.profilo, { recursive: true });
-      const nascosto = (this.ev.dietro?.() ?? false) && !this.inVistaFinoAllaChiusura;
+      const nascosto = (this.ev.dietro?.(chi) ?? false) && !this.inVistaFinoAllaChiusura;
       let ctx: BrowserContext;
       try {
         ctx = await chromium.launchPersistentContext(this.profilo, {
@@ -139,7 +139,7 @@ export class Browser {
       ctx.on("close", () => {
         if (this.timerSessione) clearInterval(this.timerSessione);
         this.timerSessione = null;
-        this.ctx = null; this.avvio = null; this.schede.clear(); this.tutte.clear();
+        this.ctx = null; this.avvio = null; this.schede.clear(); this.tutte.clear(); this.fotogramma = null;
         if (this.riapre) return;
         this.inVistaFinoAllaChiusura = false;
         this.ev.chiuso();
@@ -193,7 +193,7 @@ export class Browser {
     const inCorso = this.aperture.get(chi);
     if (inCorso) return inCorso;
     const apertura = (async () => {
-      const ctx = await this.contesto();
+      const ctx = await this.contesto(chi);
       const mie = new Set(this.schede.values());
       // la finestra vuota con cui parte Chrome, se nessuno la usa
       let p = ctx.pages().find((x) => !x.isClosed() && !mie.has(x) && x.url() === "about:blank");
@@ -345,6 +345,65 @@ export class Browser {
       mimeType: "image/jpeg",
       testo: `Pagina: ${await p.title().catch(() => "")} (${p.url()}). Riquadro di ${v.width} × ${v.height} pixel: per cliccare un punto della foto usa x e y in questi pixel con browser_clicca. ${AVVISO_DATI}`,
     };
+  }
+
+  /**
+   * Foto da tenere (per la lavagna o per l'utente): la parte visibile, la pagina intera o un solo
+   * elemento (ref o testo, per esempio una ad in una lista). Senza il cursore di Jarvis.
+   */
+  async foto(chi: string, a: Bersaglio & { intera?: boolean }): Promise<{ img: Buffer; url: string; titolo: string }> {
+    const p = await this.scheda(chi);
+    const stile = "jarvis-strato{display:none!important}";
+    let img: Buffer;
+    if (a.ref !== undefined || a.testo) {
+      const b = await this.bersaglio(p, { ref: a.ref, testo: a.testo });
+      await this.fumetto(p, "");
+      await b.el!.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+      // un link o una didascalia sono strisce sottili: si prende l'immagine che contengono, o il
+      // blocco intorno (figura, scheda, elemento di una lista) abbastanza grande da vedersi
+      const segnato = await b.el!.evaluate((e) => {
+        const area = (x: Element) => { const r = x.getBoundingClientRect(); return r.width * r.height; };
+        const grande = (x: Element) => { const r = x.getBoundingClientRect(); return r.width >= 80 && r.height >= 80; };
+        let t: Element | null = e;
+        if (!grande(e)) {
+          const media = [...e.querySelectorAll("img,video,canvas,svg,picture")].sort((x, y) => area(y) - area(x))[0];
+          t = media && grande(media) ? media : e.closest("figure,article,li,[role=article],[role=listitem]");
+          for (let s = t ?? e.parentElement; !t && s && s !== document.body; s = s.parentElement) if (grande(s)) t = s;
+        }
+        if (!t || t === e) return false;
+        t.setAttribute("data-jarvis-foto", "");
+        return true;
+      }).catch(() => false);
+      const dove = segnato ? p.locator("[data-jarvis-foto]").first() : b.el!;
+      await dove.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+      await Bun.sleep(250); // le immagini caricate solo quando si vedono
+      try { img = await dove.screenshot({ type: "jpeg", quality: 85, style: stile, timeout: 15000 }); }
+      finally { if (segnato) await p.evaluate(() => document.querySelectorAll("[data-jarvis-foto]").forEach((x) => x.removeAttribute("data-jarvis-foto"))).catch(() => {}); }
+    } else img = await p.screenshot({ type: "jpeg", quality: 85, fullPage: a.intera === true, style: stile, timeout: 20000 });
+    return { img, url: p.url(), titolo: await p.title().catch(() => "") };
+  }
+
+  private fotogramma: { t: number; img: Buffer; url: string; titolo: string } | null = null;
+  private scatto: Promise<Browser["fotogramma"]> | null = null;
+
+  /**
+   * L'ultimo fotogramma della scheda del capo, per la vista dal vivo sulla lavagna quando Chrome
+   * lavora senza finestre: con il cursore e il fumetto di Jarvis, così si vede cosa fa. Al massimo
+   * una foto ogni 400 ms, anche se la chiedono in tanti.
+   */
+  async dalVivo(chi = CAPO): Promise<{ img: Buffer; url: string; titolo: string } | null> {
+    const p = this.schede.get(chi);
+    if (!p || p.isClosed()) return null;
+    if (this.fotogramma && Date.now() - this.fotogramma.t < 400) return this.fotogramma;
+    this.scatto ??= (async () => {
+      try {
+        const img = await p.screenshot({ type: "jpeg", quality: 60, scale: "css", animations: "allow", caret: "initial", timeout: 4000 });
+        this.fotogramma = { t: Date.now(), img, url: p.url(), titolo: await p.title().catch(() => "") };
+      } catch { /* la pagina stava cambiando: resta il fotogramma di prima */ }
+      finally { this.scatto = null; }
+      return this.fotogramma;
+    })();
+    return this.scatto;
   }
 
   /** Il bersaglio di un'azione: un ref dell'albero, il testo visibile, o un punto (x, y) della foto. */
@@ -550,7 +609,7 @@ export class Browser {
   async gestisciSchede(chi: string, azione: string, numero?: number, indirizzo?: string): Promise<string> {
     if (azione === "nuova") {
       const base = await this.scheda(chi);
-      const ctx = await this.contesto();
+      const ctx = await this.contesto(chi);
       const nuova = ctx.waitForEvent("page", { timeout: 5000 }).catch(() => null);
       // da una pagina della sua finestra: la scheda nasce lì, accanto alle altre
       await base.evaluate(() => { window.open("about:blank", "_blank"); }).catch(() => {});
@@ -612,6 +671,34 @@ export class Browser {
 
   aperto() { return this.ctx !== null; }
 
+  private codaUtente: Promise<void> = Promise.resolve();
+
+  /**
+   * L'utente usa la pagina dalla lavagna (vista dal vivo): clic, rotella e tasti arrivano qui, in
+   * ordine, sulla scheda attiva di chi. Sono le mani dell'utente, non dell'agente: niente cursore
+   * di Jarvis e niente permessi. Coordinate in pixel CSS della pagina.
+   */
+  usa(chi: string, e: { tipo: string; x?: number; y?: number; dx?: number; dy?: number; tasto?: string; testo?: string }): Promise<void> {
+    const fai = async () => {
+      const p = this.schede.get(chi);
+      if (!p || p.isClosed()) return;
+      const v = p.viewportSize() ?? await p.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      const dentro = (n: unknown, max: number) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
+      const limita = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.max(-3000, Math.min(3000, n)) : 0);
+      if (e.tipo === "clic" && dentro(e.x, v.width) && dentro(e.y, v.height)) await p.mouse.click(e.x!, e.y!);
+      else if (e.tipo === "rotella" && dentro(e.x, v.width) && dentro(e.y, v.height)) { await p.mouse.move(e.x!, e.y!); await p.mouse.wheel(limita(e.dx), limita(e.dy)); }
+      else if (e.tipo === "tasto" && typeof e.tasto === "string" && TASTO_UTENTE.test(e.tasto)) await p.keyboard.press(e.tasto);
+      else if (e.tipo === "testo" && typeof e.testo === "string" && e.testo.length <= 64) await p.keyboard.type(e.testo);
+      else return;
+      this.fotogramma = null; // il prossimo fotogramma mostra subito il risultato
+      void this.salvaSessione();
+    };
+    return (this.codaUtente = this.codaUtente.then(fai).catch(() => {}));
+  }
+
+  /** Chrome lavora senza finestre (dietro le quinte). */
+  dietroLeQuinte() { return this.ctx !== null && this.nascosto; }
+
   /** Ci sono finestre di Chrome sullo schermo (non dietro le quinte). */
   visibile() { return this.ctx !== null && !this.nascosto; }
 
@@ -630,6 +717,9 @@ export class Browser {
     await this.ctx?.close().catch(() => {});
   }
 }
+
+/** I tasti che l'utente può premere dalla lavagna: lettere e cifre con i modificatori, e i tasti con nome. */
+const TASTO_UTENTE = /^((Control|Meta|Alt|Shift)\+){0,3}([A-Za-z0-9]|Enter|Backspace|Tab|Delete|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/;
 
 /** Dove agire: il ref dell'albero (browser_leggi), il testo visibile, o un punto della foto (browser_guarda). */
 export interface Bersaglio { ref?: string | number; testo?: string; x?: number; y?: number }

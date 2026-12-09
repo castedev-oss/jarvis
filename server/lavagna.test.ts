@@ -10,6 +10,7 @@ function prova() {
   const cartella = join(radice, "lavoro");
   mkdirSync(cartella);
   writeFileSync(join(cartella, "foto.png"), "x");
+  writeFileSync(join(cartella, "clip.mp4"), "x");
   writeFileSync(join(cartella, "note.txt"), "uno\ndue\ntre\n");
   writeFileSync(join(radice, "segreto.txt"), "non si legge");
   symlinkSync(join(radice, "segreto.txt"), join(cartella, "scorciatoia.txt"));
@@ -40,13 +41,38 @@ test("lavagna: dati sbagliati e tipi sconosciuti vengono rifiutati", () => {
 test("lavagna: immagini e file solo dentro la cartella di lavoro", () => {
   const { l, ultimo } = prova();
   const id = l.metti({ tipo: "immagine", titolo: "foto", dati: { percorso: "foto.png" } });
-  expect(l.immagine(id)?.tipo).toBe("image/png");
+  expect(l.file(id)?.tipo).toBe("image/png");
   l.metti({ tipo: "file", titolo: "note", dati: { percorso: "note.txt", righe: 2 } });
   expect(ultimo().at(-1)!.dati.contenuto).toBe("uno\ndue");
   expect(() => l.metti({ tipo: "file", titolo: "x", dati: { percorso: "../segreto.txt" } })).toThrow(/cartella di lavoro/);
   expect(() => l.metti({ tipo: "file", titolo: "x", dati: { percorso: "scorciatoia.txt" } })).toThrow(/dentro la cartella/);
   expect(() => l.metti({ tipo: "file", titolo: "x", dati: { percorso: "/etc/hosts" } })).toThrow();
   expect(() => l.metti({ tipo: "immagine", titolo: "x", dati: { percorso: "note.txt" } })).toThrow(/png/);
+});
+
+test("lavagna: video, galleria e media dell'html dalla cartella di lavoro", () => {
+  const { l, ultimo } = prova();
+  const v = l.metti({ tipo: "video", titolo: "clip", dati: { percorso: "clip.mp4", didascalia: "la ad", link: "https://esempio.it/ad" } });
+  expect(l.file(v)?.tipo).toBe("video/mp4");
+  expect(ultimo().at(-1)!.dati).toMatchObject({ didascalia: "la ad", link: "https://esempio.it/ad", ciclo: true });
+  expect(() => l.metti({ tipo: "video", titolo: "x", dati: { percorso: "foto.png" } })).toThrow(/mp4/);
+  // un link che non è http resta fuori
+  l.metti({ id: v, tipo: "video", titolo: "clip", dati: { percorso: "clip.mp4", link: "javascript:alert(1)" } });
+  expect(ultimo().at(-1)!.dati.link).toBeUndefined();
+
+  const g = l.metti({ tipo: "galleria", titolo: "ads", dati: { elementi: [{ percorso: "foto.png", didascalia: "uno" }, "clip.mp4"] } });
+  const el = ultimo().at(-1)!.dati.elementi as { src: string; video: boolean }[];
+  expect(el.map((e) => e.video)).toEqual([false, true]);
+  expect(el[1]!.src).toStartWith(`/lavagna/media/${g}/1`);
+  expect(l.file(g, 1)?.tipo).toBe("video/mp4");
+  expect(() => l.metti({ id: g, tipo: "galleria", titolo: "x", dati: { elementi: ["../segreto.txt"] } })).toThrow();
+  // la galleria di prima resta servita
+  expect(l.file(g, 0)?.tipo).toBe("image/png");
+
+  const h = l.metti({ tipo: "html", titolo: "h", dati: { html: '<img src="media:foto"><img src="media:altro">', media: { foto: "foto.png" } } });
+  expect(ultimo().at(-1)!.dati.html).toMatch(new RegExp(`src="/lavagna/media/${h}/0\\?v=\\d+"><img src="media:altro"`));
+  l.togli(h);
+  expect(l.file(h)).toBeNull();
 });
 
 test("lavagna: uno solo in evidenza", () => {

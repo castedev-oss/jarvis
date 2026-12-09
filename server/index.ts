@@ -1,6 +1,6 @@
 // Server Jarvis: HUD, WebSocket, orecchie, voce, capo e operai. Solo su 127.0.0.1.
 import "./registro.ts"; // per primo: registra anche l'avvio
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import hud from "../web/index.html";
 import impostazioniHtml from "../web/impostazioni.html";
@@ -31,7 +31,7 @@ import { vociSistema } from "./voce/motori.ts";
 import { completaPath } from "./percorso.ts";
 import { Browser, CAPO } from "./browser/index.ts";
 import { Squadre } from "./squadre.ts";
-import { Lavagna } from "./lavagna.ts";
+import { ID_DAL_VIVO, Lavagna } from "./lavagna.ts";
 import { vistaMemoria, vistaSquadre } from "./viste.ts";
 import { Sistema } from "./sistema.ts";
 import { Consumi } from "./consumi.ts";
@@ -102,9 +102,16 @@ const server = Bun.serve({
         ? new Response(Bun.file(f.percorso), { headers: { "content-type": f.tipo, "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff" } })
         : new Response("non trovato", { status: 404 });
     },
-    "/lavagna/immagine/:id": (req) => {
-      const f = lavagna.immagine(req.params.id);
-      return f ? new Response(Bun.file(f.percorso), { headers: { "content-type": f.tipo, "cache-control": "no-store" } }) : new Response("non trovato", { status: 404 });
+    "/lavagna/media/:id/:n": (req) => {
+      const f = lavagna.file(req.params.id, Number(req.params.n) || 0);
+      return f ? conIntervallo(req, f.percorso, f.tipo) : new Response("non trovato", { status: 404 });
+    },
+    // la vista dal vivo del browser del capo: solo finché il suo widget è sulla lavagna
+    "/lavagna/dal-vivo": async () => {
+      const f = lavagna.elenco().some((w) => w.id === ID_DAL_VIVO) ? await browser.dalVivo(CAPO) : null;
+      return f
+        ? new Response(new Uint8Array(f.img), { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-indirizzo": encodeURIComponent(f.url), "x-titolo": encodeURIComponent(f.titolo.slice(0, 200)) } })
+        : new Response("niente", { status: 404 });
     },
     "/mcp": async (req) => (await pronto, gestisciMcp(req, {
       membro: (token) => squadre.diToken(token) ?? operai.diToken(token),
@@ -190,6 +197,14 @@ const server = Bun.serve({
         const b = { ref, testo: typeof a.testo === "string" ? a.testo : undefined, x: num(a.x), y: num(a.y) };
         switch (strumento) {
           case "apri": return browser.apri(chi, String(a.indirizzo ?? ""));
+          case "foto": {
+            const f = await browser.foto(chi, { ref, testo: b.testo, intera: a.intera === true });
+            const nome = String(a.nome ?? "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "pagina";
+            const rel = `lavagna/foto/${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}-${nome}.jpg`;
+            mkdirSync(join(p.cartella, "lavagna", "foto"), { recursive: true });
+            writeFileSync(join(p.cartella, rel), f.img);
+            return `Foto salvata in ${rel} (da ${f.url}${f.titolo ? `, «${f.titolo}»` : ""}). Per mostrarla: lavagna_metti con tipo immagine o galleria, percorso "${rel}", link "${f.url}".`;
+          }
           case "leggi": return browser.leggi(chi, a.parte === "interattivi" ? "interattivi" : "tutto", a.testo === true);
           case "guarda": return browser.guarda(chi);
           case "clicca": return browser.clicca(chi, { ...b, modo: typeof a.modo === "string" ? a.modo : undefined });
@@ -198,7 +213,14 @@ const server = Bun.serve({
           case "scorri": return browser.scorri(chi, { ...b, direzione: typeof a.direzione === "string" ? a.direzione : undefined, quanto: num(a.quanto) });
           case "scegli": return browser.scegli(chi, { ref, valori: (Array.isArray(a.valori) ? a.valori : [a.valori]).filter((v): v is string => typeof v === "string") });
           case "naviga": return browser.naviga(chi, String(a.verso ?? "indietro"));
-          case "mostra": return browser.inVista(chi);
+          case "mostra":
+            // a schermo intero la pagina si mostra (e si usa) sulla lavagna, senza aprire finestre
+            if (chi === CAPO && browser.dietroLeQuinte() && aSchermoIntero()) {
+              dalVivoTolta = false;
+              vistaDalVivo("aspetta te");
+              return "La pagina è sulla lavagna, a schermo intero: l'utente la vede e la può usare (clic, scorrere, scrivere). Se deve fare un accesso con la password o non ci riesce da lì, la finestra vera si apre quando scrivi in un campo password.";
+            }
+            return browser.inVista(chi);
           case "schede": return browser.gestisciSchede(chi, String(a.azione ?? "elenco"), num(a.numero), typeof a.indirizzo === "string" ? a.indirizzo : undefined);
           case "attendi": return browser.attendi(chi, typeof a.testo === "string" && a.testo ? a.testo : undefined, num(a.secondi));
           case "scarica": return browser.scarica(chi, b);
@@ -436,24 +458,60 @@ const squadre: Squadre = new Squadre({
 });
 // Browser di Jarvis: profilo nei dati dell'app, fuori dalla cartella di lavoro (gli agenti
 // non devono leggerne cookie e accessi); i download vanno in download/ nella cartella di lavoro.
-const lavagna = new Lavagna(p.cartella, (widget) => invia({ t: "lavagna", widget }));
+const lavagna = new Lavagna(p.cartella, (widget) => {
+  // l'utente (o l'agente) ha tolto la vista dal vivo: non torna finché il browser non si chiude
+  if (!togliendoDalVivo && !widget.some((w) => w.id === ID_DAL_VIVO) && conDalVivo) dalVivoTolta = true;
+  conDalVivo = widget.some((w) => w.id === ID_DAL_VIVO);
+  invia({ t: "lavagna", widget });
+});
+
+// Vista dal vivo: quando il browser del capo lavora dietro le quinte, la lavagna mostra la sua
+// pagina (con il cursore di Jarvis) e l'azione di adesso, così a schermo intero l'utente vede cosa
+// fa, e con un clic sulla carta la usa lui (clic, rotella, tasti: `browser-usa`). Con la finestra
+// vera davanti non serve.
+let conDalVivo = false, dalVivoTolta = false, togliendoDalVivo = false;
+/** Lo schermo intero è davanti; in sviluppo (senza guscio) la pagina di prova fa da schermo intero. */
+const aSchermoIntero = () => direttore.aSchermoIntero() || process.env.JARVIS_SIDECAR !== "1";
+function vistaDalVivo(azione: string) {
+  if (dalVivoTolta || !browser.dietroLeQuinte()) return;
+  lavagna.metti({ id: ID_DAL_VIVO, tipo: "browser", titolo: `Il browser di ${config.nome}`, sottotitolo: "dal vivo", larghezza: 8, altezza: 4, dati: { azione } });
+}
+function togliDalVivo() {
+  togliendoDalVivo = true;
+  try { lavagna.togli(ID_DAL_VIVO); } finally { togliendoDalVivo = false; }
+}
+
+/** Un file con le richieste a pezzi (Range): i video si possono far partire e scorrere. */
+function conIntervallo(req: Request, percorso: string, tipo: string): Response {
+  const f = Bun.file(percorso);
+  const intestazioni = { "content-type": tipo, "cache-control": "no-store", "accept-ranges": "bytes" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
+  if (!m || (!m[1] && !m[2])) return new Response(f, { headers: intestazioni });
+  const tot = f.size;
+  const da = m[1] ? Number(m[1]) : Math.max(0, tot - Number(m[2]));
+  const a = m[1] && m[2] ? Math.min(Number(m[2]), tot - 1) : tot - 1;
+  if (da >= tot || da > a) return new Response(null, { status: 416, headers: { "content-range": `bytes */${tot}` } });
+  return new Response(f.slice(da, a + 1), { status: 206, headers: { ...intestazioni, "content-range": `bytes ${da}-${a}/${tot}`, "content-length": String(a - da + 1) } });
+}
 const sistema = new Sistema(
   () => ({ cervello: config.modello ? `${config.cervello} · ${config.modello}` : config.cervello, eco: voceIO() !== null, citta: config.meteo, lingua: config.lingua }),
   (i) => invia({ t: "sistema", ...i }),
 );
 sistema.avvia();
-const browser: Browser = new Browser(join(datiApp(), "browser"), join(p.cartella, "download"),
+const browser: Browser = new Browser(process.env.JARVIS_BROWSER ?? join(datiApp(), "browser"), join(p.cartella, "download"),
   (chi) => (chi === CAPO ? { nome: config.nome, colore: "#3B82F6" }
     : chi.startsWith("operaio/") ? { nome: `Operaio #${chi.slice(8)}`, colore: "#F59E0B" }
     : squadre.guidatore(chi) ?? { nome: chi, colore: "#9AA0AA" }), {
   // il capo si vede nell'HUD; i membri finiscono nelle attività (lo fa già squadre)
-  azione: (chi, t) => { if (chi === CAPO) direttore.azioneBrowser(t); },
-  chiuso: (): void => direttore.appChiusa(),
+  azione: (chi, t) => { if (chi === CAPO) { direttore.azioneBrowser(t); vistaDalVivo(t); } },
+  chiuso: (): void => { dalVivoTolta = false; togliDalVivo(); direttore.appChiusa(); },
   // lo schermo intero coprirebbe la finestra: si chiude e Jarvis resta piccolo in alto a destra
-  mostra: () => { guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
+  mostra: () => { togliDalVivo(); guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
   liberi: () => modoLibero(config.modo),
-  dietro: () => config.browser !== "davanti",
+  // con lo schermo intero davanti la pagina sta sulla lavagna (vista dal vivo, usabile);
+  // senza, se l'utente è al computer, il capo apre la sua finestra; membri e operai sempre dietro
+  dietro: (chi) => config.browser !== "davanti" && (chi !== CAPO || aSchermoIntero() || !direttore.dalComputer()),
 });
 
 
@@ -616,6 +674,9 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       if (STATI.includes(c.stato)) { if (demoAttiva()) fermaDemo(); invia({ t: "stato", stato: c.stato, etichetta: c.etichetta }); }
       break;
     case "demo": demoAttiva() ? fermaDemo() : avviaDemo(); break;
+    case "browser-usa":
+      if (conDalVivo) void browser.usa(CAPO, c);
+      break;
     case "lavagna-demo": {
       if (process.env.JARVIS_SIDECAR === "1") break; // solo in sviluppo
       if (c.quale === "operai") {
@@ -676,6 +737,22 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         break;
       }
       if (c.quale === "una") { lavagna.metti({ ...ads, larghezza: 8, altezza: 4 }); break; }
+      if (c.quale === "media") {
+        // ads finte disegnate al volo (svg) nella cartella di lavoro, come le foto di browser_foto
+        const dir = join(p.cartella, ".jarvis", "prova-lavagna");
+        mkdirSync(dir, { recursive: true });
+        const colori = ["#F59E0B", "#5EEAD4", "#F472B6", "#60A5FA", "#A3E635", "#F87171"];
+        const ads = ["Caricatura in 10 secondi", "Il tuo ritratto, versione cartoon", "Regala una caricatura", "Da selfie a fumetto", "Stile Pixar, una foto", "Caricature per le feste"];
+        const elementi = ads.map((t, i) => {
+          const f = `ad-${i + 1}.svg`;
+          writeFileSync(join(dir, f), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500"><rect width="400" height="500" fill="#111318"/><circle cx="200" cy="200" r="${90 + i * 6}" fill="${colori[i]}" opacity=".85"/><circle cx="170" cy="185" r="12" fill="#111318"/><circle cx="230" cy="185" r="12" fill="#111318"/><path d="M160 240 q40 ${20 + i * 4} 80 0" stroke="#111318" stroke-width="8" fill="none"/><text x="200" y="420" fill="#E7E9EE" font-family="system-ui" font-size="26" text-anchor="middle">${t}</text></svg>`);
+          return { percorso: `.jarvis/prova-lavagna/${f}`, didascalia: t, link: `https://www.facebook.com/ads/library/?id=${1000 + i}` };
+        });
+        lavagna.metti({ tipo: "galleria", titolo: "Ads attive: caricature con IA", sottotitolo: "Meta Ad Library, 6 di 41", centro: true, dati: { elementi } });
+        lavagna.metti({ tipo: "html", titolo: "Cosa funziona", larghezza: 5, altezza: 2, dati: { media: { a: elementi[0]!.percorso, b: elementi[2]!.percorso }, html: '<div style="display:flex;gap:16px;height:100%;align-items:flex-start"><img src="media:a" style="height:100%;border-radius:8px"><div style="flex:1"><b style="color:var(--accento)">Prima del secondo 2</b><p style="margin:6px 0 14px;color:#C9CDD4">La faccia trasformata subito, senza logo.</p><img src="media:b" style="height:90px;border-radius:6px;opacity:.7"></div></div>' } });
+        lavagna.metti({ tipo: "nota", titolo: "In breve", larghezza: 7, altezza: 2, dati: { testo: "**6 ads** su 41 girano da più di 30 giorni.\nTutte mostrano **il prima e il dopo** nel primo secondo." } });
+        break;
+      }
       if (c.quale === "notizie") {
         lavagna.metti({ tipo: "tabella", titolo: "Notizie di oggi, 8 dicembre", sottotitolo: "Fonti: Ansa, Sky TG24, Adnkronos, Euronews", larghezza: 6, altezza: 4, dati: {
           colonne: ["Ambito", "Notizia"], righe: [

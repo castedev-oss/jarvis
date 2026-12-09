@@ -175,6 +175,9 @@ function creaCarta(w: Widget, ritardo: number, prima?: D): HTMLElement {
     case "grafo": grafo(corpo, d, dentro, quieto); break;
     case "arena": arena(corpo, d, dentro, quieto); break;
     case "immagine": immagine(corpo, d); break;
+    case "video": corpo.append(figura(d, false, true)); break;
+    case "galleria": galleria(corpo, d); cascata(corpo, ".galleria figure", dentro); break;
+    case "browser": dalVivo(corpo, d); break;
     case "file": file(corpo, d); break;
     case "html": html(corpo, d); break;
   }
@@ -551,11 +554,171 @@ function progresso(dove: HTMLElement, d: D, ritardo = 0) {
 }
 
 function immagine(dove: HTMLElement, d: D) {
+  dove.append(figura(d, false));
+}
+
+/** Un'immagine o un video con la sua didascalia e la fonte; un clic lo apre in grande. */
+function figura(d: D, inGalleria: boolean, video = d.video === true): HTMLElement {
+  const f = document.createElement("figure");
+  f.className = inGalleria ? "media" : "media sola";
+  const m = video ? document.createElement("video") : document.createElement("img");
+  m.className = "immagine";
+  if (m instanceof HTMLVideoElement) {
+    // la pagina non suona mai: i video sono sempre senza audio
+    m.muted = true; m.defaultMuted = true; m.autoplay = true; m.playsInline = true;
+    m.loop = d.ciclo !== false;
+  } else m.alt = String(d.didascalia ?? d.percorso ?? "");
+  m.src = String(d.src ?? "");
+  f.append(m);
+  const fonte = d.link ? dominio(String(d.link)) : "";
+  if (d.didascalia || fonte) {
+    const c = document.createElement("figcaption");
+    if (d.didascalia) { const t = document.createElement("span"); t.textContent = String(d.didascalia); c.append(t); }
+    if (fonte) { const l = document.createElement("span"); l.className = "fonte"; l.textContent = fonte; l.title = String(d.link); c.append(l); }
+    f.append(c);
+  }
+  f.addEventListener("click", () => lente(m, String(d.didascalia ?? ""), fonte));
+  return f;
+}
+
+const dominio = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+function galleria(dove: HTMLElement, d: D) {
+  const g = document.createElement("div");
+  g.className = "galleria";
+  const el = Array.isArray(d.elementi) ? (d.elementi as D[]) : [];
+  if (typeof d.colonne === "number") g.style.gridTemplateColumns = `repeat(${d.colonne}, minmax(0, 1fr))`;
+  for (const x of el) g.append(figura(x, true));
+  dove.append(g);
+}
+
+/** In grande sopra la lavagna; un clic o Esc la chiude. */
+function lente(m: HTMLImageElement | HTMLVideoElement, didascalia: string, fonte: string) {
+  document.querySelector(".lente")?.remove();
+  const l = document.createElement("div");
+  l.className = "lente";
+  const copia = m.cloneNode() as HTMLImageElement | HTMLVideoElement;
+  if (copia instanceof HTMLVideoElement) { copia.muted = true; copia.autoplay = true; copia.loop = true; copia.playsInline = true; }
+  if (m instanceof HTMLImageElement && m.currentSrc) copia.src = m.currentSrc;
+  l.append(copia);
+  if (didascalia || fonte) {
+    const c = document.createElement("p");
+    c.textContent = [didascalia, fonte].filter(Boolean).join("  ·  ");
+    l.append(c);
+  }
+  const chiudi = () => { l.remove(); removeEventListener("keydown", tasto); };
+  const tasto = (e: KeyboardEvent) => { if (e.key === "Escape") chiudi(); };
+  l.addEventListener("click", chiudi);
+  addEventListener("keydown", tasto);
+  document.body.append(l);
+}
+
+/** Come la lavagna parla al server (il WebSocket dell'HUD): solo per usare la pagina dal vivo. */
+let mandaAlServer: (m: object) => void = () => {};
+export function impostaInvio(f: (m: object) => void) { mandaAlServer = f; }
+
+/**
+ * L'utente sta usando la pagina dal vivo: i tasti vanno lì finché non clicca fuori. Vale per la
+ * vista, non per la carta, che si rifà a ogni azione dell'agente.
+ */
+let inUso = false;
+const cartaViva = () => document.querySelector<HTMLElement>(".vivo");
+addEventListener("pointerdown", (e) => { if (inUso && !cartaViva()?.contains(e.target as Node)) usaPagina(false); }, true);
+addEventListener("keydown", (e) => {
+  if (!inUso || !cartaViva() || e.key === "Escape" || e.isComposing) return;
+  const mod = [e.ctrlKey && "Control", e.metaKey && "Meta", e.altKey && "Alt"].filter(Boolean) as string[];
+  if (e.key.length === 1 && !mod.length) mandaAlServer({ t: "browser-usa", tipo: "testo", testo: e.key });
+  else if (/^([A-Za-z0-9]|Enter|Backspace|Tab|Delete|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(e.key)) {
+    if (e.shiftKey && e.key.length > 1) mod.push("Shift");
+    mandaAlServer({ t: "browser-usa", tipo: "tasto", tasto: [...mod, e.key].join("+") });
+  } else return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+const AIUTO = { libera: "clic per usarla", inUso: "la stai usando tu, clic fuori per lasciarla" };
+function usaPagina(si: boolean) {
+  inUso = si;
+  const f = cartaViva();
+  f?.classList.toggle("in-uso", si);
+  const a = f?.querySelector(".aiuto");
+  if (a) a.textContent = si ? AIUTO.inUso : AIUTO.libera;
+}
+
+/** L'ultimo fotogramma ricevuto: una carta rifatta (azione nuova) parte da lì, senza buchi. */
+let fotogrammaVivo = "";
+
+/**
+ * La pagina del browser del capo mentre lavora dietro le quinte: un fotogramma ogni 0,7 s circa,
+ * solo mentre la carta è sulla pagina e la finestra è visibile.
+ */
+function dalVivo(dove: HTMLElement, d: D) {
+  const f = document.createElement("figure");
+  f.className = "media sola vivo";
   const img = document.createElement("img");
   img.className = "immagine";
-  img.alt = String(d.percorso ?? "");
-  img.src = String(d.src ?? "");
-  dove.append(img);
+  img.alt = "";
+  if (fotogrammaVivo) img.src = fotogrammaVivo;
+  const barra = document.createElement("figcaption");
+  const punto = document.createElement("i");
+  const azione = document.createElement("span");
+  azione.textContent = String(d.azione ?? "");
+  const fonte = document.createElement("span");
+  fonte.className = "fonte";
+  const aiuto = document.createElement("span");
+  aiuto.className = "aiuto";
+  aiuto.textContent = inUso ? AIUTO.inUso : AIUTO.libera;
+  f.classList.toggle("in-uso", inUso);
+  barra.append(punto, azione, aiuto, fonte);
+  f.append(img, barra);
+  dove.append(f);
+  // dal punto sulla carta al punto della pagina: la foto è contenuta, in alto al centro
+  const inPagina = (e: MouseEvent) => {
+    const r = img.getBoundingClientRect();
+    const k = Math.min(r.width / (img.naturalWidth || 1), r.height / (img.naturalHeight || 1));
+    const x = (e.clientX - r.left - (r.width - img.naturalWidth * k) / 2) / k, y = (e.clientY - r.top) / k;
+    return x >= 0 && y >= 0 && x <= img.naturalWidth && y <= img.naturalHeight ? { x: Math.round(x), y: Math.round(y) } : null;
+  };
+  img.addEventListener("click", (e) => {
+    if (!inUso) { usaPagina(true); return; } // il primo clic prende la pagina, non clicca
+    const q = inPagina(e);
+    if (q) mandaAlServer({ t: "browser-usa", tipo: "clic", ...q });
+  });
+  let rotella = { dx: 0, dy: 0, q: null as { x: number; y: number } | null }, inViaggio = false;
+  img.addEventListener("wheel", (e) => {
+    if (!inUso) return;
+    e.preventDefault();
+    rotella.dx += e.deltaX; rotella.dy += e.deltaY; rotella.q = inPagina(e) ?? rotella.q;
+    if (inViaggio) return;
+    inViaggio = true;
+    setTimeout(() => {
+      inViaggio = false;
+      if (rotella.q) mandaAlServer({ t: "browser-usa", tipo: "rotella", ...rotella.q, dx: Math.round(rotella.dx), dy: Math.round(rotella.dy) });
+      rotella = { dx: 0, dy: 0, q: null };
+    }, 80);
+  }, { passive: false });
+  const nata = Date.now();
+  let visto = false;
+  const giro = async () => {
+    if (!f.isConnected) { if (visto || Date.now() - nata > 5000) return; setTimeout(giro, 100); return; }
+    visto = true;
+    if (!document.hidden) {
+      try {
+        const r = await fetch(String(d.src ?? "/lavagna/dal-vivo"), { cache: "no-store" });
+        if (r.ok) {
+          const u = URL.createObjectURL(await r.blob());
+          await new Promise((ok) => { img.onload = img.onerror = ok; img.src = u; });
+          if (fotogrammaVivo && fotogrammaVivo !== u) URL.revokeObjectURL(fotogrammaVivo);
+          fotogrammaVivo = u;
+          const dove = decodeURIComponent(r.headers.get("x-indirizzo") ?? "");
+          fonte.textContent = dominio(dove);
+          fonte.title = dove;
+        }
+      } catch { /* il server si sta riavviando: si riprova */ }
+    }
+    setTimeout(giro, inUso ? 250 : 700);
+  };
+  giro();
 }
 
 function file(dove: HTMLElement, d: D) {
@@ -573,7 +736,8 @@ function file(dove: HTMLElement, d: D) {
 
 /**
  * Html libero del capo: iframe sandbox senza allow-same-origin (origine nulla: niente accesso
- * all'HUD, ai cookie o al WebSocket di Jarvis) e CSP senza rete.
+ * all'HUD, ai cookie o al WebSocket di Jarvis) e CSP senza rete: solo i file che il capo gli ha
+ * dato in `media` (le immagini e i video della cartella di lavoro, da /lavagna/media/).
  */
 function html(dove: HTMLElement, d: D) {
   const f = document.createElement("iframe");
@@ -581,8 +745,10 @@ function html(dove: HTMLElement, d: D) {
   f.setAttribute("sandbox", "allow-scripts");
   f.setAttribute("referrerpolicy", "no-referrer");
   f.srcdoc = `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: ${location.origin}/lavagna/media/; media-src ${location.origin}/lavagna/media/; font-src data:">
+<base href="${location.origin}/">
 <style>html,body{margin:0;height:100%;background:transparent;color:#E7E9EE;font:14px/1.45 system-ui,-apple-system,sans-serif}
-:root{--accento:${ACCENTO};--tenue:${TENUE};--mono:${MONO}}</style></head><body>${String(d.html ?? "")}</body></html>`;
+:root{--accento:${ACCENTO};--tenue:${TENUE};--mono:${MONO}}</style>
+<script>addEventListener("play",function(e){e.target.muted=true},true)</script></head><body>${String(d.html ?? "")}</body></html>`;
   dove.append(f);
 }

@@ -13,7 +13,7 @@ export interface InfoModello { id: string; nome: string; descrizione: string; mb
 /** Un widget della lavagna (schermo intero). Misure in celle della griglia: 12 colonne, 4 righe. */
 export interface Widget {
   id: string;
-  tipo: "barre" | "linee" | "torta" | "numero" | "tabella" | "nota" | "compiti" | "cronologia" | "progresso" | "grafo" | "arena" | "immagine" | "file" | "html";
+  tipo: "barre" | "linee" | "torta" | "numero" | "tabella" | "nota" | "compiti" | "cronologia" | "progresso" | "grafo" | "arena" | "immagine" | "video" | "galleria" | "file" | "html" | "browser";
   titolo: string;
   sottotitolo?: string;
   larghezza: number;
@@ -185,7 +185,8 @@ export type Messaggio =
 export type Comando =
   | { t: "imposta-stato"; stato: Stato; etichetta?: string }
   | { t: "demo" }
-  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi" } // solo nella pagina di sviluppo
+  | { t: "browser-usa"; tipo: "clic" | "rotella" | "tasto" | "testo"; x?: number; y?: number; dx?: number; dy?: number; tasto?: string; testo?: string } // la pagina dal vivo sulla lavagna
+  | { t: "lavagna-demo"; quale: "una" | "tante" | "vuota" | "operai" | "testo" | "squadre" | "notizie" | "vivi" | "media" } // solo nella pagina di sviluppo
   | { t: "log"; testo: string }
   | { t: "ping" }
   | { t: "impostazioni" }

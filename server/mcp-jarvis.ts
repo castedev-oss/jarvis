@@ -54,13 +54,16 @@ export const STRUMENTI = [
       "- progresso: {valore, totale?: 100, unita?, nota?} per una barra; oppure {secondi} o {scade: data ISO} per un conto alla rovescia che scorre da solo (un timer)\n" +
       "- grafo: {nodi: [{etichetta, id?, gruppo?, peso?}], archi: [{da, a, peso?}]}: cose collegate tra loro (idee, persone, file, dipendenze); da e a sono id o indici dei nodi, peso fa più grande il nodo o più forte il legame; al massimo 80 nodi\n" +
       "- arena: {centro?, gruppi: [{nome, membri: [{nome, ruolo, stato: fermo | lavora | permesso | aspetta | in_coda | errore, colore?: '#rrggbb', compito?}]}]}: agenti o persone al lavoro intorno a te (è la vista delle squadre)\n" +
-      "- immagine: {percorso} di un file nella cartella di lavoro (png, jpg, gif, webp, svg)\n" +
+      "- immagine: {percorso, didascalia?, link?} di un file nella cartella di lavoro (png, jpg, gif, webp, avif, svg); per una pagina web o un pezzo di pagina prima browser_foto. link è l'indirizzo della fonte (si legge sotto la foto)\n" +
+      "- video: {percorso, didascalia?, link?, ciclo?: true} mp4, webm o mov della cartella di lavoro (per esempio scaricato con browser_scarica); parte da solo, senza audio\n" +
+      "- galleria: {elementi: [{percorso, didascalia?, link?}], colonne?}: tante immagini o video insieme (fino a 24), per esempio le ads trovate, i risultati di una ricerca, prima e dopo; si allarga di solito a tutta la riga\n" +
       "- file: {percorso, righe?: quante (max 80), evidenzia?: [testi delle righe da accendere]}\n" +
-      "- html: {html} libero, per quello che gli altri tipi non fanno. Gira isolato: niente rete, niente file esterni; CSS e JS solo inline. Sfondo scuro (#07080A), testo #E7E9EE, accento #5EEAD4, font di sistema.",
+      "- html: {html, media?: {nome: percorso}} libero, per quello che gli altri tipi non fanno: composizioni tue (foto con frecce e note sopra, confronti, schede, animazioni). Gira isolato: niente rete; CSS e JS solo inline; i file della cartella di lavoro che metti in media li usi come src=\"media:nome\" (img, video) o url(media:nome) nel CSS. Sfondo scuro (#07080A), testo #E7E9EE, accento #5EEAD4, font di sistema.\n" +
+      "Mentre il browser lavora dietro le quinte, Jarvis mette da solo sulla lavagna la vista dal vivo (id browser-dal-vivo): l'utente vede cosa fai. Toglila con lavagna_togli quando hai finito, se ingombra.",
     inputSchema: {
       type: "object",
       properties: {
-        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "file", "html"] },
+        tipo: { type: "string", enum: ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "video", "galleria", "file", "html"] },
         titolo: { type: "string" },
         sottotitolo: { type: "string", description: "Piccolo, a destra del titolo: unità, fonte, periodo." },
         dati: { type: "object", description: "Dipende dal tipo: vedi la descrizione dello strumento." },
@@ -298,6 +301,19 @@ export const STRUMENTI = [
     name: "browser_attendi",
     description: "Aspetta che nella pagina compaia un testo (fino a 30 secondi), o qualche secondo (es. una pagina che carica).",
     inputSchema: { type: "object", properties: { testo: { type: "string" }, secondi: { type: "number" } } },
+  },
+  {
+    name: "browser_foto",
+    description: "Salva una foto della pagina nella cartella di lavoro (lavagna/foto/) e ti dice il percorso, per farla vedere all'utente sulla lavagna con lavagna_metti (tipo immagine, galleria, o dentro un html con media). Senza argomenti la parte visibile; intera true tutta la pagina; con ref o testo un solo elemento (una ad, un prodotto, un post, un grafico): per mostrare tante cose trovate sul web fai una foto per ognuna e mettile in una galleria, con didascalia e link della fonte.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: elemento.ref,
+        testo: elemento.testo,
+        intera: { type: "boolean", description: "Tutta la pagina, non solo la parte visibile." },
+        nome: { type: "string", description: "Nome breve del file, es. 'ad-canva-1'." },
+      },
+    },
   },
   {
     name: "browser_mostra",

@@ -1,23 +1,28 @@
 // Lavagna: i widget che il capo mette sullo schermo intero (grafici, tabelle, note, immagini,
-// file, numeri, html libero). Una griglia di 12 colonne per 4 righe; il capo sceglie tipo e
+// video, gallerie, file, numeri, html libero, la vista dal vivo del browser). Una griglia di 12 colonne per 4 righe; il capo sceglie tipo e
 // misura, l'HUD li disegna nello stile di Jarvis.
 //
-// Sicurezza: immagini e file solo dalla cartella di lavoro (niente link simbolici che escono);
-// l'html libero gira nell'HUD dentro un iframe sandbox senza rete né accesso alla pagina.
+// Sicurezza: immagini, video e file solo dalla cartella di lavoro (niente link simbolici che
+// escono); l'html libero gira nell'HUD dentro un iframe sandbox senza rete né accesso alla pagina,
+// e vede solo i file che il capo gli dà in `media` (serviti da /lavagna/media/<id>/<n>).
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, relative, resolve, sep } from "node:path";
 import type { Widget } from "./protocollo.ts";
 
-export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "file", "html"] as const;
+export const TIPI = ["barre", "linee", "torta", "numero", "tabella", "nota", "compiti", "cronologia", "progresso", "grafo", "arena", "immagine", "video", "galleria", "file", "html", "browser"] as const;
 export type Tipo = (typeof TIPI)[number];
 
 /** Misure di partenza (colonne su 12, righe su 4) se il capo non le dice. */
 const MISURE: Record<Tipo, [number, number]> = {
   barre: [5, 4], linee: [6, 4], torta: [4, 3], numero: [3, 1], tabella: [4, 4],
-  nota: [3, 2], compiti: [4, 3], cronologia: [4, 3], progresso: [4, 1], grafo: [8, 4], arena: [12, 3], immagine: [4, 2], file: [4, 2], html: [6, 4],
+  nota: [3, 2], compiti: [4, 3], cronologia: [4, 3], progresso: [4, 1], grafo: [8, 4], arena: [12, 3], immagine: [4, 2], video: [6, 3], galleria: [12, 3], file: [4, 2], html: [6, 4], browser: [8, 4],
 };
 const MAX_WIDGET = 12;
-const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
+const IMMAGINI: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".avif": "image/avif" };
+const VIDEO: Record<string, string> = { ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime" };
+const MAX_GALLERIA = 24;
+/** Il widget della vista dal vivo del browser del capo (lo mette Jarvis, non l'agente). */
+export const ID_DAL_VIVO = "browser-dal-vivo";
 
 const testo = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
 const numeri = (v: unknown) => (Array.isArray(v) ? v.slice(0, 200).map((x) => Number(x)).map((x) => (Number.isFinite(x) ? x : 0)) : []);
@@ -38,10 +43,16 @@ const STATI_COMPITO = ["da_fare", "in_corso", "fatto", "bloccato"];
 const STATI_MEMBRO = ["fermo", "lavora", "permesso", "aspetta", "in_coda", "errore"];
 const colore = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim() : undefined);
 
+/** Didascalia e link della fonte (solo http e https: nell'HUD si legge, non si apre). */
+function didascalia(d: Record<string, unknown>) {
+  const link = typeof d.link === "string" && /^https?:\/\/[^\s]+$/i.test(d.link.trim()) ? d.link.trim().slice(0, 400) : undefined;
+  return { didascalia: d.didascalia ? corto(d.didascalia, 160) : undefined, link };
+}
+
 export class Lavagna {
   private widget: Widget[] = [];
-  /** id -> percorso vero dell'immagine, servita da /lavagna/immagine/<id> */
-  private immagini = new Map<string, string>();
+  /** id -> percorsi veri dei file del widget, serviti da /lavagna/media/<id>/<n> */
+  private media = new Map<string, string[]>();
   private versione = 0;
 
   constructor(private cartella: string, private cambiata: (w: Widget[]) => void) {}
@@ -55,6 +66,13 @@ export class Lavagna {
     const dati = (typeof a.dati === "object" && a.dati !== null ? a.dati : {}) as Record<string, unknown>;
     const id = testo(a.id, 40).replace(/[^\w-]/g, "") || `w${++this.versione}`;
     const [w0, h0] = MISURE[tipo];
+    // se i dati nuovi sono sbagliati il widget di prima resta com'era, con i suoi file
+    const mediaPrima = this.media.get(id);
+    let datiNuovi: Record<string, unknown>;
+    try { datiNuovi = this.datiPer(tipo, dati, id); } catch (e) {
+      if (mediaPrima) this.media.set(id, mediaPrima); else this.media.delete(id);
+      throw e;
+    }
     const w: Widget = {
       id, tipo,
       titolo: testo(a.titolo, 120),
@@ -62,7 +80,7 @@ export class Lavagna {
       larghezza: intero(a.larghezza, 2, 12, w0),
       altezza: intero(a.altezza, 1, 4, h0),
       centro: a.centro === true ? true : undefined,
-      dati: this.datiPer(tipo, dati, id),
+      dati: datiNuovi,
     };
     const i = this.widget.findIndex((x) => x.id === id);
     // uno solo in evidenza alla volta
@@ -76,7 +94,7 @@ export class Lavagna {
   togli(id: string, avvisa = true) {
     const prima = this.widget.length;
     this.widget = this.widget.filter((w) => w.id !== id);
-    this.immagini.delete(id);
+    this.media.delete(id);
     if (avvisa && prima !== this.widget.length) this.cambiata(this.widget);
     return prima !== this.widget.length;
   }
@@ -85,16 +103,28 @@ export class Lavagna {
   pulisci() {
     const c = this.widget.length > 0;
     this.widget = [];
-    this.immagini.clear();
+    this.media.clear();
     if (c) this.cambiata(this.widget);
     return c;
   }
 
-  /** File di un widget immagine, per la rotta HTTP. */
-  immagine(id: string): { percorso: string; tipo: string } | null {
-    const p = this.immagini.get(id);
+  /** Il file n di un widget (immagine, video, galleria, html), per la rotta HTTP. */
+  file(id: string, n = 0): { percorso: string; tipo: string } | null {
+    const p = this.media.get(id)?.[n];
     if (!p || !existsSync(p)) return null;
-    return { percorso: p, tipo: IMMAGINI[extname(p).toLowerCase()] ?? "application/octet-stream" };
+    const e = extname(p).toLowerCase();
+    return { percorso: p, tipo: IMMAGINI[e] ?? VIDEO[e] ?? "application/octet-stream" };
+  }
+
+  /** Un'immagine o un video della cartella di lavoro, registrato come file n del widget. */
+  private registra(id: string, percorso: unknown, n: number, ammessi: Record<string, string>) {
+    const { vero, rel } = this.dentro(testo(percorso, 400));
+    const e = extname(vero).toLowerCase();
+    if (!ammessi[e]) throw new Error(`${rel}: ${ammessi === VIDEO ? "video mp4, webm o mov" : "immagini png, jpg, gif, webp, avif o svg"}`);
+    const lista = this.media.get(id) ?? [];
+    lista[n] = vero;
+    this.media.set(id, lista);
+    return { src: `/lavagna/media/${id}/${n}?v=${++this.versione}`, percorso: rel, video: ammessi === VIDEO };
   }
 
   /** Percorso dentro la cartella di lavoro, seguendo i link simbolici. */
@@ -193,20 +223,42 @@ export class Lavagna {
         }).filter((g) => g.membri.length);
         return { centro: corto(d.centro ?? "Jarvis", 24), gruppi };
       }
-      case "immagine": {
-        const { vero, rel } = this.dentro(testo(d.percorso, 400));
-        if (!IMMAGINI[extname(vero).toLowerCase()]) throw new Error("immagini: png, jpg, gif, webp o svg");
-        this.immagini.set(id, vero);
-        return { src: `/lavagna/immagine/${id}?v=${++this.versione}`, percorso: rel };
+      case "immagine":
+      case "video": {
+        this.media.delete(id);
+        const m = this.registra(id, d.percorso, 0, tipo === "video" ? VIDEO : IMMAGINI);
+        return { src: m.src, percorso: m.percorso, ...didascalia(d), ...(tipo === "video" ? { ciclo: d.ciclo !== false } : {}) };
       }
+      case "galleria": {
+        this.media.delete(id);
+        const lista = Array.isArray(d.elementi) ? d.elementi.slice(0, MAX_GALLERIA) : [];
+        if (!lista.length) throw new Error("servono dati.elementi: [{percorso, didascalia?, link?}]");
+        const elementi = lista.map((v, n) => {
+          const o = (typeof v === "string" ? { percorso: v } : v ?? {}) as Record<string, unknown>;
+          const vid = !!VIDEO[extname(testo(o.percorso, 400)).toLowerCase()];
+          const m = this.registra(id, o.percorso, n, vid ? VIDEO : IMMAGINI);
+          return { src: m.src, percorso: m.percorso, video: vid, ...didascalia(o) };
+        });
+        return { elementi, colonne: d.colonne === undefined ? undefined : intero(d.colonne, 1, 6, 3) };
+      }
+      case "browser":
+        return { src: "/lavagna/dal-vivo", azione: corto(d.azione, 80) };
       case "file": {
         const { vero, rel } = this.dentro(testo(d.percorso, 400));
         const righe = intero(d.righe, 1, 80, 30);
         const contenuto = readFileSync(vero, "utf8").slice(0, 12000).split("\n").slice(0, righe).join("\n");
         return { percorso: rel, contenuto, evidenzia: stringhe(d.evidenzia, 200).slice(0, 10) };
       }
-      case "html":
-        return { html: testo(d.html, 60000) };
+      case "html": {
+        // i file dati in media si usano nell'html come "media:nome" (img, video, sfondi css)
+        this.media.delete(id);
+        const media = (typeof d.media === "object" && d.media !== null ? Object.entries(d.media as Record<string, unknown>) : []).slice(0, MAX_GALLERIA);
+        const url = new Map(media.map(([nome, percorso], n) => {
+          const vid = !!VIDEO[extname(testo(percorso, 400)).toLowerCase()];
+          return [nome.replace(/[^\w-]/g, ""), this.registra(id, percorso, n, vid ? VIDEO : IMMAGINI).src] as const;
+        }));
+        return { html: testo(d.html, 60000).replace(/media:([\w-]+)/g, (t, nome: string) => url.get(nome) ?? t) };
+      }
     }
   }
 }
