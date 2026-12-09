@@ -1,8 +1,8 @@
 // La voce di Jarvis: genera frase per frase (in ordine) e suona mentre l'agente scrive ancora.
 import type { Config } from "../config.ts";
 import { installato } from "../modelli.ts";
-import { interrompi as zittisci, suona } from "./altoparlante.ts";
-import { allineaParole, stimaParole } from "./audio.ts";
+import { interrompi as zittisci, prossimoInizio, suona } from "./altoparlante.ts";
+import { durataStimata, ParoleInFlusso, voceIn } from "./audio.ts";
 import type { Clip } from "./audio.ts";
 import { Frasi } from "./frasi.ts";
 import { perLaVoce } from "./leggibile.ts";
@@ -22,40 +22,75 @@ export class Voce {
 
   /** La lingua delle regole di `perLaVoce` (ore, numeri, simboli detti a parole). */
   private lingua = "it";
-  private constructor(private motore: Motore, readonly avviso?: string) {}
+  /** Mentre il motore nuovo si carica (Qwen ci mette secondi): le frasi lo aspettano, mai con la voce vecchia. */
+  private cambio: Promise<void> | null = null;
+  /** Secondi veri su secondi stimati delle ultime frasi in streaming: le parole stimate seguono il ritmo della voce. */
+  private ritmo = 1;
+  private constructor(private motore: Motore, public avviso?: string) {}
 
   get nome() { return this.motore.nome; }
 
   static async crea(c: Config, cartellaModelli: string): Promise<Voce> {
-    const v = await Voce.scegli(c, cartellaModelli);
+    const { motore, avviso } = await Voce.scegli(c, cartellaModelli);
+    const v = new Voce(motore, avviso);
     v.lingua = c.lingua;
+    console.log(`voce: ${motore.nome}`);
     return v;
   }
 
-  private static async scegli(c: Config, cartellaModelli: string): Promise<Voce> {
+  /**
+   * Cambia motore sul posto. Da subito tace e chiude il vecchio; quello che va detto intanto aspetta il
+   * nuovo, così la prima risposta ha già la voce scelta. Restituisce l'avviso, se si è tornati al sistema.
+   */
+  cambia(c: Config, cartellaModelli: string): Promise<string | undefined> {
+    this.interrompi();
+    this.cache.clear();
+    this.ritmo = 1;
+    this.lingua = c.lingua;
+    const prima = this.cambio ?? Promise.resolve();
+    const fatto: Promise<void> = prima.then(async () => {
+      this.chiudiMotore(this.motore);
+      // più cambi di fila (si provano le voci): si carica solo l'ultimo
+      if (this.cambio !== fatto) return;
+      const { motore, avviso } = await Voce.scegli(c, cartellaModelli);
+      // nel frattempo è arrivato un altro cambio: questo motore non serve già più
+      if (this.cambio !== fatto) { this.chiudiMotore(motore); return; }
+      this.motore = motore;
+      this.avviso = avviso;
+      console.log(`voce: ${motore.nome}`);
+    });
+    this.cambio = fatto;
+    return fatto.then(() => { if (this.cambio === fatto) this.cambio = null; return this.avviso; });
+  }
+
+  private chiusi = new WeakSet<Motore>();
+  private chiudiMotore(m: Motore) { if (!this.chiusi.has(m)) { this.chiusi.add(m); m.chiudi?.(); } }
+
+  private static async scegli(c: Config, cartellaModelli: string): Promise<{ motore: Motore; avviso?: string }> {
     let avviso: string | undefined;
     try {
       if (c.voce === "kokoro") {
-        if (installato("kokoro")) return new Voce(await motoreKokoro(c, cartellaModelli));
+        if (installato("kokoro")) return { motore: await motoreKokoro(c, cartellaModelli) };
         avviso = "Kokoro non è scaricato: uso la voce di sistema.";
       }
       if (c.voce === "supertonic") {
-        if (installato("supertonic")) return new Voce(await motoreSupertonic(c, cartellaModelli));
+        if (installato("supertonic")) return { motore: await motoreSupertonic(c, cartellaModelli) };
         avviso = "Supertonic non è scaricato: uso la voce di sistema.";
       }
       if (c.voce === "qwen") {
-        if (qwenInstallato(cartellaModelli, voceCreata(c.qwen.voce) ? "create" : "voci")) return new Voce(await motoreQwen(c, cartellaModelli));
+        if (qwenInstallato(cartellaModelli, voceCreata(c.qwen.voce) ? "create" : "voci")) return { motore: await motoreQwen(c, cartellaModelli) };
         avviso = "La voce Qwen non è installata: uso la voce di sistema.";
       }
-      if (c.voce === "elevenlabs") return new Voce(await motoreElevenLabs(c));
+      if (c.voce === "elevenlabs") return { motore: await motoreElevenLabs(c) };
     } catch (e) {
       avviso = `${c.voce}: ${e instanceof Error ? e.message : e}. Uso la voce di sistema.`;
     }
-    return new Voce(await motoreSistema(c), avviso);
+    return { motore: await motoreSistema(c), avviso };
   }
 
   /** Genera in anticipo le frasi fisse (cortesia), così partono subito. */
   async prepara(frasi: string[]) {
+    if (this.cambio) await this.cambio;
     // in streaming la prima voce esce in pochi decimi di secondo: prepararle occuperebbe solo il modello
     if (this.motore.flusso) return;
     for (const f of frasi) if (!this.cache.has(f)) this.cache.set(f, await this.motore.genera(f));
@@ -65,12 +100,18 @@ export class Voce {
   clip(testo: string): Promise<Clip> { return this.genera(testo); }
 
   private async genera(testo: string) {
+    if (this.cambio) await this.cambio;
     return this.cache.get(testo) ?? this.motore.genera(perLaVoce(testo, this.lingua));
   }
 
   /** Mette una frase in coda. La generazione parte subito; la riproduzione rispetta l'ordine. */
   dici(testo: string): Promise<void> {
     if (this.sospese) { this.sospese.push(testo); return Promise.resolve(); }
+    if (this.cambio) {
+      // le frasi che arrivano durante il cambio ripartono, in ordine, quando il motore nuovo c'è
+      const mio = this.turno;
+      return this.cambio.then(() => { if (mio === this.turno) return this.dici(testo); });
+    }
     const ora = performance.now();
     this.inCoda = this.inCoda.filter((e) => e.fine === undefined || e.fine > ora);
     const voce = { testo } as { testo: string; fine?: number };
@@ -89,31 +130,47 @@ export class Voce {
     return fatto;
   }
 
-  /** Motori in streaming: ogni pezzo suona appena esce; l'HUD ha subito la frase con le parole stimate. */
+  /**
+   * Motori in streaming: ogni pezzo suona appena esce. A ogni pezzo le parole si riallineano
+   * all'audio arrivato (`ParoleInFlusso`): Qwen genera più in fretta di quanto parla, quindi quando
+   * una parola suona i suoi tempi sono già quelli veri. La stima sulle sole sillabe sbagliava di 450 ms.
+   */
   private diciAPezzi(testo: string, voce: { fine?: number }): Promise<void> {
     const mio = this.turno;
     const pezzi = inAnticipo(this.motore.flusso!(perLaVoce(testo, this.lingua)));
     const fatto = this.coda.then(async () => {
-      let primo = true;
+      let allinea: ParoleInFlusso | null = null;
+      let fineAudio = 0, detto = 0; // ms (orologio locale) e secondi di audio già mandati
+      const buchi: { a: number; ms: number }[] = []; // pezzi arrivati tardi: la frase si ferma lì
+      const conBuchi = (p: { w: string; t: number }[]) => p.map((x) => ({ w: x.w, t: x.t + buchi.filter((b) => b.a <= x.t + 1e-3).reduce((n, b) => n + b.ms / 1000, 0) }));
       const tutti: Float32Array[] = [];
       let rate = 24000;
       try {
         for await (const c of pezzi) {
           if (mio !== this.turno) return;
-          if (primo) {
+          rate = c.rate;
+          tutti.push(c.samples);
+          if (!allinea) {
+            allinea = new ParoleInFlusso(testo, c.rate, durataStimata(testo) * this.ritmo);
             this.dette.push({ testo, quando: Date.now() });
             if (this.dette.length > 20) this.dette.shift();
-            voce.fine = await suona(c, testo, { parole: stimaParole(testo, durataStimata(testo)) });
-            primo = false;
-          } else voce.fine = await suona(c, testo, { segue: true });
-          tutti.push(c.samples); rate = c.rate;
+            fineAudio = voce.fine = await suona(c, testo, { parole: allinea.aggiungi(c.samples) });
+          } else {
+            // arrivato tardi: la voce si ferma un momento, e le parole da qui in poi con lei
+            const buco = prossimoInizio() - fineAudio;
+            if (buco > 20) buchi.push({ a: detto, ms: buco });
+            fineAudio = voce.fine = await suona(c, testo, { segue: true, parole: conBuchi(allinea.aggiungi(c.samples)) });
+          }
+          detto += c.samples.length / c.rate;
         }
-        // finita: le parole allineate all'audio intero, ora che c'è tutto
-        if (!primo && mio === this.turno) {
+        // finita: le parole allineate all'audio intero, e il ritmo di questa voce per la prossima frase
+        if (allinea && mio === this.turno) {
+          await suona({ samples: new Float32Array(0), rate }, testo, { segue: true, parole: conBuchi(allinea.aggiungi(new Float32Array(0), true)) });
           const intero = new Float32Array(tutti.reduce((n, x) => n + x.length, 0));
           let o = 0;
           for (const x of tutti) { intero.set(x, o); o += x.length; }
-          await suona({ samples: new Float32Array(0), rate }, testo, { segue: true, parole: allineaParole(testo, intero, rate) });
+          const v = voceIn(intero, rate);
+          if (v) this.ritmo = Math.min(2, Math.max(0.5, 0.6 * this.ritmo + 0.4 * ((v.a - v.da) / durataStimata(testo))));
         }
       } catch (e) { console.error("voce:", e); }
       finally { await pezzi.return?.(undefined); }
@@ -122,7 +179,7 @@ export class Voce {
     return fatto;
   }
 
-  chiudi() { this.motore.chiudi?.(); }
+  chiudi() { this.chiudiMotore(this.motore); }
 
   /** Per lo streaming dell'agente: aggiungi pezzi di testo, poi fine(). */
   streaming() {
@@ -167,11 +224,6 @@ export class Voce {
 
   /** Quello che restava da dire non serve più (un comando nuovo, o lo stop). */
   lasciaSospese() { this.sospese = null; }
-}
-
-/** Circa 5,5 sillabe al secondo: basta per accendere le parole finché non si sa la durata vera. */
-function durataStimata(testo: string) {
-  return Math.max(0.5, (testo.match(/[aeiouàèéìòóùy]+/gi) ?? []).length / 5.5);
 }
 
 /** Comincia subito a consumare il generatore (la generazione non aspetta il suo turno di parlare). */

@@ -6,7 +6,7 @@
 //   server -> qui:  P = PCM Int16 LE mono 24 kHz da suonare
 //                   S = zitto subito (svuota la coda)
 //                   M = microfono acceso (1) o spento (0)
-//   qui -> server:  R = pronto (JSON con rate e canali dell'ingresso)
+//   qui -> server:  R = pronto (JSON con rate e canali dell'ingresso, e `uscita`: latenza dell'altoparlante in secondi)
 //                   A = frame del microfono già ripulito: 512 campioni Int16 LE mono 16 kHz
 //                   E = errore (testo)
 // Esce quando stdin si chiude.
@@ -102,7 +102,9 @@ do {
     errore("avvio audio fallito: \(error.localizedDescription)")
     exit(2)
 }
-let pronto = "{\"rate\":\(Int(formatoIn.sampleRate)),\"canali\":\(formatoIn.channelCount)}"
+// quanto ci mette l'audio scritto ad arrivare all'altoparlante: l'HUD accende le parole con quel ritardo
+let latenza = max(0, motore.outputNode.presentationLatency) + Double(motore.outputNode.outputFormat(forBus: 0).sampleRate > 0 ? 512 / motore.outputNode.outputFormat(forBus: 0).sampleRate : 0.01)
+let pronto = "{\"rate\":\(Int(formatoIn.sampleRate)),\"canali\":\(formatoIn.channelCount),\"uscita\":\(String(format: "%.3f", latenza))}"
 scrivi("R", pronto.data(using: .utf8)!)
 
 func leggi(_ n: Int) -> Data? {

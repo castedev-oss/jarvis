@@ -1,6 +1,6 @@
 // Tempi delle parole allineati all'audio: silenzio prima, pause alla punteggiatura, sillabe nel parlato.
 import { expect, test } from "bun:test";
-import { allineaParole, stimaParole } from "./audio.ts";
+import { allineaParole, ParoleInFlusso, stimaParole, voceIn } from "./audio.ts";
 
 const RATE = 16000;
 /** Una "parola" finta: un tono lungo 0,15 s per sillaba; il resto silenzio. */
@@ -35,4 +35,25 @@ test("una virgola senza pausa non sposta le parole dopo", () => {
 
 test("senza voce torna alla stima", () => {
   expect(allineaParole("ciao a tutti", new Float32Array(RATE), RATE)).toEqual(stimaParole("ciao a tutti", 1));
+});
+
+test("in streaming: il silenzio iniziale e la pausa già arrivati contano subito, a frase finita come allineaParole", () => {
+  const s = clip([{ zitto: 0.4 }, { tono: 0.3 }, { tono: 0.15 }, { zitto: 0.5 }, { tono: 0.15 }, { tono: 0.3 }, { zitto: 0.6 }]);
+  const testo = "uno due, tre quattro.";
+  // il ritmo previsto è sbagliato apposta (il doppio): conta quello che è arrivato
+  const f = new ParoleInFlusso(testo, RATE, 1.8);
+  const primo = f.aggiungi(s.subarray(0, Math.round(0.6 * RATE)));
+  expect(Math.abs(primo[0]!.t - 0.4)).toBeLessThan(0.03);
+  const meta = f.aggiungi(s.subarray(Math.round(0.6 * RATE), Math.round(1.45 * RATE)));
+  // la pausa dopo la virgola è arrivata: "tre" parte dopo di lei
+  expect(Math.abs(meta[2]!.t - 1.35)).toBeLessThan(0.05);
+  const fine = f.aggiungi(s.subarray(Math.round(1.45 * RATE)), true);
+  expect(fine).toEqual(allineaParole(testo, s, RATE));
+});
+
+test("voceIn trova dove c'è voce", () => {
+  const v = voceIn(clip([{ zitto: 0.4 }, { tono: 0.45 }, { zitto: 0.3 }]), RATE)!;
+  expect(Math.abs(v.da - 0.4)).toBeLessThan(0.02);
+  expect(Math.abs(v.a - 0.85)).toBeLessThan(0.02);
+  expect(voceIn(new Float32Array(RATE), RATE)).toBeNull();
 });

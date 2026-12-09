@@ -62,7 +62,11 @@ export class VoceIO extends EventEmitter<Eventi> {
         const dati = b.slice(i + 5, i + 5 + n);
         i += 5 + n;
         if (tipo === "A") this.emit("pcm", new Int16Array(dati.buffer, 0, dati.length >> 1));
-        else if (tipo === "R") this.emit("pronto", new TextDecoder().decode(dati));
+        else if (tipo === "R") {
+          const t = new TextDecoder().decode(dati);
+          try { const u = Number(JSON.parse(t).uscita); if (u >= 0 && u < 1) this.latenza = u; } catch {}
+          this.emit("pronto", t);
+        }
         else if (tipo === "E") console.error(`jarvis-audio: ${new TextDecoder().decode(dati)}`);
       }
       this.resto = b.slice(i);
@@ -82,6 +86,8 @@ export class VoceIO extends EventEmitter<Eventi> {
 
   mic(acceso: boolean) { this.manda("M", new Uint8Array([acceso ? 1 : 0])); }
   /** PCM Int16 mono a 24 kHz: va in coda dopo quello già mandato. */
+  /** Secondi tra la scrittura e l'altoparlante (dal sistema; 0 finché non si sa). */
+  latenza = 0;
   suona(pcm: Int16Array) { this.manda("P", new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)); }
   zitto() { this.manda("S"); }
 }

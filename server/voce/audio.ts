@@ -169,3 +169,66 @@ export function allineaParole(testo: string, s: Float32Array, rate: number) {
     return { w, t };
   });
 }
+
+/** Secondi di voce stimati dalle sillabe (circa 5,5 al secondo), prima di sapere il ritmo vero. */
+export function durataStimata(testo: string) {
+  return Math.max(0.5, (testo.match(/[aeiouàèéìòóùy]+/gi) ?? []).length / 5.5);
+}
+
+/** Dove c'è voce in una clip (secondi): dal primo all'ultimo tratto sopra la soglia di `allineaParole`. */
+export function voceIn(s: Float32Array, rate: number): { da: number; a: number } | null {
+  const passo = Math.round(rate / 100), n = Math.floor(s.length / passo);
+  if (!n) return null;
+  const db: number[] = [];
+  for (let f = 0; f < n; f++) {
+    let e = 0;
+    for (let i = f * passo; i < (f + 1) * passo; i++) e += s[i]! * s[i]!;
+    db.push(10 * Math.log10(e / passo + 1e-10));
+  }
+  const picco = [...db].sort((a, b) => a - b)[Math.floor(db.length * 0.95)]!;
+  const soglia = Math.max(-50, picco - 30);
+  const primo = db.findIndex((x) => x > soglia);
+  if (primo < 0 || picco < -45) return null;
+  let ultimo = db.length - 1;
+  while (ultimo > primo && db[ultimo]! <= soglia) ultimo--;
+  return { da: primo / 100, a: (ultimo + 1) / 100 };
+}
+
+/**
+ * Parole di una frase che arriva a pezzi (voci in streaming). A ogni pezzo si allinea l'audio
+ * arrivato più un pezzo finto per quello che manca (rumore al livello della voce, lungo quanto
+ * dice il ritmo misurato): le pause già sentite si abbinano alla punteggiatura come in
+ * `allineaParole`, il resto si spalma sulle sillabe. A frase finita è proprio `allineaParole`.
+ */
+export class ParoleInFlusso {
+  private pezzi: Float32Array[] = [];
+  private n = 0;
+  constructor(private testo: string, private rate: number, private secondiPrevisti: number) {}
+
+  aggiungi(s: Float32Array, finita = false) {
+    if (s.length) { this.pezzi.push(s); this.n += s.length; }
+    const arrivato = new Float32Array(this.n);
+    let o = 0;
+    for (const p of this.pezzi) { arrivato.set(p, o); o += p.length; }
+    if (finita) return allineaParole(this.testo, arrivato, this.rate);
+    const v = voceIn(arrivato, this.rate);
+    const detto = v ? v.a - v.da : 0;
+    // quanto manca: almeno un po', anche se il ritmo previsto è già passato (la frase non è finita)
+    const manca = Math.max(0.3, this.secondiPrevisti - detto);
+    const finto = new Float32Array(Math.round(manca * this.rate));
+    // il livello della voce già sentita; senza voce ancora, uno qualunque (conta solo che sia voce)
+    let e = 0, k = 0;
+    if (v) for (let i = Math.floor(v.da * this.rate); i < Math.min(arrivato.length, v.a * this.rate); i++) { e += arrivato[i]! ** 2; k++; }
+    const ampiezza = k ? Math.sqrt(e / k) * 1.4 : 0.1;
+    let seme = 12345;
+    for (let i = 0; i < finto.length; i++) { seme = (seme * 1103515245 + 12345) & 0x7fffffff; finto[i] = ((seme / 0x7fffffff) * 2 - 1) * ampiezza; }
+    // le pause in coda a quello che è arrivato si chiudono col finto: non sono ancora pause vere
+    const fine = v ? Math.min(arrivato.length, Math.round(v.a * this.rate)) : 0;
+    const tutto = new Float32Array(fine + finto.length);
+    tutto.set(arrivato.subarray(0, fine));
+    tutto.set(finto, fine);
+    // senza voce ancora, il silenzio arrivato sta davanti
+    if (!v) { const x = new Float32Array(arrivato.length + finto.length); x.set(finto, arrivato.length); return allineaParole(this.testo, x, this.rate); }
+    return allineaParole(this.testo, tutto, this.rate);
+  }
+}

@@ -265,7 +265,7 @@ console.log(`jarvis: in ascolto su http://${server.hostname}:${server.port}`);
 
 // ---------------- voce, orecchie, capo, operai ----------------
 
-let voce = await Voce.crea(config, p.modelli);
+const voce = await Voce.crea(config, p.modelli);
 console.log(`voce: ${voce.nome}${voce.avviso ? ` (${voce.avviso})` : ""}`);
 if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
 /** Le frasi da avere pronte: cortesia e risposte brevi della personalità. */
@@ -825,7 +825,7 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await scarica(c.id as IdModello);
         if (!orecchie.pronte && !orecchie.mancanti().length) await avviaOrecchie();
         const serveA = c.id === "qwen-voci" || c.id === "qwen-create" ? "qwen" : c.id;
-        if (config.voce === serveA) { voce.interrompi(); voce.chiudi(); voce = await Voce.crea(config, p.modelli); }
+        if (config.voce === serveA) void voce.cambia(config, p.modelli);
       } catch (e) { console.error("download:", e); }
       rispondi(infoImpostazioni());
       break;
@@ -885,11 +885,11 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
       config = applica(c.modifiche ?? {});
       scriviConfig(config);
       if (prima.voce !== config.voce || prima.velocita !== config.velocita || prima.kokoro.voce !== config.kokoro.voce || prima.supertonic.voce !== config.supertonic.voce || prima.qwen.voce !== config.qwen.voce || prima.sistema.voce !== config.sistema.voce || prima.elevenlabs.voce !== config.elevenlabs.voce) {
-        voce.interrompi();
-        voce.chiudi();
-        voce = await Voce.crea(config, p.modelli);
-        if (voce.avviso) invia({ t: "avviso", testo: voce.avviso });
-        void voce.prepara(daPreparare()).catch(() => {});
+        // sul posto: quello che si dice mentre il motore nuovo si carica aspetta lui, non la voce vecchia
+        void voce.cambia(config, p.modelli).then((avviso) => {
+          if (avviso) invia({ t: "avviso", testo: avviso });
+          void voce.prepara(daPreparare()).catch(() => {});
+        });
       }
       // personalità nuova: le frasi di cortesia si preparano subito, lo stile va col prossimo comando
       if (prima.personalita !== config.personalita) void voce.prepara(daPreparare()).catch(() => {});

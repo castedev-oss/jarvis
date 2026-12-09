@@ -9,6 +9,8 @@ import { invia } from "../bus.ts";
 import { aInt16, allineaParole, analizza, ricampiona, type Clip } from "./audio.ts";
 
 const RATE = 24000;
+/** JARVIS_MUTO=1: tutto come al solito (frasi, tempi, HUD), ma niente audio. Per le prove. */
+const MUTO = process.env.JARVIS_MUTO === "1";
 const BUFFER_SECONDI = 30;
 
 type Eventi = { inizio: []; fine: [] };
@@ -56,8 +58,15 @@ export function sovrapposizione(da: number, a: number) {
  * Mette in coda una clip; restituisce quando finirà di suonare (ms, orologio locale).
  * Voci in streaming: il primo pezzo porta `parole` stimate, gli altri hanno `segue` (e l'ultimo, vuoto, le parole giuste).
  */
-/** JARVIS_MUTO=1: tutto come al solito (frasi, tempi, HUD), ma niente audio. Per le prove. */
-const MUTO = process.env.JARVIS_MUTO === "1";
+
+/**
+ * Quando partirebbe adesso una clip messa in coda (ms, performance.now): dopo quello che suona già,
+ * o subito più la latenza dell'uscita (con quella l'HUD accende le parole quando si sentono).
+ */
+export function prossimoInizio(ora = performance.now()) {
+  const io = MUTO ? null : voceIO();
+  return Math.max(ora + 30 + (io?.latenza ?? 0) * 1000, fineLinea);
+}
 
 export async function suona(clip: Clip, testo: string, opz: { segue?: boolean; parole?: { w: string; t: number }[] } = {}) {
   // su macOS la voce passa da jarvis-audio: è lo stesso motore del microfono, così l'eco si toglie
@@ -67,7 +76,7 @@ export async function suona(clip: Clip, testo: string, opz: { segue?: boolean; p
   const s = ricampiona(clip.samples, clip.rate, RATE);
   const durata = s.length / RATE;
   const ora = performance.now();
-  const inizio = Math.max(ora + 30, fineLinea);
+  const inizio = prossimoInizio(ora);
   fineLinea = inizio + durata * 1000;
   registraSuonato(inizio, fineLinea);
 
@@ -104,7 +113,7 @@ export function interrompi() {
   generazione++;
   const ora = performance.now();
   for (const i of suonato) if (i.a > ora) i.a = Math.max(i.da, ora);
-  voceIO()?.zitto();
+  if (!MUTO) voceIO()?.zitto();
   if (handle && pv) { pv.stop(handle); pv.delete(handle); handle = null; }
   fineLinea = 0;
   if (timerFine) clearTimeout(timerFine);
