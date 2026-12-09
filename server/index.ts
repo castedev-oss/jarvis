@@ -876,7 +876,8 @@ async function comando(c: Comando, rispondi: (m: object) => void) {
         await scarica(c.id as IdModello);
         if (!orecchie.pronte && !orecchie.mancanti().length) await avviaOrecchie();
         const serveA = c.id === "qwen-voci" || c.id === "qwen-create" ? "qwen" : c.id;
-        if (config.voce === serveA) void voce.cambia(config, p.modelli);
+        // il passo del download finisce quando la voce nuova è pronta: la prova dopo parla già con lei
+        if (config.voce === serveA) await voce.cambia(config, p.modelli);
       } catch (e) { console.error("download:", e); }
       rispondi(infoImpostazioni());
       break;

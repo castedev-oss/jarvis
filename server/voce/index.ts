@@ -9,6 +9,9 @@ import { perLaVoce } from "./leggibile.ts";
 import { motoreElevenLabs, motoreKokoro, motoreQwen, motoreSistema, motoreSupertonic, type Motore } from "./motori.ts";
 import { qwenInstallato, voceCreata } from "./qwen.ts";
 
+/** Quanto una frase aspetta la voce nuova che si sta caricando prima di uscire con quella di prima (ms). */
+export const ATTESA_CAMBIO = 3000;
+
 export class Voce {
   private coda: Promise<unknown> = Promise.resolve();
   private turno = 0;
@@ -22,7 +25,11 @@ export class Voce {
 
   /** La lingua delle regole di `perLaVoce` (ore, numeri, simboli detti a parole). */
   private lingua = "it";
-  /** Mentre il motore nuovo si carica (Qwen ci mette secondi): le frasi lo aspettano, mai con la voce vecchia. */
+  /**
+   * Mentre il motore nuovo si carica (Qwen ci mette secondi, la prima volta dopo il download anche un minuto):
+   * ogni frase lo aspetta al massimo `ATTESA_CAMBIO`, poi esce con la voce di prima. Così niente frasi
+   * vecchie tenute da parte e dette tutte insieme alla chiamata dopo.
+   */
   private cambio: Promise<void> | null = null;
   /** Secondi veri su secondi stimati delle ultime frasi in streaming: le parole stimate seguono il ritmo della voce. */
   private ritmo = 1;
@@ -44,19 +51,21 @@ export class Voce {
    */
   cambia(c: Config, cartellaModelli: string): Promise<string | undefined> {
     this.interrompi();
-    this.cache.clear();
     this.ritmo = 1;
     this.lingua = c.lingua;
     const prima = this.cambio ?? Promise.resolve();
     const fatto: Promise<void> = prima.then(async () => {
-      this.chiudiMotore(this.motore);
       // più cambi di fila (si provano le voci): si carica solo l'ultimo
       if (this.cambio !== fatto) return;
       const { motore, avviso } = await Voce.scegli(c, cartellaModelli);
       // nel frattempo è arrivato un altro cambio: questo motore non serve già più
       if (this.cambio !== fatto) { this.chiudiMotore(motore); return; }
+      // il vecchio si chiude quando ha finito le frasi che stava dicendo
+      const vecchio = this.motore;
       this.motore = motore;
       this.avviso = avviso;
+      this.cache.clear();
+      void this.coda.then(() => this.chiudiMotore(vecchio), () => this.chiudiMotore(vecchio));
       console.log(`voce: ${motore.nome}`);
     });
     this.cambio = fatto;
@@ -100,17 +109,16 @@ export class Voce {
   clip(testo: string): Promise<Clip> { return this.genera(testo); }
 
   private async genera(testo: string) {
-    if (this.cambio) await this.cambio;
     return this.cache.get(testo) ?? this.motore.genera(perLaVoce(testo, this.lingua));
   }
 
   /** Mette una frase in coda. La generazione parte subito; la riproduzione rispetta l'ordine. */
-  dici(testo: string): Promise<void> {
+  dici(testo: string, senzaAttesa = false): Promise<void> {
     if (this.sospese) { this.sospese.push(testo); return Promise.resolve(); }
-    if (this.cambio) {
-      // le frasi che arrivano durante il cambio ripartono, in ordine, quando il motore nuovo c'è
+    if (this.cambio && !senzaAttesa) {
+      // durante il cambio la frase aspetta il motore nuovo, ma poco: poi esce con quello di prima
       const mio = this.turno;
-      return this.cambio.then(() => { if (mio === this.turno) return this.dici(testo); });
+      return Promise.race([this.cambio, Bun.sleep(ATTESA_CAMBIO)]).then(() => { if (mio === this.turno) return this.dici(testo, true); });
     }
     const ora = performance.now();
     this.inCoda = this.inCoda.filter((e) => e.fine === undefined || e.fine > ora);

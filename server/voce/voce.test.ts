@@ -53,3 +53,25 @@ test("più cambi di fila: si carica solo l'ultimo", async () => {
     expect(usate).toEqual(["qwen:ciao"]);
   } finally { V.scegli = scegli; }
 });
+
+test("se la voce nuova ci mette troppo, la frase esce con quella di prima (niente frasi tenute da parte)", async () => {
+  const usate: string[] = [], chiuso: string[] = [];
+  const V = Voce as unknown as { new (m: Motore): import("./index.ts").Voce; scegli: (c: Config) => Promise<{ motore: Motore }> };
+  const v = new V(finto("vecchia", usate, chiuso));
+  let carica!: () => void;
+  const caricata = new Promise<void>((ok) => { carica = ok; });
+  const scegli = V.scegli;
+  V.scegli = async (c) => { await caricata; return { motore: finto(c.voce, usate, chiuso) }; };
+  try {
+    const cambio = v.cambia({ voce: "qwen", lingua: "it" } as Config, "");
+    await v.dici("pronto");
+    expect(usate).toEqual(["vecchia:pronto"]);
+    expect(chiuso).toEqual([]);
+    carica();
+    await cambio;
+    await v.dici("dopo");
+    expect(usate).toEqual(["vecchia:pronto", "qwen:dopo"]);
+    await Bun.sleep(10);
+    expect(chiuso).toEqual(["vecchia"]);
+  } finally { V.scegli = scegli; }
+}, 10000);

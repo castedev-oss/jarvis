@@ -292,8 +292,8 @@ export class Direttore {
 
   private mostra() {
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
-    // a schermo intero il browser gli sta sopra: lo schermo intero resta
-    const intero = this.schermo || (this.d.config().aspetto === "schermo_intero" && !this.d.appAperta?.());
+    // con la finestra del browser aperta Jarvis resta piccolo in alto a destra (anche se era a schermo intero)
+    const intero = this.d.config().aspetto === "schermo_intero" && !this.d.appAperta?.();
     guscio({ t: "mostra", vista: intero ? "schermo" : "overlay" });
   }
 
