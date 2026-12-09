@@ -101,7 +101,8 @@ You can run the setup again from the settings.
 
 ## How to use it
 
-- **"Mostrami la memoria"** ("show me your memory"): full screen view of what it remembers (memories, procedures, days of diary, the files and the latest memory), with the sphere turning into a brain. **"Mostrami le squadre"** ("show me the teams", or "the agents"): every team with its members, their role and what they are doing.
+- **"Fai il punto"** ("give me the rundown", also "riepilogo della giornata", "com'è andata oggi"): a few sentences on what got done today, what is on the schedule tomorrow and which team members are working. Jarvis gathers the diary, the schedule and the teams for the agent itself, so the answer comes right away. It works as a habit too: "ogni mattina alle otto fai il punto" (every morning at eight, give me the rundown).
+- **"Mostrami la memoria"** ("show me your memory"): full screen view of what it remembers, with the sphere turning into a brain: the numbers (memories, procedures, days of diary), a graph of the files as point clouds linked by the words they share, and the latest memory. **"Mostrami le squadre"** ("show me the teams", or "the agents", "il quartier generale"): Jarvis in the middle and the members around it as small point clouds, each with role and task, moving while they work; the view follows the teams live.
 - **"Jarvis" on its own:** it listens for a few seconds without needing the name again. If you stay silent it answers "Sì, signore?" (or whatever fits the chosen personality). The first time after a few hours it greets you for the time of day ("Buon pomeriggio, signore") and reminds you of your next item for today, if the schedule has one.
 - **"Jarvis, ..."** with the command in the same sentence.
 - **⌥Space** works like saying the name. While Jarvis is talking or working, it stops it.
@@ -110,7 +111,7 @@ You can run the setup again from the settings.
   - on the left, the workers with the steps of their plan;
   - on the right, the conversation and the activity.
 - **Interrupting:** just talk over it. On macOS (with echo cancellation) after half a second of your voice it goes quiet and takes your sentence as a new command. Everywhere, while it is talking, "stop", "basta", "smetti", "fermo" and "aspetta" stop it even without the name.
-- **Board:** ask for numbers, comparisons or charts ("mettimelo in un grafico", put it in a chart) and Jarvis shows them full screen. It can show charts, tables, notes, to-do lists that get ticked off as work goes on, timelines, progress bars and timers that run on their own, images and files from the working folder. "Togli" or "pulisci lo schermo" brings the sphere back.
+- **Board:** ask for numbers, comparisons or charts ("mettimelo in un grafico", put it in a chart) and Jarvis shows them full screen. It can show charts, tables, notes, to-do lists that get ticked off as work goes on, timelines, progress bars and timers that run on their own, graphs of linked things, images and files from the working folder. While Jarvis explains, the panels appear one per sentence, like data piling up. "Togli" or "pulisci lo schermo" brings the sphere back.
 - **Teams:** "crea un team vendite: uno controlla le mie ads, uno scrive i post" (create a sales team: one checks my ads, one writes the posts).
   - The members stay around, each with its own memory and its own Chrome window, and they work in parallel.
   - You can talk to one directly: "chiedi a quello delle ads com'è andata la settimana" (ask the ads one how the week went).
