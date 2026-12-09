@@ -137,6 +137,8 @@ interface Dipendenze {
   chiudiApp?: () => void;
   /** Un'app di Jarvis (il browser) è aperta: Jarvis resta piccolo in alto a destra. */
   appAperta?: () => boolean;
+  /** Il turno del capo è finito (risposta scritta): il browser aperto solo per lavorare si chiude. */
+  fineTurno?: () => void;
   /** Toglie i widget della lavagna; true se c'era qualcosa. */
   pulisciLavagna?: () => boolean;
   /** Modello scelto e conto dei consumi, per il capo. */
@@ -290,7 +292,8 @@ export class Direttore {
 
   private mostra() {
     if (this.timerNascondi) clearTimeout(this.timerNascondi);
-    const intero = this.d.config().aspetto === "schermo_intero" && !this.d.appAperta?.();
+    // a schermo intero il browser gli sta sopra: lo schermo intero resta
+    const intero = this.schermo || (this.d.config().aspetto === "schermo_intero" && !this.d.appAperta?.());
     guscio({ t: "mostra", vista: intero ? "schermo" : "overlay" });
   }
 
@@ -818,6 +821,7 @@ export class Direttore {
       if (mio === this.turno) {
         this.canaleTurno = null;
         this.inCorso = false;
+        this.d.fineTurno?.();
         if (!parlando() && !this.sospeso) this.riposo();
       }
     }

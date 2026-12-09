@@ -323,6 +323,7 @@ const direttore = new Direttore({
   chiudiApp: () => void browser.chiudi(),
   // solo la finestra del capo tiene Jarvis piccolo: quelle dei membri lavorano per conto loro
   appAperta: (): boolean => browser.visibile() && browser.finestre().includes(CAPO),
+  fineTurno: () => fineTurnoBrowser(),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
   prossimo: () => agenda.prossimo(),
@@ -504,8 +505,23 @@ const sistema = new Sistema(
   (i) => invia({ t: "sistema", ...i }),
 );
 sistema.avvia();
-/** La pagina davanti all'utente: a schermo intero sulla lavagna (vista dal vivo, usabile), se no la finestra vera. */
+/** Il browser del capo sta sopra lo schermo intero (e alla fine del turno si chiude, se non serve all'utente). */
+let browserSopra = false;
+/** L'utente deve guardare o fare qualcosa nella pagina (mostra, verifica, password): resta aperta. */
+let tieniBrowser = false;
+
+/** Fine del turno: il browser aperto sopra lo schermo intero solo per lavorare si chiude, e Jarvis torna davanti. */
+function fineTurnoBrowser() {
+  if (!browserSopra || tieniBrowser || !browser.visibile() || !browser.finestre().includes(CAPO)) return;
+  void browser.chiudi(CAPO).then(() => {
+    // il browser resta acceso per i membri: Jarvis torna davanti lo stesso
+    if (browserSopra && aSchermoIntero()) { browserSopra = false; guscio({ t: "mostra", vista: "schermo" }); }
+  });
+}
+
+/** La pagina davanti all'utente: la finestra vera; dietro le quinte a schermo intero, sulla lavagna (vista dal vivo, usabile). */
 function mostraBrowser(chi: string, perche = "aspetta te"): Promise<string> {
+  if (chi === CAPO) tieniBrowser = true;
   if (chi === CAPO && browser.dietroLeQuinte() && aSchermoIntero()) {
     dalVivoTolta = false;
     vistaDalVivo(perche);
@@ -520,14 +536,25 @@ const browser: Browser = new Browser(process.env.JARVIS_BROWSER ?? join(datiApp(
     : squadre.guidatore(chi) ?? { nome: chi, colore: "#9AA0AA" }), {
   // il capo si vede nell'HUD; i membri finiscono nelle attività (lo fa già squadre)
   azione: (chi, t) => { if (chi === CAPO) { direttore.azioneBrowser(t); vistaDalVivo(t); } },
-  chiuso: (): void => { dalVivoTolta = false; togliDalVivo(); direttore.appChiusa(); },
-  // lo schermo intero coprirebbe la finestra: si chiude e Jarvis resta piccolo in alto a destra
-  mostra: () => { togliDalVivo(); guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" }); },
+  chiuso: (): void => {
+    dalVivoTolta = false; togliDalVivo(); direttore.appChiusa();
+    // era sopra lo schermo intero: Jarvis torna davanti
+    if (browserSopra) { browserSopra = false; tieniBrowser = false; if (aSchermoIntero()) guscio({ t: "mostra", vista: "schermo" }); }
+  },
+  // a schermo intero il browser gli va sopra, grande quanto lo schermo, e lo schermo intero resta;
+  // senza, Jarvis diventa piccolo in alto a destra accanto alla finestra
+  mostra: () => {
+    togliDalVivo();
+    if (aSchermoIntero()) { browserSopra = true; return; }
+    guscio({ t: "mostra", vista: "nessuna" }); guscio({ t: "mostra", vista: "overlay" });
+  },
+  sopraSchermo: () => aSchermoIntero(),
+  serveUtente: (chi) => { if (chi === CAPO) tieniBrowser = true; },
   permesso: (titolo) => direttore.chiediPermesso(titolo),
   liberi: () => modoLibero(config.modo),
-  // con lo schermo intero davanti la pagina sta sulla lavagna (vista dal vivo, usabile);
-  // senza, se l'utente è al computer, il capo apre la sua finestra; membri e operai sempre dietro
-  dietro: (chi) => config.browser !== "davanti" && (chi !== CAPO || aSchermoIntero() || !direttore.dalComputer()),
+  // se l'utente è al computer il capo apre la sua finestra (a schermo intero sopra Jarvis);
+  // dal telefono o dall'agenda dietro le quinte, e la pagina va sulla lavagna; membri e operai sempre dietro
+  dietro: (chi) => config.browser !== "davanti" && (chi !== CAPO || !direttore.dalComputer()),
   // membri e operai non hanno lo schermo: lo dicono all'agente, che lo passa al capo
   verifica: (chi) => chi === CAPO ? mostraBrowser(chi, "verifica anti-robot: tocca a te") : Promise.resolve("Sei dietro le quinte: di' a chi ti ha dato il compito che serve la verifica dell'utente."),
 });

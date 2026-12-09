@@ -33,6 +33,10 @@ export interface EventiBrowser {
   liberi?: () => boolean;
   /** lavora senza finestra finché non serve l'utente (chi fa partire Chrome) */
   dietro?: (chi: string) => boolean;
+  /** la finestra serve all'utente (guardare, accedere, una verifica): non si chiude da sola a fine turno */
+  serveUtente?: (chi: string) => void;
+  /** Jarvis è a schermo intero: la finestra del capo lo copre tutto (gli va sopra) */
+  sopraSchermo?: () => boolean;
   /** la pagina chiede una verifica anti-robot: la si mette davanti all'utente (come browser_mostra) */
   verifica?: (chi: string) => Promise<string>;
 }
@@ -247,6 +251,14 @@ export class Browser {
         const sc = screen as Screen & { availLeft?: number; availTop?: number };
         return { x: sc.availLeft ?? 0, y: sc.availTop ?? 0, w: sc.availWidth, h: sc.availHeight };
       });
+      // a schermo intero la finestra del capo, da sola, prende tutto lo schermo sopra Jarvis
+      if (this.ev.sopraSchermo?.() && pagine.length === 1 && this.schede.get(CAPO) === pagine[0]) {
+        const { windowId } = (await primo.send("Browser.getWindowForTarget")) as { windowId: number };
+        await primo.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } }).catch(() => {});
+        await primo.send("Browser.setWindowBounds", { windowId, bounds: { left: s.x, top: s.y, width: s.w, height: s.h } });
+        await primo.detach().catch(() => {});
+        return;
+      }
       const m = 16;
       const larga = Math.min(Math.max(900, s.w - Browser.SPAZIO_OVERLAY - m), s.w - 2 * m);
       const alta = s.h - 2 * m;
@@ -303,8 +315,10 @@ export class Browser {
     if (!url) throw new Error("manca l'indirizzo");
     if (!/^[a-z]+:\/\//i.test(url)) url = /^[^\s/]+\.[^\s/]+/.test(url) ? `https://${url}` : `https://duckduckgo.com/?q=${encodeURIComponent(url)}`;
     if (!/^https?:\/\//i.test(url)) throw new Error("solo indirizzi http e https");
+    // Chrome partito dietro le quinte (un membro, il telefono) ma ora l'utente è al computer: si riapre con le finestre
+    if (chi === CAPO && this.ctx && this.nascosto && this.ev.dietro && !this.ev.dietro(CAPO)) await this.inVista(CAPO, false);
     const p = await this.scheda(chi);
-    if (chi === CAPO && !this.nascosto) { this.ev.mostra(); await p.bringToFront().catch(() => {}); }
+    if (chi === CAPO && !this.nascosto) { this.ev.mostra(); await this.sistemaFinestre(); await p.bringToFront().catch(() => {}); }
     this.ev.azione(chi, `apre ${new URL(url).hostname}`);
     await p.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     await p.waitForLoadState("load", { timeout: 5000 }).catch(() => {});
@@ -670,7 +684,8 @@ export class Browser {
    * Mette le finestre davanti all'utente. Se Chrome gira senza finestre, lo riapre con le
    * finestre sulle stesse pagine (stesso profilo: accessi e cookie restano) finché non si chiude.
    */
-  async inVista(chi: string): Promise<string> {
+  async inVista(chi: string, perUtente = true): Promise<string> {
+    if (perUtente) this.ev.serveUtente?.(chi);
     if (this.ctx && this.nascosto) {
       // tutte le schede di ognuno, e quale era attiva
       const dove = [...this.tutte.entries()].map(([c, lista]) => ({ c, urls: lista.map((p) => p.url()), attiva: lista.indexOf(this.schede.get(c)!) }));
