@@ -55,6 +55,17 @@ export class Orecchie extends EventEmitter<Eventi> {
   private primoVeloce: number | null = null;
   private anticipo: { da: number; a: number; risultato: Promise<string | null> } | null = null;
   private daAnticipare = false;
+  /**
+   * Parlato che non è per noi. Fuori dalla conversazione serve il nome: se l'anticipo della voce in
+   * corso non l'ha trovato e la voce continua (gente che parla nella stanza, un video), fino a lì
+   * è già controllata. Niente altri anticipi per quella voce, e alla fine si trascrive solo la parte
+   * nuova: prima ogni pausa di 0,3 s faceva ripartire Whisper su tutta la frase, sempre più lunga.
+   */
+  private estraneoFino: number | null = null;
+  /** Le prove lo spengono per misurare la differenza. */
+  tagliaEstranei = true;
+  /** Quante trascrizioni (per le prove e il registro). */
+  trascrizioni = 0;
   private lavoro = false;
   private inVoce = false;
   private attive = false;
@@ -142,6 +153,17 @@ export class Orecchie extends EventEmitter<Eventi> {
       // l'anticipo vale se copre tutta la voce della frase (nessuna parola dopo) e parte lì vicino
       const fine = inizio + samples.length;
       const vale = anticipo && anticipo.a >= fine - RATE * 0.1 && Math.abs(anticipo.da - da) < RATE * 0.6;
+      const controllata = this.estraneoFino;
+      this.estraneoFino = null;
+      if (!vale && controllata !== null && controllata > da && this.serveNome("")) {
+        // fino a `controllata` niente nome: resta solo la parte nuova, con mezzo secondo prima
+        // (il nome può cadere a cavallo); un soffio dopo il controllo non si trascrive nemmeno
+        const da2 = Math.max(da, controllata - Math.round(RATE * 0.5));
+        if (fine - controllata < RATE * 0.3) { console.log(`orecchie: senza nome, ${((fine - da) / RATE).toFixed(1)} s lasciati`); continue; }
+        console.log(`orecchie: senza nome nei primi ${((controllata - da) / RATE).toFixed(1)} s, trascrivo solo gli ultimi ${((fine - da2) / RATE).toFixed(1)}`);
+        this.coda.push({ s: s.subarray(da2 - da), inizio: quando(da2), fine: quando(fine) });
+        continue;
+      }
       this.coda.push({ s, inizio: quando(da), fine: quando(fine), pronto: vale ? anticipo.risultato : undefined });
     }
     void this.trascriviCoda();
@@ -150,6 +172,8 @@ export class Orecchie extends EventEmitter<Eventi> {
   /** Fa partire Whisper sulla frase fin qui; se è occupato, appena si libera. */
   private anticipa() {
     if (this.primoVeloce === null || !this.whisper) return;
+    // questa voce non era per noi: niente altri anticipi (finché serve il nome)
+    if (this.estraneoFino !== null && this.serveNome("")) { this.daAnticipare = false; return; }
     if (this.lavoro) { this.daAnticipare = true; return; }
     this.daAnticipare = false;
     // ha ripreso a parlare: si aspetta il prossimo silenzio, se no Whisper sarebbe occupato proprio alla fine
@@ -163,7 +187,14 @@ export class Orecchie extends EventEmitter<Eventi> {
       if (this.daAnticipare) this.anticipa();
       void this.trascriviCoda();
     });
-    this.anticipo = { da, a: this.totale, risultato };
+    const a = this.totale;
+    this.anticipo = { da, a, risultato };
+    // la voce va avanti e fin qui non c'è il nome: il resto della voce si tratta da estraneo
+    void risultato.then((t) => {
+      // la stessa voce è ancora aperta (il VAD principale non l'ha chiusa): l'anticipo non basterà
+      if (this.anticipo?.risultato !== risultato || this.primoVeloce === null) return;
+      if (this.tagliaEstranei && (t === null || this.serveNome(t))) this.estraneoFino = a;
+    });
     if (process.env.JARVIS_DEBUG_ANTICIPO) console.log(`anticipo da ${(da / RATE).toFixed(2)} a ${(this.totale / RATE).toFixed(2)} s`);
   }
 
@@ -176,6 +207,7 @@ export class Orecchie extends EventEmitter<Eventi> {
 
   /** Whisper, senza le ripetizioni, con il nome perso ritrovato; null se non c'è niente da dire. */
   private async elabora(s: Float32Array): Promise<string | null> {
+    this.trascrizioni++;
     const testo = senzaRipetizioni(await this.whisper!.trascrivi(s, RATE));
     if (!testo || inventata(testo)) return null;
     return ritrovaNome(this.whisper!, s, testo, this.serveNome, this.nomeIn);
@@ -201,7 +233,7 @@ export class Orecchie extends EventEmitter<Eventi> {
   }
 
   /** Dimentica l'audio in attesa (es. mentre Jarvis parla e sentiamo la sua eco). */
-  svuota() { this.coda = []; this.anticipo = null; this.primoVeloce = null; this.daAnticipare = false; }
+  svuota() { this.coda = []; this.anticipo = null; this.primoVeloce = null; this.daAnticipare = false; this.estraneoFino = null; }
 
   private async trascriviCoda() {
     if (!this.whisper) return;
