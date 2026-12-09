@@ -180,7 +180,7 @@ Official guide: [docs.x.ai/build/overview](https://docs.x.ai/build/overview).
 
 ### If it does not turn "pronto"
 
-- **"non installato" (not installed):** the command is not found. Close and reopen the terminal and try typing the agent's name (`claude`, `codex`, `opencode`, `grok`). If it does not start there either, the install did not finish: run it again. Then quit and reopen Jarvis, which looks for installed programs when it starts.
+- **"non installato" (not installed):** the command is not found. Close and reopen the terminal and try typing the agent's name (`claude`, `codex`, `opencode`, `grok`). If it starts there, press "ricontrolla": Jarvis looks for commands the way your terminal does, wherever the install put them (nvm, Homebrew, npm, the official installers...). If it does not start there either, the install did not finish: run it again.
 - **"serve il login" (login needed):** do the login step again.
 - **"non risponde" (not responding):** update the agent by running the install command again, then "ricontrolla".
 - Jarvis removes API keys from the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`...) before starting the agent: you only pay for your subscription.

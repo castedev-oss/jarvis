@@ -178,7 +178,7 @@ Guida ufficiale: [docs.x.ai/build/overview](https://docs.x.ai/build/overview).
 
 ### Se non diventa "pronto"
 
-- **"non installato":** il comando non si trova. Chiudi e riapri il terminale e prova a scrivere il nome dell'agente (`claude`, `codex`, `opencode`, `grok`). Se non parte nemmeno lì, l'installazione non è finita: rifalla. Poi chiudi e riapri Jarvis, che legge i programmi installati quando parte.
+- **"non installato":** il comando non si trova. Chiudi e riapri il terminale e prova a scrivere il nome dell'agente (`claude`, `codex`, `opencode`, `grok`). Se lì parte, premi "ricontrolla": Jarvis cerca i comandi come fa il tuo terminale, dovunque li abbia messi l'installazione (nvm, Homebrew, npm, gli installatori ufficiali...). Se non parte nemmeno lì, l'installazione non è finita: rifalla.
 - **"serve il login":** rifai il passo del login.
 - **"non risponde":** aggiorna l'agente rifacendo il comando di installazione, poi "ricontrolla".
 - Le chiavi di API nell'ambiente (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`...) Jarvis le toglie prima di avviare l'agente: paghi solo l'abbonamento.
