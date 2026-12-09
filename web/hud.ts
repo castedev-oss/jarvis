@@ -197,6 +197,44 @@ let squadreOra: InfoSquadra[] = [];
 function blocchiLavoro() {
   $("blocco-squadre").hidden = !squadreOra.length;
   $("blocco-operai").hidden = !operaiOra.length && squadreOra.length > 0;
+  inLavoro();
+}
+
+/**
+ * Chi lavora, sempre in vista: con la lavagna occupata i pannelli laterali si fanno da parte, e
+ * questo riquadro compatto in alto a sinistra resta (una riga per operaio o membro attivo).
+ */
+function inLavoro() {
+  type Riga = { colore: string; nome: string; stato: string; ora: string; conto: string; inizio?: number };
+  const righe: Riga[] = [];
+  for (const o of operaiOra) {
+    if (o.stato === "finito") continue;
+    const i = o.passi.findIndex((p) => p === "in_corso");
+    righe.push({ colore: COLORI_OPERAI[(o.id - 1) % COLORI_OPERAI.length]!, nome: `#${o.id} ${o.nome}`, stato: o.stato,
+      ora: (i >= 0 ? o.nomiPassi?.[i] : undefined) ?? o.ultimo ?? STATO_OPERAIO[o.stato] ?? "",
+      conto: o.passi.length ? `${o.passi.filter((p) => p === "fatto").length}/${o.passi.length}` : "", inizio: o.stato === "lavora" ? o.inizio : undefined });
+  }
+  for (const s of squadreOra) for (const m of s.membri) {
+    if (m.stato === "fermo") continue;
+    const i = m.passi.findIndex((p) => p === "in_corso");
+    righe.push({ colore: m.colore, nome: `${m.nome} · ${s.nome}`, stato: m.stato,
+      ora: (i >= 0 ? m.nomiPassi?.[i] : undefined) ?? m.compito ?? STATO_MEMBRO[m.stato],
+      conto: m.passi.length ? `${m.passi.filter((p) => p === "fatto").length}/${m.passi.length}` : "", inizio: m.stato === "lavora" ? m.inizio : undefined });
+  }
+  const box = $("in-lavoro");
+  box.hidden = !righe.length;
+  $("in-lavoro-righe").replaceChildren(...righe.slice(0, 5).map((r) => {
+    const div = el("div", `riga-lavoro ${r.stato}`);
+    div.style.setProperty("--colore-op", r.colore);
+    const testa = el("div", "testa");
+    const tempo = el("span", "tempo operaio-tempo", r.inizio ? durata(r.inizio) : r.stato === "permesso" ? "permesso" : r.stato === "errore" ? "fermato" : "");
+    tempo.dataset.inizio = r.inizio ? String(r.inizio) : "";
+    testa.append(el("i", "pallino"), el("span", "nome", r.nome), tempo);
+    const ora = el("div", "ora", `${r.ora}${r.conto ? `  ${r.conto}` : ""}`);
+    ora.title = ora.textContent ?? "";
+    div.append(testa, ora);
+    return div;
+  }), ...(righe.length > 5 ? [el("div", "altri", `e altri ${righe.length - 5}`)] : []));
 }
 
 const STATO_MEMBRO: Record<InfoMembro["stato"], string> = { fermo: "libero", lavora: "", permesso: "aspetta il permesso", aspetta: "aspetta un collega", in_coda: "in coda", errore: "fermato" };
@@ -270,7 +308,7 @@ function mostraOperai(lista: InfoOperaio[]) {
 mostraOperai([]);
 // il tempo passa anche senza messaggi
 setInterval(() => {
-  document.querySelectorAll<HTMLElement>(".operaio .tempo, .membro .tempo").forEach((t) => {
+  document.querySelectorAll<HTMLElement>(".operaio .tempo, .membro .tempo, .riga-lavoro .tempo").forEach((t) => {
     if (t.dataset.inizio) t.textContent = durata(Number(t.dataset.inizio));
   });
 }, 5000);

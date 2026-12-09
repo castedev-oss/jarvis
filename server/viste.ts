@@ -6,17 +6,23 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { radici } from "./memoria.ts";
-import type { InfoSquadra } from "./protocollo.ts";
+import type { InfoMembro, InfoOperaio, InfoSquadra } from "./protocollo.ts";
 
 export type DefWidget = Record<string, unknown>;
 
 /** Comandi a voce per le viste. */
 export function vistaChiesta(t: string): "memoria" | "squadre" | null {
-  if (t.split(" ").length > 7) return null;
-  const apri = /^(mostra|mostrami|fammi vedere|fai vedere|apri|vediamo|voglio vedere|fammi un giro)\b/;
+  // "ok, allora puoi mostrarmi...": le parole di cortesia davanti non contano
+  t = t.replace(/[,.!?;:]/g, " ").replace(/\s+/g, " ").trim();
+  for (let prima = ""; prima !== t;) { prima = t; t = t.replace(/^(ok|okay|allora|e|bene|perfetto|grazie|jarvis|per favore|puoi|potresti|mi|nel frattempo) /, ""); }
+  if (t.split(" ").length > 9) return null;
+  const apri = /^(mostra|mostrami|mostrarmi|mostri|fammi vedere|farmi vedere|fai vedere|apri|vediamo|voglio vedere|fammi un giro)\b/;
   if (!apri.test(t)) return null;
   if (/\b(memoria|ricordi|cervello)$/.test(t)) return "memoria";
-  if (/\b(squadre|squadra|agenti|team|quartier generale|headquarter)$/.test(t)) return "squadre";
+  // le squadre e gli operai al lavoro (non quello che hanno fatto: il sito, un file)
+  if (/\b(sito|file|pagina|codice|progetto|risultato)\b/.test(t)) return null;
+  if (/\b(squadre|squadra|agenti|team|operai|operaio|quartier generale|headquarter)( (come|che) (sta|stanno|lavora|lavorano)( lavorando)?| al lavoro| lavorare)?$/.test(t)) return "squadre";
+  if (/\b(il )?lavoro (dell'?|degli |delle |della )?(operai|operaio|squadre|squadra|agenti)$/.test(t)) return "squadre";
   return null;
 }
 
@@ -113,19 +119,48 @@ export function vistaMemoria(cartella: string, dirDiario: string, adesso = Date.
 
 const STATO_DETTO: Record<string, string> = { lavora: "al lavoro", permesso: "aspetta un permesso", aspetta: "aspetta un collega", in_coda: "in coda", fermo: "libero", errore: "si è fermato" };
 
-/** Il quartier generale: Jarvis al centro e i membri delle squadre intorno, come nuvole di punti che si muovono quando lavorano. */
-export function vistaSquadre(squadre: InfoSquadra[], nome = "Jarvis"): DefWidget[] {
+const STATO_OPERAIO: Record<InfoOperaio["stato"], InfoMembro["stato"]> = { lavora: "lavora", permesso: "permesso", finito: "fermo", errore: "errore" };
+
+/** Gli operai come un gruppo in più del quartier generale: quelli al lavoro, e gli ultimi finiti. */
+function gruppoOperai(operai: InfoOperaio[]): InfoSquadra | null {
+  const vivi = operai.filter((o) => o.stato !== "finito");
+  const scelti = [...vivi, ...operai.filter((o) => o.stato === "finito").slice(-Math.max(0, 4 - vivi.length))].slice(0, 8);
+  if (!scelti.length) return null;
+  return {
+    id: "operai", nome: "Operai",
+    membri: scelti.map((o) => {
+      const fatti = o.passi.filter((p) => p === "fatto").length;
+      const passo = o.nomiPassi?.[o.passi.indexOf("in_corso")];
+      const compito = [`progetti/${o.nome}`, o.passi.length ? `${fatti}/${o.passi.length} passi` : "", passo ?? o.ultimo ?? ""].filter(Boolean).join(", ");
+      return { id: `operaio/${o.id}`, nome: `#${o.id} ${o.nome}`, ruolo: "operaio", colore: "#F59E0B", stato: STATO_OPERAIO[o.stato], compito: o.stato === "finito" ? `ha finito ${compito}` : compito, coda: 0 };
+    }),
+  } as InfoSquadra;
+}
+
+/** Il quartier generale: Jarvis al centro, i membri delle squadre e gli operai intorno, come nuvole di punti che si muovono quando lavorano. */
+export function vistaSquadre(tutte: InfoSquadra[], nome = "Jarvis", operai: InfoOperaio[] = []): DefWidget[] {
+  const op = gruppoOperai(operai);
+  const squadre = op ? [...tutte, op] : tutte;
   if (!squadre.length) {
-    return [{ id: "squadre-vuote", tipo: "nota", titolo: "Nessuna squadra", larghezza: 6, altezza: 2, dati: { testo: "Non ci sono ancora squadre. Chiedimi per esempio: \"crea una squadra vendite con uno che controlla le ads e uno che scrive i post\"." } }];
+    return [{ id: "squadre-vuote", tipo: "nota", titolo: "Nessuna squadra", larghezza: 6, altezza: 2, dati: { testo: "Non ci sono ancora squadre né operai al lavoro. Chiedimi per esempio: \"crea una squadra vendite con uno che controlla le ads e uno che scrive i post\"." } }];
   }
   const membri = squadre.flatMap((s) => s.membri);
+  const quante = [tutte.length ? `${tutte.length} ${tutte.length === 1 ? "squadra" : "squadre"}` : "", op ? `${op.membri.length} ${op.membri.length === 1 ? "operaio" : "operai"}` : ""].filter(Boolean).join(", ");
   const al = membri.filter((m) => m.stato !== "fermo").length;
   const w: DefWidget[] = [
-    { id: "squadre-totale", tipo: "numero", titolo: "Agenti", larghezza: 3, altezza: 1, dati: { valore: String(membri.length), nota: `${squadre.length} ${squadre.length === 1 ? "squadra" : "squadre"}` } },
+    { id: "squadre-totale", tipo: "numero", titolo: "Agenti", larghezza: 3, altezza: 1, dati: { valore: String(membri.length), nota: quante } },
     { id: "squadre-lavoro", tipo: "numero", titolo: "Al lavoro", larghezza: 3, altezza: 1, dati: { valore: String(al), nota: al ? "adesso" : "tutti liberi" } },
   ];
+  // gli operai attivi: il loro piano, passo per passo (al massimo tre carte)
+  const conPiano = operai.filter((x) => x.nomiPassi?.length);
+  for (const o of [...conPiano.filter((x) => x.stato !== "finito"), ...conPiano.filter((x) => x.stato === "finito").reverse()].slice(0, 3)) {
+    w.push({
+      id: `squadre-operaio-${o.id}`, tipo: "compiti", titolo: `Operaio #${o.id}${o.stato === "finito" ? ", finito" : ""}`, sottotitolo: `progetti/${o.nome}`, larghezza: 4, altezza: 2,
+      dati: { voci: o.nomiPassi!.slice(0, 30).map((t, i) => ({ testo: t, stato: o.passi[i] ?? "da_fare" })) },
+    });
+  }
   w.push({
-    id: "squadre-arena", tipo: "arena", titolo: "Quartier generale", sottotitolo: squadre.length === 1 && squadre[0]!.obiettivo ? `obiettivo: ${squadre[0]!.obiettivo}` : `${squadre.length} ${squadre.length === 1 ? "squadra" : "squadre"}`, larghezza: 12, altezza: 3,
+    id: "squadre-arena", tipo: "arena", titolo: "Quartier generale", sottotitolo: tutte.length === 1 && !op && tutte[0]!.obiettivo ? `obiettivo: ${tutte[0]!.obiettivo}` : quante, larghezza: 12, altezza: 3,
     dati: {
       centro: nome,
       gruppi: squadre.slice(0, 8).map((s) => ({

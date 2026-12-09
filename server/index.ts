@@ -129,6 +129,7 @@ const server = Bun.serve({
     "/mcp": async (req) => (await pronto, gestisciMcp(req, {
       membro: (token) => squadre.diToken(token) ?? operai.diToken(token),
       consumi: () => consumi.testo(),
+      vista: (quale) => { mettiVista(quale); guscio({ t: "mostra", vista: "schermo" }); return "Sullo schermo intero."; },
       squadra: async (azione, a) => {
         if (azione === "crea") return squadre.crea(String(a.squadra ?? ""), Array.isArray(a.membri) ? a.membri : [], typeof a.obiettivo === "string" ? a.obiettivo : undefined);
         if (azione === "assegna") return squadre.assegna(String(a.squadra ?? ""), String(a.membro ?? ""), String(a.compito ?? ""));
@@ -328,11 +329,7 @@ const direttore = new Direttore({
   eco: () => voceIO() !== null,
   prossimo: () => agenda.prossimo(),
   punto: () => ({ diario: diario.testo("oggi", 6000), domani: agenda.domani(), squadre: squadre.stato() }),
-  vista: (quale) => {
-    lavagna.pulisci();
-    const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info(), config.nome);
-    for (const x of w) lavagna.metti(x);
-  },
+  vista: (quale) => mettiVista(quale),
   lontano: {
     attivo: () => telegram.attivo && !!config.telegram.chat,
     annunci: () => telegram.attivo && !!config.telegram.chat && config.telegram.annunci,
@@ -430,7 +427,11 @@ async function dalTelefono(m: MessaggioTelefono) {
 }
 
 const operai: Operai = new Operai(p.progetti, () => config.cervello, () => config.operai_max, {
-  aggiorna: (lista) => invia({ t: "operai", lista }),
+  aggiorna: (lista) => {
+    invia({ t: "operai", lista });
+    // il quartier generale aperto segue anche gli operai
+    if (lavagna.elenco().some((w) => w.id === "squadre-arena")) for (const x of vistaSquadre(squadre.info(), config.nome, lista)) lavagna.metti(x);
+  },
   finito: (o, riassunto, ok) => {
     direttore.annunciaFine(o.nome, riassunto, ok);
     squadre.avanza();
@@ -457,7 +458,7 @@ const squadre: Squadre = new Squadre({
   aggiorna: (lista) => {
     invia({ t: "squadre", lista });
     // la vista delle squadre è aperta: segue i membri dal vivo
-    if (lavagna.elenco().some((w) => w.id === "squadre-arena")) for (const x of vistaSquadre(lista, config.nome)) lavagna.metti(x);
+    if (lavagna.elenco().some((w) => w.id === "squadre-arena")) for (const x of vistaSquadre(lista, config.nome, operai.info())) lavagna.metti(x);
   },
   finito: (m, squadra, riassunto, ok) => direttore.annunciaMembro(m.nome, squadra, riassunto, ok),
   permesso: (m, squadra, req) => direttore.permesso(req, `${m.nome} della squadra ${squadra}`),
@@ -505,6 +506,13 @@ const sistema = new Sistema(
   (i) => invia({ t: "sistema", ...i }),
 );
 sistema.avvia();
+/** Una vista pronta sulla lavagna, al posto di quello che c'era: la memoria, o squadre e operai al lavoro. */
+function mettiVista(quale: "memoria" | "squadre") {
+  lavagna.pulisci();
+  const w = quale === "memoria" ? vistaMemoria(p.cartella, join(p.jarvis, "diario")) : vistaSquadre(squadre.info(), config.nome, operai.info());
+  for (const x of w) lavagna.metti(x);
+}
+
 /** Il browser del capo si è aperto mentre Jarvis era a schermo intero: Jarvis è passato al widget in alto a destra, e a fine turno ci torna. */
 let browserSopra = false;
 /** L'utente deve guardare o fare qualcosa nella pagina (mostra, verifica, password): resta aperta. */

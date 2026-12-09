@@ -313,3 +313,26 @@ body.schermo.con-lavagna #lavagna, body.sviluppo.con-lavagna #lavagna {
 .membro .ora-qui { padding-left: 14px; color: var(--testo); font: 13px system-ui, -apple-system, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .membro .ora-qui::before { content: "▸ "; color: var(--colore-op); }
 #pannello-operai { max-height: 74vh; overflow: hidden; }
+
+/* Al lavoro: con la lavagna occupata i pannelli spariscono, chi lavora resta qui, in alto a sinistra,
+   nello spazio libero tra la barra e le carte */
+#in-lavoro { display: none; }
+body.schermo.con-lavagna #in-lavoro:not([hidden]), body.sviluppo.con-lavagna #in-lavoro:not([hidden]) {
+  display: flex; flex-direction: column; gap: 8px; position: absolute; z-index: 2; left: 3vw; top: calc(3.5vh + 78px);
+  width: min(360px, 25vw); max-height: calc(max(33vh, 24.5vh + 100px) - 3.5vh - 78px - 14px); overflow: hidden;
+  padding: 12px 16px; border: 1px solid #1F232A; border-radius: 12px; background: rgba(12, 14, 17, 0.82);
+  font: 12px var(--mono); color: #C9CDD4; }
+body.sviluppo.con-lavagna #in-lavoro:not([hidden]) { top: calc(9vh + 78px); max-height: calc(max(33vh, 24.5vh + 100px) - 9vh - 78px - 14px); }
+#in-lavoro h2 { margin: 0; font: 500 11px var(--mono); letter-spacing: 0.12em; color: var(--tenue); }
+.riga-lavoro { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.riga-lavoro .testa { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.riga-lavoro .pallino { width: 6px; height: 6px; flex: none; background: var(--colore-op); transform: translateY(-1px); }
+.riga-lavoro.lavora .pallino { box-shadow: 0 0 6px var(--colore-op); animation: pulsa 1.2s ease-in-out infinite; }
+.riga-lavoro.permesso .pallino { background: #FBBF24; }
+.riga-lavoro.errore .pallino { background: #F87171; }
+.riga-lavoro .nome { font: 500 13px system-ui, -apple-system, sans-serif; color: var(--testo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.riga-lavoro .tempo { color: var(--tenue); white-space: nowrap; flex: none; }
+.riga-lavoro.permesso .tempo { color: #FBBF24; }
+.riga-lavoro .ora { padding-left: 14px; font: 12.5px system-ui, -apple-system, sans-serif; color: #9AA0AA; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#in-lavoro .altri { padding-left: 14px; color: var(--tenue); }
+@media (prefers-reduced-motion: reduce) { .riga-lavoro.lavora .pallino { animation: none; } }

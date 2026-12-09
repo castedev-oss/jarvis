@@ -66,3 +66,24 @@ test("vista delle squadre: l'arena con Jarvis al centro e i membri", () => {
   expect(w.find((x) => x.id === "squadre-lavoro")?.dati).toMatchObject({ valore: "1" });
   expect(vistaSquadre([])[0]!.id).toBe("squadre-vuote");
 });
+
+test("vistaChiesta: gli operai e il lavoro, anche detto con cortesia davanti", () => {
+  for (const t of ["ok puoi mostrarmi la squadra come sta lavorando", "allora mostrami il lavoro dell'operaio", "mostrami gli operai", "fammi vedere gli operai al lavoro", "jarvis, mi mostri le squadre?", "per favore mostrami il lavoro degli operai"]) expect(vistaChiesta(t)).toBe("squadre");
+  for (const t of ["mostrami il sito che ha fatto l'operaio", "apri il file dell'operaio", "cerca un operaio edile a milano"]) expect(vistaChiesta(t)).toBeNull();
+});
+
+test("vistaSquadre: gli operai entrano nel quartier generale, con il piano di chi lavora", () => {
+  const w = vistaSquadre([], "Jarvis", [
+    { id: 1, nome: "idraulico-milano", stato: "lavora", passi: ["fatto", "in_corso", "da_fare"], nomiPassi: ["struttura", "stile", "controllo"], inizio: 0 },
+    { id: 2, nome: "vecchio", stato: "finito", passi: [], inizio: 0 },
+  ]);
+  const arena = w.find((x) => x.id === "squadre-arena") as { sottotitolo: string; dati: { gruppi: { nome: string; membri: { nome: string; stato: string; compito?: string }[] }[] } };
+  expect(arena.sottotitolo).toBe("2 operai");
+  expect(arena.dati.gruppi[0]!.nome).toBe("Operai");
+  expect(arena.dati.gruppi[0]!.membri.map((m) => m.stato)).toEqual(["lavora", "fermo"]);
+  expect(arena.dati.gruppi[0]!.membri[0]!.compito).toBe("al lavoro: progetti/idraulico-milano, 1/3 passi, stile");
+  const piano = w.find((x) => x.id === "squadre-operaio-1") as { tipo: string; dati: { voci: { testo: string; stato: string }[] } };
+  expect(piano.tipo).toBe("compiti");
+  expect(piano.dati.voci.map((v) => v.stato)).toEqual(["fatto", "in_corso", "da_fare"]);
+  expect(vistaSquadre([], "Jarvis", [])[0]!.id).toBe("squadre-vuote");
+});

@@ -15,6 +15,8 @@ export interface Strumenti {
   /** Di chi è un token che non è quello del capo (un membro di una squadra). */
   membro(token: string): string | undefined;
   consumi(): string;
+  /** Mette una vista pronta sulla lavagna (il quartier generale con squadre e operai, o la memoria). */
+  vista(quale: "squadre" | "memoria"): string;
   lanciaTask(cartella: string, istruzioni: string): Promise<string>;
   statoTask(): string;
   ricorda(chi: Chi, fatto: string): string;
@@ -137,6 +139,11 @@ export const STRUMENTI = [
   {
     name: "consumi",
     description: "Quanto stanno consumando gli agenti di Jarvis: per Claude e Codex la percentuale usata dell'abbonamento (finestra di 5 ore e settimana) e quando si azzera; per tutti token e costo ai prezzi delle API (con l'abbonamento non si paga, è una misura). Usalo quando l'utente chiede dei consumi, dei limiti o di quanto gli resta.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "mostra_lavoro",
+    description: "Mette sullo schermo intero il quartier generale: le squadre e gli operai al lavoro, con il passo di ognuno e una carta con il piano di ogni operaio attivo, aggiornati dal vivo. Usalo quando l'utente vuole vedere gli operai, le squadre o come sta andando il lavoro (\"mostrami gli operai\", \"come stanno lavorando?\"). Sostituisce quello che c'è sulla lavagna.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -427,6 +434,7 @@ async function esegui(m: Rpc, s: Strumenti, chi: Chi) {
       try {
         if (!strumentiDi(chi).some((x) => x.name === nome)) return testo(`strumento non disponibile: ${nome}`, true);
         if (nome === "consumi") return testo(s.consumi());
+        if (nome === "mostra_lavoro") return testo(s.vista("squadre"));
         if (nome === "passa_a_collega") return testo(await s.passa(chi, String(a.collega ?? ""), String(a.compito ?? ""), a.aspetta === true));
         if (nome.startsWith("squadra_")) return testo(await s.squadra(nome.slice(8) as "crea", a));
         if (nome === "lancia_task") return testo(await s.lanciaTask(String(a.cartella ?? ""), String(a.istruzioni ?? "")));
