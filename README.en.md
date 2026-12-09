@@ -32,7 +32,8 @@ There is no Linux ARM build: the microphone and speaker libraries (PvRecorder, P
 ### What your computer needs
 
 - **Memory:** at least 8 GB; 16 GB if you want the Qwen voice.
-- **Disk:** from 300 MB to 6 GB, depending on the profile:
+- **Disk for the app:** the package is 51 to 70 MB (the AppImage 139 MB); installed on a Mac it takes about 145 MB.
+- **Disk for the models:** from 300 MB to 6 GB, depending on the profile:
 
   | Profile | Listening | Voice | Download |
   |---|---|---|---|
@@ -41,6 +42,20 @@ There is no Linux ARM build: the microphone and speaker libraries (PvRecorder, P
   | Il migliore (Best) | Cohere Transcribe 2B | Qwen, or Kokoro where Qwen is slow | 2 to 5.6 GB |
 
   The first time, Qwen also installs its own Python: about 650 MB on a Mac, 2.6 GB elsewhere.
+
+  Each model, if you want to choose yourself (they download only when you click):
+
+  | Model | Size |
+  |---|---|
+  | Voice detector (always needed) | 2 MB |
+  | Listening: Cohere Transcribe Nano | 690 MB |
+  | Listening: Cohere Transcribe 2B | 1.6 GB |
+  | Listening: Whisper tiny, base, small, turbo | 105, 160, 370 MB, 1 GB |
+  | System voice | nothing to download |
+  | Voice: Supertonic | 129 MB |
+  | Voice: Kokoro | 333 MB |
+  | Voice: Qwen (ready-made voices, or butler and assistant) | 3.1 GB on Apple Silicon Macs, 4.5 GB elsewhere, plus its Python |
+  | Browser control (optional) | 3 MB |
 - **A microphone and speakers.** On Linux and Windows headphones are better: without them Jarvis can hear its own voice.
 - **An agent installed, already logged in:** Claude Code, Codex, OpenCode or Grok. Step by step in [Connecting an agent](#connecting-an-agent).
 - **Internet** for the agent and for downloading the models the first time. After that, listening and speech work offline.

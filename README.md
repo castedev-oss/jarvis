@@ -30,7 +30,8 @@ Non c'è Linux ARM: le librerie del microfono e dell'altoparlante (PvRecorder, P
 ### Cosa serve al computer
 
 - **Memoria:** almeno 8 GB; 16 GB se vuoi la voce Qwen.
-- **Spazio:** da 300 MB a 6 GB, a seconda del profilo:
+- **Spazio per l'app:** il pacchetto pesa da 51 a 70 MB (l'AppImage 139 MB); installata sul Mac occupa circa 145 MB.
+- **Spazio per i modelli:** da 300 MB a 6 GB, a seconda del profilo:
 
   | Profilo | Ascolto | Voce | Da scaricare |
   |---|---|---|---|
@@ -39,6 +40,20 @@ Non c'è Linux ARM: le librerie del microfono e dell'altoparlante (PvRecorder, P
   | Il migliore | Cohere Transcribe 2B | Qwen, o Kokoro dove Qwen è lento | da 2 a 5,6 GB |
 
   La prima volta, Qwen installa anche un suo Python: circa 650 MB sul Mac, 2,6 GB altrove.
+
+  Ogni modello, se vuoi scegliere da te (si scaricano solo con un clic):
+
+  | Modello | Peso |
+  |---|---|
+  | Rilevatore di voce (serve sempre) | 2 MB |
+  | Ascolto: Cohere Transcribe Nano | 690 MB |
+  | Ascolto: Cohere Transcribe 2B | 1,6 GB |
+  | Ascolto: Whisper tiny, base, small, turbo | 105, 160, 370 MB, 1 GB |
+  | Voce del sistema | niente da scaricare |
+  | Voce: Supertonic | 129 MB |
+  | Voce: Kokoro | 333 MB |
+  | Voce: Qwen (voci pronte, o maggiordomo e assistente) | 3,1 GB sul Mac con Apple Silicon, 4,5 GB altrove, più il suo Python |
+  | Controllo del browser (facoltativo) | 3 MB |
 - **Microfono e altoparlanti.** Su Linux e Windows meglio le cuffie: senza, Jarvis può sentire la propria voce.
 - **Un agente installato, con il login già fatto:** Claude Code, Codex, OpenCode o Grok. Come si fa, passo per passo, in [Collegare un agente](#collegare-un-agente).
 - **Internet** per l'agente e per scaricare i modelli la prima volta. Ascolto e voce poi funzionano senza.
