@@ -88,5 +88,9 @@ jobs:
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "Jarvis $TAG" --notes "App non firmate: il README spiega come aprirle."
-          # gli artifact tengono le cartelle del bundle (dmg/, deb/...): si caricano i file
-          find pacchetti -type f -print0 | xargs -0 gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber
+          # gli artifact tengono le cartelle del bundle (dmg/, deb/...): si caricano i file, solo quelli
+          # che mancano (il dmg firmato e notarizzato a mano non va sostituito da quello ad hoc)
+          ci=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
+          find pacchetti -type f | while read -r f; do
+            grep -qxF "$(basename "$f")" <<< "$ci" || gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "$f"
+          done

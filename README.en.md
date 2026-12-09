@@ -53,12 +53,12 @@ Download them from the repo's [Releases](https://github.com/castedev-oss/jarvis/
 
 Not sure which Mac you have? Apple menu, "About This Mac": "Chip" says Apple M-something, "Processor" says Intel. There is no Linux package for ARM: the microphone and speaker libraries (PvRecorder, PvSpeaker) do not have one.
 
-The apps are not signed (signing costs money and Jarvis is not sold), so the first time the system asks you to confirm.
+The dmg for Apple Silicon Macs is signed and notarized by Apple: it opens like any other app. The other packages are not signed, so the first time the system asks you to confirm.
 
 **macOS**
 
 1. Open the `.dmg` and drag Jarvis into the Applications folder.
-2. Open Jarvis from Applications. macOS says it cannot verify the developer: press "Done" (or "OK").
+2. Open Jarvis from Applications. On Apple Silicon it just opens: skip to step 4. On an Intel Mac, macOS says it cannot verify the developer: press "Done" (or "OK").
 3. System Settings, "Privacy & Security": at the bottom there is "Jarvis was blocked"; press "Open Anyway" and confirm with your Mac password.
 4. From then on it opens normally. On first launch it asks for the microphone: it needs it to hear you.
 
@@ -79,7 +79,7 @@ If you prefer the Terminal, instead of steps 2 and 3: `xattr -dr com.apple.quara
 
 After installing, the guided setup opens: see [First run](#first-run).
 
-For maintainers: the packages are built by the "Pacchetti" GitHub Actions workflow (`.github/workflows/pacchetti.yml`), each system on its own machine. A `v*` tag (`git tag v0.0.2 && git push origin v0.0.2`) builds them all and puts them in that tag's Release; started by hand they only stay among the run's artifacts.
+For maintainers: the packages are built by the "Pacchetti" GitHub Actions workflow (`.github/workflows/pacchetti.yml`), each system on its own machine. A `v*` tag (`git tag v0.0.2 && git push origin v0.0.2`) builds them all and puts them in that tag's Release, without replacing files already there (so a dmg signed and notarized by hand stays). To sign it: a "Developer ID Application" certificate in the keychain and a `xcrun notarytool store-credentials jarvis-notarizza` profile; `bun run app:build` finds them, signs, notarizes and staples (`app/scripts/dmg.ts`), then `gh release upload <tag> <dmg> --clobber`; started by hand they only stay among the run's artifacts.
 
 ### From source
 
