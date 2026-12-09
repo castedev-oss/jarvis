@@ -52,6 +52,10 @@ For Qwen, Jarvis installs its own Python in `.jarvis/modelli/qwen` and never tou
 
 The Butler and the Assistant are invented voices: the Qwen3-TTS VoiceDesign model (Apache-2.0) generated them from a written description, and they do not imitate any real person. Their files (`server/voce/riferimenti/`) and the samples in `web/campioni/` are part of Jarvis.
 
+### For building the packages
+
+Used only by whoever builds the app, never shipped inside it: [dmgbuild](https://github.com/dmgbuild/dmgbuild), with [ds_store](https://github.com/dmgbuild/ds_store) and [mac_alias](https://github.com/dmgbuild/mac_alias), makes the dmg window on macOS (MIT; `uvx` fetches it at build time).
+
 ## Outside Jarvis
 
 Jarvis also uses services and programs that you install yourself. They have their own terms and are not included:

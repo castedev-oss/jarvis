@@ -5,7 +5,8 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build && bun scripts/dmg.ts",
+    "dmg": "bun scripts/dmg.ts"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

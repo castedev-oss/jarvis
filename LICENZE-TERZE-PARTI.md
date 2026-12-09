@@ -52,6 +52,10 @@ Per Qwen, Jarvis installa un suo Python in `.jarvis/modelli/qwen` e non tocca qu
 
 Il Maggiordomo e l'Assistente sono voci inventate: le ha generate da una descrizione il modello Qwen3-TTS VoiceDesign (Apache-2.0) e non imitano nessuna persona reale. I loro file (`server/voce/riferimenti/`) e i campioni in `web/campioni/` fanno parte di Jarvis.
 
+### Per fare i pacchetti
+
+Servono solo a chi costruisce l'app, non finiscono dentro: [dmgbuild](https://github.com/dmgbuild/dmgbuild), con [ds_store](https://github.com/dmgbuild/ds_store) e [mac_alias](https://github.com/dmgbuild/mac_alias), fa la finestra del dmg su macOS (MIT; lo scarica `uvx` al momento della build).
+
 ## Fuori da Jarvis
 
 Jarvis usa anche servizi e programmi che installi tu. Hanno le loro condizioni e non sono inclusi:
