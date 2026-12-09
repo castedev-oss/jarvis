@@ -1,7 +1,7 @@
 # Pacchetti dell'app per macOS (Apple Silicon e Intel), Linux x64 e Windows x64.
 # Parte a mano (Actions, "Pacchetti", Run workflow) o con un tag v*. A mano i file restano come
 # artifact della corsa; con un tag v* finiscono anche nella Release di GitHub di quel tag (creata
-# se manca, come pre-release), dove il README manda a scaricarli. App non firmate (vedi README).
+# se manca, come ultima versione), dove il README manda a scaricarli con la guida per installarli.
 name: Pacchetti
 
 on:
@@ -89,7 +89,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "Jarvis $TAG" --notes "App non firmate: il README spiega come aprirle."
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --latest --title "Jarvis $TAG" --notes "Come installarli: README, Pacchetti pronti. How to install them: README, Ready-made packages."
           # gli artifact tengono le cartelle del bundle (dmg/, deb/...): si caricano i file, solo quelli
           # che mancano (il dmg firmato e notarizzato a mano non va sostituito da quello ad hoc)
           ci=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
