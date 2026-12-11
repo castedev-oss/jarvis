@@ -147,6 +147,10 @@ export class Browser {
           // su Linux senza namespace utente non parte, lì resta spenta
           chromiumSandbox: process.platform !== "linux",
           args: ["--no-first-run", "--no-default-browser-check", "--hide-crash-restore-bubble", "--window-size=1280,860"],
+          // Playwright spegne gli aggiornamenti dei componenti, e con loro Widevine: i video protetti
+          // (episodi, film, piattaforme in abbonamento) non partivano. Via anche la barra "controllato
+          // da software di test", che alcuni siti di video guardano.
+          ignoreDefaultArgs: ["--disable-component-update", "--enable-automation"],
         });
       } catch (e) {
         const testo = e instanceof Error ? e.message : String(e);
@@ -760,6 +764,22 @@ export class Browser {
 
   /** Ci sono finestre di Chrome sullo schermo (non dietro le quinte). */
   visibile() { return this.ctx !== null && !this.nascosto; }
+
+  /** Nella finestra di chi c'è un video o un audio che suona, o un video grande pronto da guardare
+   *  (anche dentro gli iframe dei lettori): l'utente lo sta guardando, la finestra non va chiusa. */
+  async conVideo(chi: string): Promise<boolean> {
+    const controlla = () => [...document.querySelectorAll("video, audio")].some((m) => {
+      const v = m as HTMLMediaElement;
+      if (!v.paused && !v.ended) return true;
+      const r = v.getBoundingClientRect();
+      return v.tagName === "VIDEO" && r.width >= 320 && r.height >= 180;
+    });
+    for (const p of this.tutte.get(chi) ?? []) {
+      if (p.isClosed()) continue;
+      for (const f of p.frames()) if (await f.evaluate(controlla).catch(() => false)) return true;
+    }
+    return false;
+  }
 
   /** Chi ha una finestra aperta adesso. */
   finestre() { return [...this.schede.keys()]; }

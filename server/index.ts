@@ -324,7 +324,7 @@ const direttore = new Direttore({
   chiudiApp: () => void browser.chiudi(),
   // solo la finestra del capo tiene Jarvis piccolo: quelle dei membri lavorano per conto loro
   appAperta: (): boolean => browser.visibile() && browser.finestre().includes(CAPO),
-  fineTurno: () => fineTurnoBrowser(),
+  fineTurno: () => void fineTurnoBrowser(),
   pulisciLavagna: () => lavagna.pulisci(),
   eco: () => voceIO() !== null,
   prossimo: () => agenda.prossimo(),
@@ -519,8 +519,11 @@ let browserSopra = false;
 let tieniBrowser = false;
 
 /** Fine del turno: il browser aperto dallo schermo intero solo per lavorare si chiude, e Jarvis torna a schermo intero. */
-function fineTurnoBrowser() {
+async function fineTurnoBrowser() {
   if (!browserSopra || tieniBrowser || !browser.visibile() || !browser.finestre().includes(CAPO)) return;
+  // un video (un episodio, un film, la musica): l'utente lo sta guardando
+  if (await browser.conVideo(CAPO)) { tieniBrowser = true; return; }
+  if (tieniBrowser || !browser.finestre().includes(CAPO)) return;
   void browser.chiudi(CAPO).then(() => {
     // il browser resta acceso per i membri: Jarvis torna a schermo intero lo stesso
     if (browserSopra) { browserSopra = false; guscio({ t: "mostra", vista: "schermo" }); }

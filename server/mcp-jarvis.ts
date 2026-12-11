@@ -324,12 +324,12 @@ export const STRUMENTI = [
   },
   {
     name: "browser_mostra",
-    description: "Il browser lavora dietro le quinte, senza finestra, per non disturbare l'utente. Questo mette la finestra davanti all'utente, sulla stessa pagina: quando deve fare un accesso, risolvere un controllo anti-robot, scegliere lui, o quando chiede di vedere (\"fammi vedere\", \"mostrami il sito\").",
+    description: "Il browser lavora dietro le quinte, senza finestra, per non disturbare l'utente. Questo mette la finestra davanti all'utente, sulla stessa pagina: quando deve fare un accesso, risolvere un controllo anti-robot, scegliere lui, o quando chiede di vedere (\"fammi vedere\", \"mostrami il sito\"), o vuole guardare un video, un episodio, un film o ascoltare musica: in quel caso avvia la riproduzione e chiama questo, così la finestra resta aperta.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "browser_schede",
-    description: "Le schede della tua finestra di Chrome: 'elenco' le mostra numerate; 'nuova' ne apre una (con indirizzo ci va subito) e diventa quella attiva; 'vai' passa alla scheda col numero; 'chiudi' chiude quella col numero (o l'attiva). Gli altri strumenti browser_* agiscono sulla scheda attiva. Utile per confrontare pagine o tenere aperto un sito mentre ne guardi un altro.",
+    description: "Le schede della tua finestra di Chrome: 'elenco' le mostra numerate; 'nuova' ne apre una (con indirizzo ci va subito) e diventa quella attiva; 'vai' passa alla scheda col numero; 'chiudi' chiude quella col numero (o l'attiva). Gli altri strumenti browser_* agiscono sulla scheda attiva. Utile per confrontare pagine o tenere aperto un sito mentre ne guardi un altro. Anche i popup e le pubblicità che un sito apre da solo sono schede: per \"chiudi i popup\" o \"chiudi le schede\" fai 'elenco' e chiudi una per una quelle in più, tenendo la pagina che serve; mai browser_chiudi, che chiude tutto il browser.",
     inputSchema: {
       type: "object",
       properties: {
@@ -342,7 +342,7 @@ export const STRUMENTI = [
   },
   {
     name: "browser_chiudi",
-    description: "Chiude il browser di Jarvis quando l'utente ha finito con il web.",
+    description: "Chiude TUTTO il browser di Jarvis, con ogni finestra e scheda. Solo quando l'utente ha finito con il web o lo chiede (\"chiudi il browser\", \"chiudi Chrome\"). Per chiudere una scheda, un popup o una pubblicità usa browser_schede con 'chiudi': questo no.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -354,7 +354,7 @@ export const STRUMENTI = [
 
 /** Il browser per chi lavora in background: una finestra sua, con le sue schede. */
 const browserProprio = (s: (typeof STRUMENTI)[number], di: string) =>
-  s.name === "browser_chiudi" ? { ...s, description: "Chiude la tua finestra di Chrome, con tutte le sue schede, quando hai finito." }
+  s.name === "browser_chiudi" ? { ...s, description: "Chiude la tua finestra di Chrome, con tutte le sue schede, quando hai finito. Per chiudere solo una scheda o un popup usa browser_schede con 'chiudi'." }
   : s.name === "browser_apri" ? { ...s, description: s.description.replace("Apre una pagina nel browser di Jarvis: una finestra di Chrome che l'utente vede", `Apre una pagina nella tua finestra di Chrome (separata da quelle ${di}: non vi contendete le pagine)`) }
   : s;
 

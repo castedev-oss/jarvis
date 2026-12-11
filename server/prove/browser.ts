@@ -19,7 +19,7 @@ const PAGINA = `<!doctype html><meta charset="utf-8"><title>Prova</title>
 <p><a href="/due">Vai alla seconda pagina</a></p><div class="alto"></div><p id="fondo">Fine pagina</p>
 <script>setTimeout(()=>{const p=document.createElement('p');p.textContent='Caricato dopo';document.body.prepend(p)},1500)</script>`;
 
-const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new Response(new URL(r.url).pathname === "/due" ? "<title>Due</title><p>Seconda</p>" : new URL(r.url).pathname === "/verifica" ? "<title>DuckDuckGo</title><p>Unfortunately, bots use DuckDuckGo too. Please complete the following challenge to confirm this search was made by a human.</p>" : PAGINA, { headers: { "content-type": "text/html; charset=utf-8" } }) });
+const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new Response(new URL(r.url).pathname === "/due" ? "<title>Due</title><p>Seconda</p>" : new URL(r.url).pathname === "/video" ? "<title>Video</title><iframe srcdoc='<video width=640 height=360></video>' width=700 height=400></iframe>" : new URL(r.url).pathname === "/verifica" ? "<title>DuckDuckGo</title><p>Unfortunately, bots use DuckDuckGo too. Please complete the following challenge to confirm this search was made by a human.</p>" : PAGINA, { headers: { "content-type": "text/html; charset=utf-8" } }) });
 const url = `http://127.0.0.1:${srv.port}/`;
 const d = mkdtempSync(join(tmpdir(), "jarvis-browser-"));
 const b = new Browser(join(d, "profilo"), join(d, "download"), (chi) => (chi === CAPO ? { nome: "Jarvis", colore: "#3B82F6" } : { nome: "Ada", colore: "#F472B6" }), {
@@ -124,6 +124,11 @@ await b.gestisciSchede(ADA, "nuova", undefined, url);
 verifica("le schede di Ada sono sue", /2\. Prova/.test(await b.gestisciSchede(ADA, "elenco")) && !/3\./.test(await b.gestisciSchede(CAPO, "elenco")));
 await b.chiudi(ADA);
 verifica("chiusa la seconda", b.finestre().join() === CAPO);
+
+// un video (anche dentro l'iframe di un lettore): la finestra resta all'utente
+verifica("niente video", !(await b.conVideo(CAPO)));
+await b.apri(CAPO, `${url}video`);
+verifica("video nell'iframe di un lettore", await b.conVideo(CAPO));
 await b.chiudi();
 srv.stop(true);
 console.log(`\n${ok} ok, ${ko} no`);
