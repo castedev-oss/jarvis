@@ -682,5 +682,8 @@ function connetti() {
   };
 }
 
+// la scorciatoia è Alt+Spazio ovunque, ma il simbolo ⌥ lo conosce solo chi ha un Mac
+if (!/Mac/i.test(navigator.userAgent)) for (const e of document.querySelectorAll(".tasto-chiama")) e.textContent = "Alt Spazio";
+
 connetti();
 vai("inizio");

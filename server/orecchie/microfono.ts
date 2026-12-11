@@ -24,7 +24,9 @@ function avviaWorker() {
   const sab = new SharedArrayBuffer(4);
   flag = new Int32Array(sab);
   // Nell'eseguibile compilato il worker è un entrypoint a parte, con il percorso relativo a server/.
-  const compilato = import.meta.url.includes("$bunfs");
+  // I file dentro l'eseguibile stanno in /$bunfs/root/ su macOS e Linux, in B:/~BUN/root/ su Windows:
+  // guardando solo $bunfs, su Windows il worker si cercava nel posto sbagliato e il microfono non si apriva.
+  const compilato = /\$bunfs|~BUN/.test(import.meta.url);
   worker = new Worker(compilato ? "./orecchie/microfono-worker.ts" : new URL("./microfono-worker.ts", import.meta.url).href);
   worker.onmessage = (e: MessageEvent) => {
     const m = e.data;
