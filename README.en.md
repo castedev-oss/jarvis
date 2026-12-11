@@ -2,7 +2,7 @@
 
 [Italiano](README.md) | **English**
 
-**Version 0.0.1** (first test release) | [Download](https://github.com/castedev-oss/jarvis/releases) | [What's new](#whats-new)
+**Version 0.0.2** (test release) | [Download](https://github.com/castedev-oss/jarvis/releases) | [What's new](#whats-new)
 
 A voice assistant with a particle HUD that runs on your own computer. You talk to it ("Jarvis, ..."), it hands your request to the AI agent you already have (Claude Code, Codex, Grok or OpenCode) and answers out loud while the reply comes in. Long jobs go to a worker in the background, and Jarvis tells you when they are done. Numbers, tables and charts go on a full screen board.
 
@@ -403,6 +403,23 @@ modello-workspace/  copied into the working folder on the first run
 The code and its comments are in Italian. For development, `bun test` runs the tests (including the spoken command battery at text level; `bun run test:parlato <models folder>` runs it with real audio, a synthetic voice and noise) and `bun run typecheck` checks the types. The project rules are in `CLAUDE.md` (same as `AGENTS.md`).
 
 ## What's new
+
+### v0.0.2, December 11, 2026
+
+**Windows**
+
+- The microphone opens: in the Windows app the part that reads the microphone was looked for in the wrong place, and the guided setup said to check the permission.
+- The shortcut reads Alt Space, not ⌥ Space.
+
+**Browser**
+
+- "Close the popups" closes the extra tabs, not the whole Chrome.
+- Videos, episodes and music: the window stays open while the page has a video, instead of closing at the end of the answer.
+- Protected videos play too (subscription platforms, episodes, films): Chrome now has Widevine. It downloads it the first time, which takes a few seconds.
+
+**README**
+
+- How big the app and each model are.
 
 ### v0.0.1, December 9, 2026
 

@@ -2,7 +2,7 @@
 
 **Italiano** | [English](README.en.md)
 
-**Versione 0.0.1** (prima versione di prova) | [Scarica](https://github.com/castedev-oss/jarvis/releases) | [Novità](#novità)
+**Versione 0.0.2** (versione di prova) | [Scarica](https://github.com/castedev-oss/jarvis/releases) | [Novità](#novità)
 
 Un assistente vocale con un HUD a particelle, che gira sul tuo computer. Gli parli ("Jarvis, ..."), lui passa la richiesta all'agente AI che hai già (Claude Code, Codex, Grok o OpenCode) e ti risponde a voce mentre la risposta arriva. I lavori lunghi li affida a un operaio in background e ti avvisa quando ha finito. Numeri, tabelle e grafici li mette su una lavagna a schermo intero.
 
@@ -391,6 +391,23 @@ modello-workspace/  copiato nella cartella di lavoro alla prima esecuzione
 Per lo sviluppo: `bun test` lancia i test (anche la batteria dei comandi parlati a livello di testo; `bun run test:parlato <cartella modelli>` la prova con l'audio vero, voce sintetica e rumore), `bun run typecheck` controlla i tipi. Le regole del progetto sono in `CLAUDE.md` (uguale a `AGENTS.md`).
 
 ## Novità
+
+### v0.0.2, 11 dicembre 2026
+
+**Windows**
+
+- Il microfono si apre: nell'app per Windows il pezzo che legge il microfono si cercava nel posto sbagliato, e la configurazione guidata diceva di controllare il permesso.
+- La scorciatoia si legge Alt Spazio, non ⌥ Spazio.
+
+**Browser**
+
+- "Chiudi i popup" chiude le schede in più, non tutto Chrome.
+- Video, episodi e musica: la finestra resta aperta finché c'è un video nella pagina, invece di chiudersi a fine risposta.
+- Partono anche i video protetti (piattaforme in abbonamento, episodi, film): Chrome ora ha Widevine. La prima volta lo scarica, ci vuole qualche secondo.
+
+**README**
+
+- Quanto pesano l'app e ogni modello.
 
 ### v0.0.1, 9 dicembre 2026
 
